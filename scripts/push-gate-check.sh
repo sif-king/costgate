@@ -79,13 +79,15 @@ if not pats:
     sys.exit(1)
 
 def gitpat_to_re(p):
-    # gitignore 无 / 前缀 = 任意层级；本仓规则都以具体路径/固定名开头，按仓库根匹配即可
+    # gitignore 语义：模式里不含 / 时匹配任意层级；含 / 时相对仓库根。
+    # （2026-11-20 修：原实现一律按根锚定，docs/x/MEMORY.md 这类嵌套位置第二道会漏。
+    #   修前实测 966 文件、25 条无斜杠规则，新增命中 0，行为零变化。）
     # 处理: 尾部 / = 目录；* = 通配
-    if p.endswith("/"):
-        p = p[:-1]
-        return "^" + re.escape(p).replace(r"\*", ".*") + r"(?:/.*)?$"
-    r = re.escape(p).replace(r"\*", ".*")
-    return "^" + r + "$"
+    isdir = p.endswith("/")
+    body = p.rstrip("/")
+    pre = "" if "/" in body else "(?:.*/)?"
+    r = pre + re.escape(body).replace(r"\*", ".*")
+    return "^" + r + (r"(?:/.*)?$" if isdir else "$")
 
 rxs = [(p, re.compile(gitpat_to_re(p))) for p in pats]
 
