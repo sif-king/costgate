@@ -162,6 +162,31 @@ function classify(row, opts = {}) {
 }
 
 /**
+ * 服务出网门禁（service provider 抽象；2026-11-14）。
+ * 把「本地优先」从口头规则变成可执行门禁：forbidden 的服务在网关层拦截，
+ * review 的服务需人工/二次确认授权后才放行，allowed 直接放行。
+ *
+ * 纯函数、零副作用、可单测。返回 { allowed, action, reason }：
+ *   allowed=true  → 'allow'（无原因）/ 'warn'（已授权但仍建议出网审计）
+ *   allowed=false → 'block'（forbidden 硬拦截）/ 'review'（需人工确认，未获授权）
+ *
+ * @param {('allowed'|'review'|'forbidden')} policy 来自 ServiceEndpoint.egressPolicy
+ * @param {{allowReview?: boolean}} [opts] allowReview=true 表示已获人工/二次确认授权
+ */
+function evaluateServiceEgress(policy, opts = {}) {
+    if (policy === 'forbidden') {
+        return { allowed: false, action: 'block', reason: '本地优先红线：该服务禁止出网（egressPolicy=forbidden）' };
+    }
+    if (policy === 'review') {
+        if (opts && opts.allowReview === true) {
+            return { allowed: true, action: 'warn', reason: '已授权通过人工/二次确认；仍建议记录出网审计' };
+        }
+        return { allowed: false, action: 'review', reason: '出网需人工/二次确认，未获授权' };
+    }
+    return { allowed: true, action: 'allow', reason: null };
+}
+
+/**
  * 纯函数：一组行 → 汇总报告。
  * 关键诚实字段：bytesFound / bytesMissing —— 挖不到字节的行单列，
  * 免得「总出站字节」被读成「全部出站」（少了的行没有消失，只是没量到）。
@@ -263,6 +288,8 @@ module.exports = {
     extractOutbound,
     classify,
     summarize,
+    // 服务出网门禁（service provider 抽象；2026-11-14）：forbidden/review/allowed 决策
+    evaluateServiceEgress,
     createEgressLedger,
     // 单例转发（进程级常驻账本；生产经 routes/ 注入同一个实例）
     record: _ledger.record,

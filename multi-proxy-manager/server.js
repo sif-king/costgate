@@ -129,6 +129,11 @@ app.use('/api/l2', l2Routes);
 // 代理面 floor view：只读聚合（cost-track + provider-health），挂在代理 wildcard 之前。
 // 与 registry/provider-health/sessions 同模式；纯只读展示，零副作用、无门控。
 app.use('/api/floor', require('./routes/floor'));
+// B 类独立服务 live 路由（2026-11-15）：把 lib/service-invoker.js 接上真实链路。
+// 门控 PROXY_SERVICE_INVOKE 默认关 ⇒ 零出网、零记账、零行为回归；GET 清单只读不涉密。
+// 必须挂在代理 wildcard（apiRoutes 的 /:proxy/*）之前，否则 /api/services/* 会被
+// :proxy=services 误捕获并被白名单 404（与 registry/sessions/floor 同款）。
+app.use('/api/services', require('./routes/service-invoke'));  // BACKEND-ONLY: 面板无入口，走 API/CLI
 // 「今天」这本账：两本账（cost-ledger 请求 + fs-ledger 文件）按天合成，口径与 `costgate today`
 // 同一份（l2/report.js）。面板「今天」页的唯一数据源，只读、无门控。
 app.use('/api/today', require('./routes/today'));

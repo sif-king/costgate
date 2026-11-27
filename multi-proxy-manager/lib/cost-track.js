@@ -60,6 +60,12 @@ const UNKNOWN = '<unknown>';
 const _seen = new Set();
 const SEEN_MAX = 50000;
 
+// 幂等去重的只读观测（107 缺口2，2026-11-23）：把「双触发被去重 / 无 reqId 照记」
+// 从"注释里说兜住了"升级成有数字可核。纯计数、不参与任何判定；只统计 live 流量
+// （!_loading）——历史账本读回（loadLedger）不计入，与 upstreamCheck/ledger 的 !_loading
+// 守卫同一口径，避免「读一遍账本就把观测数字灌水」。
+const _dedup = { deduped: 0, noReqId: 0 };
+
 // OOBE 红线 2（成本记账默认开）：默认 ON，仅显式 'off' 才关。
 // 旧语义是「默认关，需 PROXY_COST_TRACK=1/true/on 才开」——导致新用户开箱账本为空表（PM P0）。
 // 现在 unset / 空 / 任意非 'off' 的值都算开；显式 'off'（不区分大小写）才关。
@@ -388,9 +394,14 @@ function applyTokens(proxyName, t, latencyMs, info, givenCost) {
   // 幂等：只在拿到 reqId 时生效。没有 reqId 就照记 —— 不猜、不静默丢账。
   if (i.reqId) {
     const k = proxyName + '|' + i.reqId;
-    if (_seen.has(k)) return;      // 同一次响应重复上报 ⇒ 只记一笔
+    if (_seen.has(k)) {
+      if (!_loading) _dedup.deduped += 1;   // 同一次响应重复上报 ⇒ 只记一笔（观测，不改账）
+      return;
+    }
     _seen.add(k);
     if (_seen.size > SEEN_MAX) _seen.clear();   // 内存兜底：本机量级够用，不引入 LRU
+  } else if (!_loading) {
+    _dedup.noReqId += 1;   // 无 reqId 照记（不猜）——同样可核：「照记了几笔」不再靠猜
   }
   // pricingModel 默认 = model（实际计费模型决定用哪套价）；都没有就 <unknown>（绝不猜模型名）
   const pricingModel = i.pricingModel || i.model || UNKNOWN;
@@ -492,6 +503,46 @@ function _bump(bag, key, t, costDelta) {
 function accumulate(proxyName, usage, info) {
   if (!enabled()) return;
   applyTokens(proxyName, extractTokens(usage || {}), undefined, info);
+}
+
+// ── 独立服务 / 对话内工具 计量（service provider 抽象；2026-11-14）──
+// 与 token 计价解耦：Search 5元/千次、OCR 1.5元/千页… 各自建独立 meter，
+// 否则 costgate 对一整类开销失明（直接违背「costgate」本名）。
+// 复用 applyTokens 的「唯一落账出口」纪律（不重写成本公式），但走独立的 _serviceState
+// 字典，绝不与 _state（token）混账。门控与 token 同根（PROXY_COST_TRACK），关时不计。
+const _serviceState = {};   // proxyName -> { services: { kind: {calls, units, cost} }, requestCount }
+
+function ensureServiceState(proxyName) {
+  let st = _serviceState[proxyName];
+  if (!st) st = _serviceState[proxyName] = { services: {}, requestCount: 0 };
+  return st;
+}
+
+// 记录一次独立服务 / 工具调用。
+//   kind         —— ServiceKind（'search'|'fetch'|'ocr'|'asr'|'tts'）或对话内工具名
+//   units        —— 实际用量（按 ServicePricing.unit 计：千次=calls/1000、千页、小时、万字符…）
+//   unitPriceCny —— 该用量的单价（CNY / 单位），由调用方从 ServiceEndpoint.pricing 取
+//   info         —— 透传 { model, requestModel, agent, reqId }，与 token 账同源可被归因
+function accumulateService(proxyName, kind, units, unitPriceCny, info) {
+  if (!enabled()) return;
+  const u = Number(units) || 0;
+  const p = Number(unitPriceCny) || 0;
+  const st = ensureServiceState(proxyName);
+  const svc = st.services[kind] || (st.services[kind] = { calls: 0, units: 0, cost: 0 });
+  svc.calls += 1;
+  svc.units += u;
+  svc.cost  += u * p;        // 单价×用量；模型归因等 live 接线时再加，先只记 per-kind
+  st.requestCount += 1;
+}
+
+// 读某 proxy 的独立服务计量快照（对外只读拷贝，不暴露内部引用）
+function getServiceCost(proxyName) {
+  const st = _serviceState[proxyName];
+  if (!st) return { services: {}, requestCount: 0 };
+  return {
+    services: JSON.parse(JSON.stringify(st.services)),
+    requestCount: st.requestCount,
+  };
 }
 
 /**
@@ -757,8 +808,19 @@ function ledgerStats(fileOverride) {
 function reset() {
   for (const k of Object.keys(_state)) delete _state[k];
   for (const k of Object.keys(_latency)) delete _latency[k];
+  for (const k of Object.keys(_serviceState)) delete _serviceState[k];
   _seen.clear();
   _statsCache = null;
+  _dedup.deduped = 0;
+  _dedup.noReqId = 0;
+}
+
+// G-DEDUP（2026-11-23，107 缺口2）：幂等去重的只读观测。
+// 返回 { deduped, noReqId } 的**拷贝**（同 cloneModels 的理由：给引用会让调用方改到内部态）。
+// 只读、不写盘、不碰 _state——与 ledgerStats 同一纪律。消费方（面板/诊断循环）靠它
+// 回答「双触发被去重了几笔、无 reqId 照记了几笔」，不再只能读注释。
+function dedupStats() {
+  return { deduped: _dedup.deduped, noReqId: _dedup.noReqId };
 }
 
 module.exports = {
@@ -767,6 +829,9 @@ module.exports = {
   setPricing,
   loadPricingFromEnv,
   accumulate,
+  // 独立服务 / 对话内工具 计量（service provider 抽象；2026-11-14）
+  accumulateService,
+  getServiceCost,
   reportUsage,
   applyTokens,
   recordLatency,
@@ -783,6 +848,8 @@ module.exports = {
   // G-EVID（2026-11-08）：账本运行证据（只读、带 size+mtime 缓存）。
   // 门控状态条用它回答「成本记账是真在入账，还是开着但一次没走过」。
   ledgerStats,
+  // G-DEDUP（2026-11-23，107 缺口2）：幂等去重观测（只读，不碰判定）。
+  dedupStats,
   reset,
   // P2（2026-10-12）：model 级价表。loadPricingFromProviders 在 server 启动时调一次；
   // resolvePricing 是取价唯一出口（model → proxy → unknown），导出便于单测钉死 fallback 链。

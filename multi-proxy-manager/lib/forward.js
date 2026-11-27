@@ -57,6 +57,12 @@ function normalizeModels(rawModels, format) {
   return list;
 }
 
+// A 类对话内工具门控（PROXY_INCHAT_TOOLS 默认关）。纯函数，便于单测。
+// 关时连 service-invoker 模块都不 require —— 热路径零行为、零额外加载。
+function inChatToolsGateOpen(env) {
+  return /^(1|true|on)$/i.test(String(env || '').trim());
+}
+
 // Forward proxy whitelist - only allow known endpoints
 const FORWARD_ENDPOINTS = {
   codex: {
@@ -167,6 +173,8 @@ async function forwardProxy(req, res) {
   console.log(`[FORWARD] ${method} ${proxyName}/${rest}`);
 
   const startTime = Date.now();
+  // A 类对话内工具能力（门控关时恒为 null，后续计量块直接跳过）
+  let inChatCaps = null;
 
   try {
     const host = IS_DOCKER ? DOCKER_SERVICE_NAMES[proxyName] || proxyName : '127.0.0.1';
@@ -193,8 +201,27 @@ async function forwardProxy(req, res) {
       // 别跟 l2/route-engine.js 的 log_redaction 混：那脱的是我们自己写的日志（taskPrompt），
       // 管不到出网站；这里脱的是真正离开本机的那份 body。
       // 门控关 ⇒ redactOutbound 原样返回（不 copy、不 rewrite），热路径零副作用。
+      //
+      // ── A 类对话内工具注入（PROXY_INCHAT_TOOLS 默认关）──
+      // 落点与早期草图的差异：草图写「cursor-proxy 的 normalizeRequest 之后」，但 manager
+      // 是 CJS 运行期、不能 require TS 单例；注入在「转发给本地代理之前」等价 —— body
+      // 会原样透传到上游。门控关时只做一次正则判断，连模块都不加载。
+      let outboundBody = req.body;
+      if (inChatToolsGateOpen(process.env.PROXY_INCHAT_TOOLS)) {
+        try {
+          const svc = require('./service-invoker');
+          inChatCaps = svc.getInChatToolCaps(String((req.body && req.body.model) || ''));
+          outboundBody = svc.maybeInjectInChatTools(outboundBody, {
+            gate: process.env.PROXY_INCHAT_TOOLS,
+            path: rest,
+            capabilities: inChatCaps && inChatCaps.capabilities,
+          });
+        } catch (e) {
+          appendLog('warn', proxyName, `in-chat tools inject skipped: ${e.message}`);
+        }
+      }
       sandboxEgress.setProxy(proxyName);
-      const ro = sandboxEgress.inspectOutbound(req.body);
+      const ro = sandboxEgress.inspectOutbound(outboundBody);
       axiosConfig.data = ro.body;
     }
 
@@ -227,6 +254,20 @@ async function forwardProxy(req, res) {
         } catch { /* 非致命 */ }
     }
 
+    // ── A 类对话内工具独立计量（PROXY_INCHAT_TOOLS 开时）──
+    // 只记响应里能确证的 tool_calls；上游没给这个字段 ⇒ 不记（不猜用量、不编 0 成本假账）。
+    if (inChatCaps && response.data) {
+      try {
+        const metered = require('./service-invoker').meterObservedToolCalls(
+          response.data, inChatCaps, proxyName,
+          { requestModel: req.body && req.body.model, model: response.data.model },
+        );
+        if (metered) appendLog('info', proxyName, `in-chat tool meter: ${metered} calls`, {});
+      } catch (e) {
+        appendLog('warn', proxyName, `in-chat tool meter skipped: ${e.message}`);
+      }
+    }
+
     // ── 入站工具调用检查（sandbox-egress pack · 默认 Observe）──
     // observe = 只记账；mode=enforce = 真切断（把高危 tool_use 换说明文本，回给客户端之前就拦）。
     // ⚠️ 只能拦「真的过我们这一跳」的流量：客户端绕过 multi-proxy 直连上游 ⇒ 看不见，拦不住。
@@ -256,6 +297,16 @@ async function forwardProxy(req, res) {
 // 门控 PROXY_CACHE_CONTROL（默认 0 = 关，零行为回归）
 // 锁 provider = 选项 A：anthropic /v1/messages 原生 cache_control
 // 本地 provider（codex/hermes/cursor）不注入；隐式缓存（dashscope）不注入
+//
+// 🔴 归属说明（2026-11-23 核正，docs/10-initiatives/108）：本节的真注入能力
+//    早已登记在 docs/10-initiatives/03-token-control-plane.md §7/§9 的 P2 待授权项
+//    （44-项目全貌亦在册），当前「维持不自动推进」= 有意状态、非漏做。
+//    解锁前置（缺一不可）：①老板书面授权改热路径 ②锁定支持的云端 provider。
+//    技术事实：CACHE_CONTROL_PROVIDERS 只含 anthropic，但本文件白名单(:70-114)与记账(:248)
+//    只走 /v1/chat/completions，anthropic /v1/messages 实际在 claude-proxy/proxy.js:1669，
+//    不经这里 ⇒ 本函数全仓零调用、在此接线也不生效。故维持 P2 与旁路观测（l2/mcp-server.js cacheObservation sidecar）是正确现状。
+//    这不是 v2-M5 接入层 adapter 的活（M5 已收口且验收门要求热路径零 diff）。
+//    本注释仅作归属标记，不改行为；勿顺手在此接线。
 
 const LOCAL_PROVIDERS = new Set(['codex', 'hermes', 'cursor']);
 const CACHE_CONTROL_PROVIDERS = new Set(['anthropic']);
@@ -293,6 +344,7 @@ module.exports = {
   classifyUpstreamError,
   normalizeModels,
   isAllowedEndpoint,
+  inChatToolsGateOpen,
   forwardProxy,
   isCacheControlEligible,
   maybeInjectCacheControl,

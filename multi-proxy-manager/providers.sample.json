@@ -34,8 +34,36 @@
         "type": "cloud",
         "note": "闲时价；高峰翻倍 ¥2/¥8",
         "pricing": { "input": 1, "output": 4, "cacheHit": 0.02 },
-        "rateLimit": null
+        "rateLimit": null,
+        "capabilities": {
+          "webSearch": true,
+          "readUrl": true,
+          "fileInput": true,
+          "safetyCheck": "high"
+        },
+        "toolPricing": {
+          "web_search": { "unit": "per_1000_calls", "priceCny": 5 },
+          "web_fetch":  { "unit": "per_1000_calls", "priceCny": 5 },
+          "file_parse": { "unit": "per_1000_pages", "priceCny": 1.5 }
+        }
       }
+    ],
+    "services": [
+      { "kind": "search", "path": "/search", "method": "POST",
+        "pricing": { "unit": "per_1000_calls", "priceCny": 5 },
+        "egressPolicy": "allowed" },
+      { "kind": "fetch",  "path": "/fetch", "method": "POST",
+        "pricing": { "unit": "per_1000_calls", "priceCny": 5 },
+        "egressPolicy": "allowed" },
+      { "kind": "ocr", "path": "/ocr", "method": "POST",
+        "pricing": { "unit": "per_1000_pages", "priceCny": 1.5 },
+        "egressPolicy": "review" },
+      { "kind": "asr", "path": "/asr", "method": "POST",
+        "pricing": { "unit": "per_hour_audio", "priceCny": 0.39, "listPriceCny": 0.78 },
+        "egressPolicy": "review" },
+      { "kind": "tts", "path": "/tts", "method": "POST",
+        "pricing": { "unit": "per_10k_chars", "priceCny": 1.5, "listPriceCny": 3.0 },
+        "egressPolicy": "review" }
     ]
   },
   {
