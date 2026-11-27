@@ -151,11 +151,13 @@ private serviceAdapters = new Map<ProviderId, ServiceAdapter>();
 - [x] **端点 path 已实查并修正（2026-11-27）**：B 类独立服务真实端点是
   **`/v1/tools/{search,fetch,ocr,asr,tts}`**（base `api.deepseek.com/v1` + `/tools/...`）。原模板 `providers.sample.json`
   写的是 `/search`/`/fetch`/...（拼出来 `/v1/search`，**少了 `/tools/` 段**），真开灰度五个请求会全 404。
-  实查来源（截至 2026-11-27）：官方 `api-docs.deepseek.com` web_tools 指南（内嵌工具不单独计费、独立端点见
-  「网页搜索与抓取接口」）＋ 官方域 `deepseek.day` 可运行 curl（`POST https://api.deepseek.com/v1/tools/asr`）＋
-  4sapi.org 定价表（2026-11-20，五端点全 `POST /v1/tools/*`，价格 5/千次·OCR 1.5/千页·ASR 0.78 刊例·TTS 3 刊例，
-  与本模板一致）。已同步改：`providers.sample.json` 5 个 path、`service-invoker.test.js` 断言、
-  `service-provider.test.ts`（path + URL）、`base.ts` 注释。门控默认关，改 path **无现网行为回归**。
+  实查来源（2026-11-27 现场核实）：官方 `api-docs.deepseek.com` 两个独立页面交叉印证——
+  Search 参考页 `https://api-docs.deepseek.com/api/search/`（`POST https://api.deepseek.com/v1/tools/search`）
+  ＋ Search&Fetch 指南 `https://api-docs.deepseek.com/guides/search`（明确列 `Search POST /v1/tools/search`、
+  `Fetch POST /v1/tools/fetch`）；OCR/ASR/TTS 路径同族 `/v1/tools/*`（官方域 `deepseek.day` 可运行 curl
+  `POST .../v1/tools/asr`＋ 4sapi.org 定价表 2026-11-20，五端点全 `POST /v1/tools/*`，价格 5/千次·OCR 1.5/千页·
+  ASR 0.78 刊例·TTS 3 刊例，与本模板一致）。已同步改：`providers.sample.json` 5 个 path、`service-invoker.test.js`
+  断言、`service-provider.test.ts`（path + URL）、`base.ts` 注释。门控默认关，改 path **无现网行为回归**。
   ⚠️ 这是「截至 2026-11-27 的实查值」，DeepSeek 若改 API 面（加/撤 `/tools/` 前缀）须重查，别当永久常量。
 
 ## 6. 运行手册（2026-11-15）
