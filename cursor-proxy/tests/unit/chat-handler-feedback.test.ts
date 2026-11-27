@@ -25,6 +25,7 @@ import { jest } from '@jest/globals';
 import { ProviderRegistry } from '../../src/providers/registry.js';
 import type { ProviderAdapter, ProviderConfig } from '../../src/providers/base.js';
 import { db } from '../../src/db/database.js';
+import { seedMinimalFixture } from './__helpers/db-fixture.js';
 import { aggregateFeedback } from '../../src/routing/routeFeedback.js';
 import { deriveCapabilityEvidence } from '../../src/routing/capability-derive.js';
 
@@ -92,6 +93,12 @@ async function runHandlerOnce(): Promise<void> {
 
 describe('M6 ② P0-2 反馈闭环：热路径回填 latency + 端到端产出校准', () => {
   let savedMode: string | undefined;
+
+  // hermetic DB 下 seed 最小 fixture：model 'qwen3.8-flash'（MODEL）不在 models 表 →
+  // priority 模式 fallback「首个 enabled provider」，转发路径跑通、routing_feedback 落库。
+  beforeAll(() => {
+    seedMinimalFixture(db);
+  });
 
   beforeEach(() => {
     // gate 开

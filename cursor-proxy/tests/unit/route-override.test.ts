@@ -24,6 +24,7 @@ import { jest } from '@jest/globals';
 import { ProviderRegistry } from '../../src/providers/registry.js';
 import type { ProviderConfig } from '../../src/providers/base.js';
 import { db } from '../../src/db/database.js';
+import { seedMinimalFixture } from './__helpers/db-fixture.js';
 
 // 捕获 fetch 调用，返回可被非流式路径消费的 200 fake Response。
 const fetchMock = jest.fn(async (_url: string, _init?: any) => ({
@@ -130,6 +131,13 @@ const MESSAGES = {
 
 describe('M6 D4=C · 路由 override 机制（chatHandler 级）', () => {
   let savedMode: string | undefined;
+
+  // hermetic DB（每文件独立临时库，空表）下 seed 最小 fixture：
+  // coding→deepseek-v4-pro（需 provider_id='deepseek' enabled + url 含 api.deepseek.com），
+  // writing-rephrase→agnes-3.0-flash（需 provider_id='generic' enabled），writing/vision→无建议。
+  beforeAll(() => {
+    seedMinimalFixture(db);
+  });
 
   beforeEach(() => {
    // pin routing_mode='priority'：避免 rr_index 轮转扰动，两次解析确定性落同一 provider。

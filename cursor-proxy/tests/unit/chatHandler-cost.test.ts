@@ -21,6 +21,7 @@ import path from 'path';
 import { ProviderRegistry } from '../../src/providers/registry.js';
 import type { ProviderAdapter, ProviderConfig } from '../../src/providers/base.js';
 import { db } from '../../src/db/database.js';
+import { seedMinimalFixture } from './__helpers/db-fixture.js';
 
 // fake 上游：非流式 JSON 含 usage（OpenAI 风格，含 cached_tokens 验 cache 实采路径透传）
 const costUsage = {
@@ -79,7 +80,14 @@ async function runOnce(model: string, messages: unknown[]) {
    }
 
 describe('Q3 实采成本闭环（chatHandler 级 · 非侵入）', () => {
- let savedMode: string | undefined;
+  let savedMode: string | undefined;
+
+  // hermetic DB 下 seed 最小 fixture：deepseek-v4-pro 按 model 名命中 provider（deepseek），
+  // 转发路径跑通；成本 3.116 是 resolvePricing 配置算的（与 DB 无关）。
+  beforeAll(() => {
+    seedMinimalFixture(db);
+  });
+
   beforeEach(() => {
     savedMode = (db.prepare("SELECT value FROM settings WHERE key = 'routing_mode'").get() as any)?.value;
     db.prepare("INSERT OR REPLACE INTO settings (key, value, value_type) VALUES (?, ?, ?)").run('routing_mode', 'priority', 'string');

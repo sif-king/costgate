@@ -19,6 +19,7 @@ import { jest } from '@jest/globals';
 import { ProviderRegistry } from '../../src/providers/registry.js';
 import type { ProviderAdapter, ProviderConfig } from '../../src/providers/base.js';
 import { db } from '../../src/db/database.js';
+import { seedMinimalFixture } from './__helpers/db-fixture.js';
 
 // 捕获 fetch 调用，返回一个可供非流式路径消费的 200 fake Response。
 const fetchMock = jest.fn(async (_url: string, _init?: any) => ({
@@ -100,6 +101,13 @@ async function runHandler(
 }
 
 describe('M6 ① 影子模式不改真实上游路由（chatHandler 级）', () => {
+  // hermetic DB（每文件独立临时库，空表）下 seed 最小 fixture：
+  // 'qwen3.8-flash' 不在 models 表 → priority 模式 fallback「首个 enabled provider」，
+  // 两次解析确定性落同一 provider → 不变式成立。
+  beforeAll(() => {
+    seedMinimalFixture(db);
+  });
+
   // 钉住 routing_mode = 'priority' 测试 scope，跑完还原真实值。
   // 根因：round-robin 下 findProviderConfig 用持久化 rr_index 轮转 enabled providers，
   // 本 suite 在每次调用 handler 前先调一次 findProviderConfig（决定注册哪个 adapter），

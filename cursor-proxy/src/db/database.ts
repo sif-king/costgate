@@ -11,7 +11,13 @@ import type { Database as BetterSqlite3Database } from 'better-sqlite3';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DB_PATH = path.join(__dirname, '../../data/proxy.db');
+// P0 测试隔离：CURSOR_PROXY_DB 可覆盖 DB 路径（默认=旧路径，生产热路径零行为变更）。
+// 与 manager 的 MP_DATA_DIR 约定对齐：让单测/CI 指到独立临时库，不再共享同一物理
+// data/proxy.db —— 此前 jest 并行 worker 都经 db 单例打开同一 on-disk 文件，跨 suite
+// 写 settings/providers 会互相污染（key-decrypt-failure 等因此 12↔13 假红）。
+const DB_PATH = process.env.CURSOR_PROXY_DB
+  ? path.resolve(process.env.CURSOR_PROXY_DB)
+  : path.join(__dirname, '../../data/proxy.db');
 
 // data/ 目录不存在时 better-sqlite3 抛的是
 // 「Cannot open database because the directory does not exist」——

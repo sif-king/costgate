@@ -21,6 +21,7 @@
  */
 import { jest } from '@jest/globals';
 import { db } from '../../src/db/database.js';
+import { seedMinimalFixture } from './__helpers/db-fixture.js';
 import { findProviderConfig } from '../../src/server/handlers/chatHandler.js';
 
 function getRrIndex(): number {
@@ -36,6 +37,13 @@ function setRoutingMode(mode: string): void {
 describe('D8 回归：仅 round-robin 模式推进 rr_index', () => {
   let savedMode: string | undefined;
   let savedIndex: number;
+
+  // hermetic DB 下 seed 最小 fixture：≥2 家 enabled provider（deepseek+generic），
+  // 让 round-robin 对照分支（enabledCount>=2）真能推进 rr_index；'qwen3.8-flash' 不在
+  // models 表 → priority/failover 下 fallback「首个 enabled provider」确定性落同一家。
+  beforeAll(() => {
+    seedMinimalFixture(db);
+  });
 
   beforeEach(() => {
     const row = db.prepare("SELECT value FROM settings WHERE key = 'routing_mode'").get() as any;
