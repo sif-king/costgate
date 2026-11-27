@@ -35,7 +35,9 @@
     today: N('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'),
     // 上下文构成用「分层」：这一页回答的是「花掉的钱由哪几类 token 组成」，不是又一个图表
     context: N('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'),
-    legal: N('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>')
+    legal: N('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    // 「服务」＝独立服务调用（B 类）：插头语义（接入上游独立端点），与 generic 代理的地球区分
+    services: N('<path d="M9 2v5M15 2v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v6"/>')
   };
 
   // ===== 语义/状态图标 =====

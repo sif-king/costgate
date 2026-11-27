@@ -21,6 +21,8 @@ const shellPages = [
   // 2026-11-12：/context 原先只被 gatebar.spec 覆盖（验门控条），页面自身的渲染与
   // 内联脚本一旦写错无人拦——本轮给它加「工具 schema 来源」面板时正是靠这条才发现无覆盖。
   '/context',
+  // 2026-11-28：/services（B 类独立服务调用页，/api/services 的 UI 入口）同样纳入真浏览器渲染守卫。
+  '/services',
 ];
 
 for (const route of shellPages) {

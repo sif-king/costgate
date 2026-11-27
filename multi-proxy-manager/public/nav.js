@@ -26,7 +26,8 @@
     cost:      '<svg class="icon-svg nav-icon" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
     shadow:    '<svg class="icon-svg nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 6v6l4 2"/></svg>',
     today:     '<svg class="icon-svg nav-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
-    context:   '<svg class="icon-svg nav-icon" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>'
+    context:   '<svg class="icon-svg nav-icon" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    services:  '<svg class="icon-svg nav-icon" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v6"/></svg>'
   };
 
   // 品牌徽标（与既有 .cg-badge / .cg-glyph 同形；侧栏由 nav.js 单源渲染，避免各页 SVG 不一致）
@@ -65,7 +66,8 @@
       label: '可选能力',    // 默认关闭的 L2 能力归到这里，不跟日常用的页面混排
       items: [
         { id: 'knowledge', label: '知识库', href: '/knowledge', icon: ICON.knowledge },
-        { id: 'skills',    label: '技能',   href: '/skills',    icon: ICON.skills }
+        { id: 'skills',    label: '技能',   href: '/skills',    icon: ICON.skills },
+        { id: 'services',  label: '服务',   href: '/services',  icon: ICON.services }
       ]
     }
   ];

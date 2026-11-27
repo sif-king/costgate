@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>costgate - 服务</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+   <link rel="stylesheet" href="./colors_and_type.css">
+   <link rel="stylesheet" href="./shared-styles.css">
+   <link rel="stylesheet" href="./tokens.css">
+   <link rel="stylesheet" href="./components.css">
+  <script src="./theme.js"></script>
+  <script src="./mp-kernel.js"></script>
+  <script src="./mp-auth.js"></script>
+  <link rel="stylesheet" href="./unify.css">
+</head>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { font-size: 14px; -webkit-font-smoothing: antialiased; }
+body { font-family: var(--font-family); background: var(--color-bg-secondary); color: var(--color-text); display: flex; min-height: 100vh; overflow: hidden; }
+.mobile-menu-btn { display: none; position: fixed; top: 16px; left: 16px; z-index: 200; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--color-bg); border: 1px solid var(--color-border); box-shadow: var(--shadow-md); cursor: pointer; align-items: center; justify-content: center; font-size: 18px; color: var(--color-text); }
+.sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); z-index: 90; }
+.sidebar { width: var(--sidebar-width); background: var(--color-bg); border-right: 1px solid var(--color-border); display: flex; flex-direction: column; flex-shrink: 0; height: 100vh; position: sticky; top: 0; overflow-y: auto; z-index: 100; }
+.sidebar-brand { padding: 20px 20px 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; gap: 12px; }
+.sidebar-nav { flex: 1; padding: 12px; overflow-y: auto; }
+.sidebar-footer { padding: 16px 20px; border-top: 1px solid var(--color-border); }
+.version-info { font-size: 12px; color: var(--color-text-tertiary); text-align: center; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid transparent; transition: all 0.15s ease; text-decoration: none; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn-outline { background: transparent; border-color: var(--color-border); color: var(--color-text); }
+.btn-outline:hover { background: var(--color-bg-secondary); }
+.btn-primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+.btn-primary:hover { opacity: 0.9; }
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.loading-bar { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 9999; pointer-events: none; display: none; }
+.loading-bar.active { display: block; }
+.loading-bar::after { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, var(--color-primary), transparent); animation: loading-slide 1s ease-in-out infinite; }
+@keyframes loading-slide { from { left: -40%; } to { left: 100%; } }
+.page { flex: 1; overflow-y: auto; padding: 24px; }
+.page-header { margin-bottom: 24px; }
+.page-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.page-subtitle { font-size: 13px; color: var(--color-text-tertiary); }
+/* 卡片（与 knowledge/skills 同族：kb-card） */
+.kb-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); }
+.kb-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 12px; flex-wrap: wrap; }
+.kb-card-title { font-weight: 600; font-size: 14px; }
+.kb-card-meta { font-size: 12px; color: var(--color-text-tertiary); margin-top: 4px; }
+.kb-card-body { font-size: 13px; color: var(--color-text-secondary); }
+/* 徽章 / 三态 */
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600; }
+.badge-success { background: var(--color-success-alpha); color: var(--color-success); }
+.badge-info { background: var(--color-info-alpha); color: var(--color-info); }
+.badge-warn { background: var(--color-warning-light, #fef3c7); color: var(--color-warning-deep, #92400e); }
+.badge-off { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-tertiary); }
+.gate-closed { text-align: center; padding: 60px 24px; }
+.gate-closed .gate-icon { font-size: 40px; margin-bottom: 16px; color: var(--color-text-tertiary); }
+.gate-closed .gate-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.gate-closed .gate-body { font-size: 13px; color: var(--color-text-tertiary); max-width: 540px; margin: 0 auto 20px; line-height: 1.7; }
+.gate-closed code { background: var(--color-bg-secondary); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+.empty-state { text-align: center; padding: 40px; color: var(--color-text-tertiary); }
+.hidden { display: none !important; }
+/* 服务清单行 */
+.svc-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--color-border); font-size: 13px; flex-wrap: wrap; }
+.svc-row.head { background: var(--color-bg-secondary); font-weight: 600; font-size: 12px; color: var(--color-text-tertiary); border-top: none; }
+.svc-row .k { font-weight: 600; min-width: 60px; }
+.svc-row .path { font-family: ui-monospace, monospace; font-size: 12px; color: var(--color-text-tertiary); flex: 1 1 auto; min-width: 140px; overflow-wrap: anywhere; }
+/* 调用卡表单 */
+.svc-form { display: flex; flex-direction: column; gap: 10px; }
+.svc-form label { font-size: 12px; color: var(--color-text-secondary); display: block; margin-bottom: 4px; }
+.svc-form input[type=text], .svc-form textarea, .svc-form select { width: 100%; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-size: 13px; font-family: inherit; }
+.svc-form textarea { font-family: ui-monospace, monospace; resize: vertical; min-height: 64px; }
+.svc-form input[type=file] { font-size: 12px; color: var(--color-text-secondary); }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field-hint { font-size: 11px; color: var(--color-text-tertiary); line-height: 1.5; }
+/* 调用结果 */
+.svc-result { margin-top: 12px; font-size: 12px; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--color-bg-secondary); white-space: pre-wrap; word-break: break-word; display: none; }
+.svc-result.show { display: block; }
+.svc-result.ok { border-left: 3px solid var(--color-success); }
+.svc-result.err { border-left: 3px solid var(--color-danger, #dc2626); }
+.vendor-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-size: 13px; }
+.vendor-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.vendor-bar .lbl { font-size: 13px; color: var(--color-text-secondary); }
+@media (max-width: 768px) { .mobile-menu-btn { display: flex; } .sidebar { position: fixed; left: -100%; transition: left 0.3s ease; } .sidebar.open { left: 0; } .sidebar-overlay.show { display: block; } .field-grid { grid-template-columns: 1fr; } }
+</style>
+<body>
+<button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle menu">
+   <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+</button>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><strong>costgate</strong></div>
+  <nav class="sidebar-nav" id="sidebarNav"></nav>
+  <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+</aside>
+
+<div class="loading-bar" id="loadingBar"></div>
+<main class="main" id="mainContent">
+   <div class="page active">
+     <div class="page-header">
+       <h1 class="page-title">服务</h1>
+       <p class="page-subtitle">B 类独立服务调用（search / fetch / ocr / asr / tts）——真出网 + 独立记服务账，与 token 账分开</p>
+     </div>
+
+     <!-- 门控关：明确说「没开」，给开启方式 -->
+     <div class="gate-closed hidden" id="gateClosedView">
+       <div class="gate-icon" data-mp-icon="status.lock"></div>
+       <div class="gate-title">独立服务调用未开启</div>
+       <div class="gate-body">
+         这 5 个独立服务默认关着（零出网、零记账、零行为回归）。开启后，本面板可发起真调用并落到「服务账」（与 token 账分开记）。<br>
+         灰度开启：<code>PROXY_SERVICE_INVOKE=1 node server.js</code>；其中 ocr / asr / tts 属 review 类，还需服务端开 <code>PROXY_SERVICE_REVIEW=1</code>（审批由服务端强制，面板不替你做）。<br>
+         服务清单与计费仍照常可查（只读、不涉密）。
+       </div>
+       <button class="btn btn-outline" onclick="checkGate()">重新检测</button>
+     </div>
+
+     <!-- 读失败：区别于「门控关」——接口本身没返回，不等于没开 -->
+     <div class="gate-closed hidden" id="gateErrorView">
+       <div class="gate-icon" data-mp-icon="status.warn"></div>
+       <div class="gate-title">服务清单读取失败</div>
+       <div class="gate-body" id="gateErrorBody">
+         <code>GET /api/services</code> 读不到，不代表功能未开启（门控关会正常返回且 <code>gateOpen=false</code>）。<br>
+         可能是 manager 暂不可达。可点下方重试。
+       </div>
+       <button class="btn btn-outline" onclick="checkGate()">重新检测</button>
+     </div>
+
+     <!-- 门控开：服务清单 + 调用卡 -->
+     <div id="serviceView" class="hidden">
+       <div class="kb-card">
+         <div class="kb-card-header">
+           <div>
+             <div class="kb-card-title">服务清单（只读 · 不涉密）</div>
+             <div class="kb-card-meta">来自模板 + 运行时 providers.json；ready=有真实凭证，可出网；否则 424 拒出网</div>
+           </div>
+         </div>
+         <div id="serviceList"><div class="empty-state">加载中…</div></div>
+       </div>
+
+       <div class="vendor-bar">
+         <span class="lbl">调用 vendor：</span>
+         <select class="vendor-select" id="vendorSelect" aria-label="选择 vendor"></select>
+         <span class="kb-card-meta" id="vendorMeta"></span>
+       </div>
+
+       <div id="svcCards"><div class="empty-state">所选 vendor 没有配置 services[]（或清单尚未加载）</div></div>
+
+       <div class="kb-card">
+         <div class="kb-card-header"><div>
+           <div class="kb-card-title">口径与边界</div>
+         </div></div>
+         <div class="kb-card-body field-hint" style="line-height:1.9;">
+           • <b>独立服务账</b>：ocr/asr/tts/search/fetch 的计费走 cost-track 的「服务账」，与 token 账分开，调用结果里 <code>serviceCost</code> 即当前服务账余额。<br>
+           • <b>字段名是可变值</b>：上面 params / 文件字段是<b>起点模板</b>，上游字段名以官方文档为准（ocr 需 <code>file</code> + <code>purpose</code>，来源：DeepSeek 官方文档 2026-11-20），调用前请按当前上游实查，别把这里的默认当死约定。<br>
+           • <b>review 类（ocr/asr/tts）</b>需服务端开 <code>PROXY_SERVICE_REVIEW=1</code> 且请求带审批头；<b>面板不替你做审批</b>——被拦就照实显示 403/402 与原因。<br>
+           • <b>读失败 ≠ 没开</b>：门控关是「正常返回 + gateOpen=false」，读失败是「接口没返回」，两者这里分开显示，不混。
+         </div>
+       </div>
+     </div>
+   </div>
+</main>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+(function() {
+   'use strict';
+
+   var esc = MPKernel.esc;
+   function showToast(msg, type, duration) { return MPKernel.showToast(msg, type, duration); }
+   function showLoading() { var b = document.getElementById('loadingBar'); if (b) b.classList.add('active'); }
+   function hideLoading() { var b = document.getElementById('loadingBar'); if (b) b.classList.remove('active'); }
+
+   // ocr/asr 走 multipart（文件）；search/fetch/tts 走 JSON。与后端 parseMultipartBody 对称：
+   // 服务元数据（vendorId/usage）走 query，文件/服务字段进 FormData，前端不设 Content-Type（浏览器自填 boundary）。
+   var MULTIPART_KINDS = { ocr: 1, asr: 1 };
+   // 各 kind 的 params 起点模板（JSON 类）。字段名是可变值——只给起手式，明确「用前实查」。
+   var JSON_STARTER = {
+     search: '{\n  "query": ""\n}',
+     fetch:  '{\n  "url": ""\n}',
+     tts:    '{\n  "text": ""\n}',
+   };
+
+   var state = { gateOpen: null, vendors: [], currentVendor: '' };
+
+   // ===== 门控 + 清单加载：GET /api/services 永远 200，靠 gateOpen 字段判开没开 =====
+   function checkGate() {
+     showLoading();
+     fetch('/api/services', { headers: { 'x-auth-token': MPKernel.getToken() || '' }, credentials: 'same-origin' })
+       .then(function(res) {
+         if (!res.ok) throw new Error('HTTP ' + res.status);
+         return res.json();
+       })
+       .then(function(data) {
+         state.gateOpen = !!data.gateOpen;
+         state.vendors = data.vendors || [];
+         hideLoading();
+         if (state.gateOpen) {
+           setViewOpen();
+           renderServiceList();
+           selectFirstReadyVendor();
+           renderCards();
+         } else {
+           setViewGateClosed();
+         }
+       })
+       .catch(function(e) {
+         hideLoading();
+         setViewGateError((e && e.message) || '网络不可达');
+       });
+   }
+
+   function setViewOpen() {
+     document.getElementById('gateClosedView').classList.add('hidden');
+     document.getElementById('gateErrorView').classList.add('hidden');
+     document.getElementById('serviceView').classList.remove('hidden');
+   }
+   function setViewGateClosed() {
+     document.getElementById('gateClosedView').classList.remove('hidden');
+     document.getElementById('gateErrorView').classList.add('hidden');
+     document.getElementById('serviceView').classList.add('hidden');
+   }
+   function setViewGateError(reason) {
+     document.getElementById('gateClosedView').classList.add('hidden');
+     document.getElementById('serviceView').classList.add('hidden');
+     var body = document.getElementById('gateErrorBody');
+     if (body) {
+       body.innerHTML = '接口 <code>GET /api/services</code> 读取失败（' + esc(reason) +
+         '），不代表功能未开启（门控关会正常返回且 gateOpen=false）。可能是 manager 暂不可达。可重试。';
+     }
+     document.getElementById('gateErrorView').classList.remove('hidden');
+   }
+
+   // ===== 服务清单 =====
+   function renderServiceList() {
+     var box = document.getElementById('serviceList');
+     var rows = ['<div class="svc-row head"><span class="k">vendor</span><span class="k">kind</span>' +
+        '<span class="path">path / method</span><span>计费</span><span>策略</span><span>凭证</span></div>'];
+     state.vendors.forEach(function(v) {
+       (v.services || []).forEach(function(s) {
+         var ready = v.ready;
+         rows.push(
+           '<div class="svc-row">' +
+             '<span class="k">' + esc(v.vendorId) + '</span>' +
+             '<span class="k">' + esc(s.kind) + '</span>' +
+             '<span class="path">' + esc(s.path) + ' · ' + esc(s.method || 'POST') + '</span>' +
+             '<span>' + esc(fmtPrice(s.pricing)) + '</span>' +
+             '<span>' + badgePolicy(s.egressPolicy) + '</span>' +
+             '<span>' + (ready
+                 ? '<span class="badge badge-success">ready</span>'
+                 : '<span class="badge badge-warn" title="运行时 providers.json 无真实凭证 → 调用返 424">缺凭证</span>') + '</span>' +
+           '</div>'
+         );
+       });
+     });
+     if (rows.length === 1) rows.push('<div class="empty-state">没有任何 vendor 配置了 services[]（模板 services 全空或运行时无 services）</div>');
+     box.innerHTML = rows.join('');
+   }
+
+   function fmtPrice(p) {
+     if (!p) return '-';
+     return (p.priceCny != null ? '¥' + p.priceCny : '?') + ' / ' + esc(p.unit || '');
+   }
+   function badgePolicy(pol) {
+     if (pol === 'allowed') return '<span class="badge badge-success">allowed</span>';
+     if (pol === 'review') return '<span class="badge badge-warn">review</span>';
+     return '<span class="badge badge-off">' + esc(pol || '-') + '</span>';
+   }
+
+   // ===== vendor 选择 =====
+   function selectFirstReadyVendor() {
+     var sel = document.getElementById('vendorSelect');
+     sel.innerHTML = state.vendors.map(function(v) {
+       return '<option value="' + esc(v.vendorId) + '">' + esc(v.name || v.vendorId) +
+              (v.ready ? '' : '（缺凭证）') + '</option>';
+     }).join('');
+     if (!state.vendors.length) { state.currentVendor = ''; return; }
+     // 默认选第一个 ready 的；都没有就选第一个
+     var firstReady = state.vendors.find(function(v) { return v.ready; });
+     state.currentVendor = (firstReady || state.vendors[0]).vendorId;
+     sel.value = state.currentVendor;
+     updateVendorMeta();
+   }
+   function currentVendor() {
+     return state.vendors.find(function(v) { return v.vendorId === state.currentVendor; }) || null;
+   }
+   function updateVendorMeta() {
+     var v = currentVendor();
+     var meta = document.getElementById('vendorMeta');
+     if (!v) { meta.textContent = ''; return; }
+     meta.textContent = v.ready
+       ? ('凭证：' + esc(v.source) + '（可出网）')
+       : ('凭证：' + esc(v.source) + '（运行时缺真实 key，调用将返 424）');
+   }
+
+   // ===== 调用卡（按当前 vendor 的 services 渲染）=====
+   function renderCards() {
+     var v = currentVendor();
+     var host = document.getElementById('svcCards');
+     if (!v || !(v.services && v.services.length)) {
+       host.innerHTML = '<div class="empty-state">所选 vendor 没有配置 services[]（换 vendor 试试）</div>';
+       return;
+     }
+     host.innerHTML = v.services.map(function(s, i) {
+       return cardFor(s, i);
+     }).join('');
+   }
+
+   function cardFor(s, i) {
+     var isM = !!MULTIPART_KINDS[s.kind];
+     var id = 'svc-' + i;
+     var body;
+     if (isM) {
+       // multipart：文件 + 字段名（可改）+（ocr 的 purpose）
+       body =
+         '<div class="field-grid">' +
+           '<div><label for="' + id + '-file">文件（二进制）</label>' +
+             '<input type="file" id="' + id + '-file" aria-label="选择文件"></div>' +
+           '<div><label for="' + id + '-fname">文件字段名（默认 file）</label>' +
+             '<input type="text" id="' + id + '-fname" value="file"></div>' +
+           (s.kind === 'ocr'
+             ? '<div><label for="' + id + '-purpose">purpose（OCR 用途，可留空）</label>' +
+               '<input type="text" id="' + id + '-purpose" placeholder="如：ocr / 文档识别"></div>'
+             : '<div></div>') +
+         '</div>' +
+         '<div class="field-hint">multipart/form-data：文件走 FormData，元数据走 query；前端不设 Content-Type（浏览器自填 boundary）。字段名是可变值，用前实查。</div>';
+     } else {
+       // JSON：params 起点模板（可改）
+       body =
+         '<div><label for="' + id + '-params">params（JSON 起点模板，字段名用前实查）</label>' +
+           '<textarea id="' + id + '-params" aria-label="params JSON">' + esc(JSON_STARTER[s.kind] || '{\n\n}') + '</textarea></div>';
+     }
+     return '<div class="kb-card" data-kind="' + esc(s.kind) + '">' +
+       '<div class="kb-card-header"><div>' +
+         '<div class="kb-card-title">' + esc(s.kind) + '　' +
+           (isM ? '<span class="badge badge-info">multipart</span>' : '<span class="badge badge-info">JSON</span>') +
+           badgePolicy(s.egressPolicy) +
+         '</div>' +
+         '<div class="kb-card-meta">' + esc(s.path) + ' · ' + esc(s.method || 'POST') + ' · ' + esc(fmtPrice(s.pricing)) + '</div>' +
+       '</div></div>' +
+       '<div class="svc-form">' + body +
+         '<div><label for="' + id + '-usage">usage（可选，JSON；不填则按计费单位默认折算，取不到就不记账、不编 0 成本）</label>' +
+           '<input type="text" id="' + id + '-usage" placeholder="如 { &quot;calls&quot;: 1 } 或留空"></div>' +
+         '<div><button class="btn btn-primary btn-sm" onclick="invokeService(\'' + esc(s.kind) + '\')">调用 ' + esc(s.kind) + '</button></div>' +
+       '</div>' +
+       '<div class="svc-result" id="' + id + '-result"></div>' +
+     '</div>';
+   }
+
+   // ===== 发起调用（JSON / multipart 对称后端契约）=====
+   window.invokeService = function(kind) {
+     var card = document.querySelector('#svcCards .kb-card[data-kind="' + kind + '"]');
+     if (!card) return;
+     var isM = !!MULTIPART_KINDS[kind];
+     var vendorId = state.currentVendor;
+     var vendor = currentVendor();
+     var usageRaw = (card.querySelector('[id$="-usage"]') || {}).value || '';
+     var usage = null;
+     if (usageRaw.trim()) {
+       try { usage = JSON.parse(usageRaw); }
+       catch (e) { return showResult(card, false, 'usage 不是合法 JSON：' + e.message); }
+     }
+
+     var resEl = card.querySelector('[id$="-result"]');
+     resEl.className = 'svc-result show';
+     resEl.textContent = '调用中…';
+
+     var finish = function(ok, text) { showResult(card, ok, text); };
+
+     if (isM) {
+       var fileInput = card.querySelector('[id$="-file"]');
+       var fname = (card.querySelector('[id$="-fname"]') || {}).value || 'file';
+       var purposeEl = card.querySelector('[id$="-purpose"]');
+       if (!fileInput || !fileInput.files || !fileInput.files.length) {
+         return finish(false, '请选一个文件（' + fname + ' 字段）');
+       }
+       var fd = new FormData();
+       fd.append(fname, fileInput.files[0], fileInput.files[0].name);
+       if (purposeEl && purposeEl.value.trim()) fd.append('purpose', purposeEl.value.trim());
+       // 元数据走 query：vendorId + usage(JSON)
+       var q = '?vendorId=' + encodeURIComponent(vendorId) + (usage ? '&usage=' + encodeURIComponent(JSON.stringify(usage)) : '');
+       fetch('/api/services/' + encodeURIComponent(kind) + '/invoke' + q, {
+         method: 'POST',
+         headers: { 'x-auth-token': MPKernel.getToken() || '' },
+         body: fd,
+         credentials: 'same-origin',
+       })
+         .then(function(res) { return res.json().then(function(b) { return { status: res.status, body: b }; }); })
+         .then(function(r) { finish(r.body && r.body.success, resultText(r.status, r.body)); })
+         .catch(function(e) { finish(false, '请求失败：' + e.message); });
+       return;
+     }
+
+     // JSON 类
+     var paramsRaw = (card.querySelector('[id$="-params"]') || {}).value || '{}';
+     var params;
+     try { params = JSON.parse(paramsRaw || '{}'); }
+     catch (e) { return finish(false, 'params 不是合法 JSON：' + e.message); }
+     var payload = { vendorId: vendorId, params: params };
+     if (usage) payload.usage = usage;
+     fetch('/api/services/' + encodeURIComponent(kind) + '/invoke', {
+       method: 'POST',
+       headers: { 'Content-Type': 'application/json', 'x-auth-token': MPKernel.getToken() || '' },
+       body: JSON.stringify(payload),
+       credentials: 'same-origin',
+     })
+       .then(function(res) { return res.json().then(function(b) { return { status: res.status, body: b }; }); })
+       .then(function(r) { finish(r.body && r.body.success, resultText(r.status, r.body)); })
+       .catch(function(e) { finish(false, '请求失败：' + e.message); });
+   };
+
+   function resultText(status, b) {
+     if (!b) return 'HTTP ' + status + '（空响应）';
+     var lines = [];
+     if (b.success) {
+       lines.push('✓ 成功 · outbound=' + b.outbound + ' · metered=' + b.metered +
+         (b.chargeCny != null ? ' · 本次 ¥' + b.chargeCny : '') +
+         (b.serviceCost != null ? ' · 服务账累计 ¥' + b.serviceCost : ''));
+     } else {
+       var hint = '';
+       if (status === 403 && b.error === 'service-invoke-gate-closed') hint = '（门控 PROXY_SERVICE_INVOKE 关）';
+       else if (b.error === 'review-blocked' || b.decision) hint = '（' + (b.decision && b.decision.reason || '策略拦截') + '）';
+       else if (status === 424) hint = '（' + (b.hint || '运行时缺凭证') + '）';
+       lines.push('✗ 被拦 · ' + status + ' ' + (b.error || '') + hint);
+       if (b.decision && b.decision.egressPolicy) lines.push('   egressPolicy=' + b.decision.egressPolicy + ' · action=' + b.decision.action + ' · ' + (b.decision.reason || ''));
+     }
+     if (b.data != null) {
+       var ds = typeof b.data === 'string' ? b.data : JSON.stringify(b.data);
+       lines.push('data: ' + (ds.length > 400 ? ds.slice(0, 400) + ' …(截断)' : ds));
+     }
+     return lines.join('\n');
+   }
+
+   function showResult(card, ok, text) {
+     var el = card.querySelector('[id$="-result"]');
+     if (!el) return;
+     el.className = 'svc-result show ' + (ok ? 'ok' : 'err');
+     el.textContent = text;
+     if (ok) showToast('调用成功', 'success');
+   }
+
+   // ===== 事件 =====
+   document.getElementById('vendorSelect').addEventListener('change', function(e) {
+     state.currentVendor = e.target.value;
+     updateVendorMeta();
+     renderCards();
+   });
+
+   // ===== Sidebar =====
+   var mobileMenuBtn = document.getElementById('mobileMenuBtn');
+   var sidebar = document.getElementById('sidebar');
+   var sidebarOverlay = document.getElementById('sidebarOverlay');
+   mobileMenuBtn.addEventListener('click', function() {
+     sidebar.classList.toggle('open'); sidebarOverlay.classList.toggle('show');
+   });
+   sidebarOverlay.addEventListener('click', function() {
+     sidebar.classList.remove('open'); sidebarOverlay.classList.remove('show');
+   });
+   var activeItem = document.querySelector('.nav-item[data-page="services"]');
+   if (activeItem) activeItem.classList.add('active');
+   document.querySelectorAll('.nav-item').forEach(function(item) {
+     item.addEventListener('click', function() {
+       var page = this.dataset.page;
+       if (page === 'services') return;
+       if (page === 'dashboard') window.location.href = '/';
+       else if (page === 'knowledge') window.location.href = '/knowledge';
+       else if (page === 'skills') window.location.href = '/skills';
+       else if (page === 'sessions') window.location.href = '/sessions';
+       else if (page === 'logs') window.location.href = '/logs';
+       else window.location.href = '/';
+       closeMobileSidebar();
+     });
+   });
+   function closeMobileSidebar() { sidebar.classList.remove('open'); sidebarOverlay.classList.remove('show'); }
+
+   window.handleLogout = function() {
+     sessionStorage.removeItem('auth_token');
+     window.location.href = 'login.html';
+   };
+
+   function initDarkMode() {
+     var toggle = document.getElementById('darkModeToggle');
+     var isDark = localStorage.getItem('darkMode') === 'true';
+     var sunSvg = '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>';
+     var moonSvg = '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+     if (isDark) { document.documentElement.classList.add('dark'); document.documentElement.classList.remove('light'); if (toggle) toggle.innerHTML = moonSvg + ' 亮色模式'; }
+     if (toggle) {
+       toggle.addEventListener('click', function() {
+         var html = document.documentElement; var now = html.classList.contains('dark');
+         if (now) { html.classList.remove('dark'); html.classList.add('light'); localStorage.setItem('darkMode','false'); toggle.innerHTML = sunSvg + ' 暗色模式'; }
+         else { html.classList.add('dark'); html.classList.remove('light'); localStorage.setItem('darkMode','true'); toggle.innerHTML = moonSvg + ' 亮色模式'; }
+       });
+     }
+   }
+
+   // 内联 onclick 在全局作用域解析函数名：checkGate 必须挂 window（否则按钮渲染得齐全、点了 ReferenceError）
+   window.checkGate = checkGate;
+
+   // ===== Init =====
+   initDarkMode();
+   (function waitForStates(attempt) {
+     if (window.MPStates) { checkGate(); return; }
+     if (attempt > 60) { console.error('[states] 等待 states.js 超时（2s），服务页无法渲染，请刷新重试'); return; }
+     setTimeout(function () { waitForStates(attempt + 1); }, 30);
+   })(0);
+})();
+</script>
+    <script src="./icons.js"></script>
+<script src="./nav.js"></script>
+<script src="./states.js"></script>
+<script src="./gatebar.js"></script>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebarNav'),{current:'services'});}</script>
+</body>
+</html>

@@ -238,6 +238,9 @@ app.use((req, res, next) => {
       '/context': 'context.html',
       // P0 修：dashboard 侧栏跳 /skills，routeMap 缺此项 ⇒ 点击被回落成 dashboard（无反应）。
       '/skills': 'skills.html',
+      // B 类独立服务调用页（2026-11-28）：/api/services 的 UI 入口（ocr/asr 文件上传走
+      // POST /api/services/:kind/invoke 的 multipart 分支，JSON 类走同一路径的 JSON body）。
+      '/services': 'services.html',
       // 法务文本可达页（D1）：首启页「法务条款」链接指向此页，与 /consent 同处同意门内
       '/legal':    'legal.html',
       // v1.0 补 settings 页：外观/关于/更新与备份（本地优先，内嵌在管理组路由）
