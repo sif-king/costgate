@@ -137,4 +137,35 @@ describe('3. DeepSeekServiceAdapter.invoke', () => {
     const init = (global.fetch as jest.Mock).mock.calls[0][1];
     expect(init.headers['Authorization']).toBeUndefined();
   });
+
+  test('FormData 走 multipart、普通对象仍走 JSON（与 manager 侧 defaultInvoke 同一份协议纪律）', async () => {
+    let captured: any = null;
+    (global as any).fetch = jest.fn().mockImplementation((_url: string, init: any) => {
+      captured = init;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: { get: () => 'application/json' },
+        json: async () => ({ text: 'x' }),
+      });
+    });
+    const adapter = new DeepSeekServiceAdapter();
+
+    // 1) FormData：body 原样透传、不手动设 content-type（fetch 自动设 boundary）
+    const fd = new FormData();
+    fd.append('purpose', 'text_recognition');
+    fd.append('file', new Blob([Buffer.from('hi')], { type: 'application/pdf' }), 'a.pdf');
+    const ocr: ServiceEndpoint = { ...service, kind: 'ocr', path: '/tools/ocr', egressPolicy: 'review' };
+    await adapter.invoke(ocr, fd, config);
+    expect(captured.body).toBe(fd);
+    expect(captured.headers['content-type']).toBeUndefined();
+    expect(captured.headers['Authorization']).toBe('Bearer sk-test-123');
+
+    // 2) 普通对象：仍走 JSON 路径（行为字节级不变）
+    captured = null;
+    await adapter.invoke(service, { q: 'hi' }, config);
+    expect(captured.headers['content-type']).toBe('application/json');
+    expect(captured.body).toBe(JSON.stringify({ q: 'hi' }));
+  });
 });

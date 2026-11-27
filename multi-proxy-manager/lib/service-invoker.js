@@ -106,12 +106,19 @@ async function defaultInvoke(vendor, service, params) {
   const base = String(vendor.base_url || vendor.baseUrl || '').replace(/\/+$/, '');
   if (!base) throw new Error('service invoke: vendor base_url 为空（运行时未配置该 vendor 凭证）');
   const key = String(vendor.api_key || vendor.apiKey || '').trim();
-  const headers = { 'content-type': 'application/json' };
+  const headers = {};
   if (key) headers.Authorization = `Bearer ${key}`;
+
+  // multipart/form-data：params 为 FormData 实例 → 直接当 body 发，不手动设 content-type（fetch 自动设 boundary）。
+  // 调用方知道自己在发 multipart（ocr/asr），自己构造 FormData 传进来即可；JSON 端点传普通对象，行为字节级不变。
+  const isMultipart = typeof FormData !== 'undefined' && params instanceof FormData;
+  if (!isMultipart) headers['content-type'] = 'application/json';
+  const body = isMultipart ? params : (params != null ? JSON.stringify(params) : undefined);
+
   const res = await fetch(`${base}${service.path}`, {
     method: service.method || 'POST',
     headers,
-    body: params != null ? JSON.stringify(params) : undefined,
+    body,
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw new Error(`service "${service.kind}" failed: ${res.status} ${res.statusText}`);

@@ -148,12 +148,17 @@ private serviceAdapters = new Map<ProviderId, ServiceAdapter>();
 - [ ] `ServiceAdapter.invoke` 的返回形态要不要归一化成 OpenAI 风格（与 `denormalizeResponse` 对齐）？**接线后仍未定**：当前透传上游 JSON/文本，路由响应原样放在 `data`。
 - [ ] `services[]` 是否允许跨 vendor 组合（OCR 用 DeepSeek、搜索用 Brave）？当前按 vendor 聚合，跨 vendor 需上层编排，先不急着做。
 - [ ] `l2/cost.js` / `savings-gateway` 的省钱率口径是否纳入服务账？未做（跨模块口径，不擅自扩）。
-- [ ] 🔴 **协议封装缺口（2026-11-27 五端点真出网实跑摸出）**：`defaultInvoke`（`lib/service-invoker.js`）写死
-  `content-type: application/json` + `JSON.stringify(params)`，**结构上发不了 ocr/asr 的 multipart 二进制体**
+- [x] **协议封装：multipart 支持已补（2026-11-27 晚）**：`defaultInvoke`（`lib/service-invoker.js`）与
+  `DeepSeekServiceAdapter.invoke`（`cursor-proxy/src/providers/deepseek-service.ts`，两份语言实现同一份纪律）
+  原本写死 `content-type: application/json` + `JSON.stringify(params)`，**结构上发不了 ocr/asr 的 multipart 二进制体**
   （官方文档：OCR/ASR 请求体是 `multipart/form-data`，`file` 字段带文件/音频二进制，OCR 还要求 `purpose` 字段）。
-  五端点里 search/fetch/tts 是 JSON 体、走 kernel 无碍；ocr/asr 只能 curl 直连证 path live，**cost-track 落账那一环证不了**。
-  补齐方向：把 `defaultInvoke` 的协议封装从「只 JSON」升级成「按端点 content-type 选 JSON / multipart」，并在
-  `ServiceEndpoint` 加一个 `contentType` 字段驱动选择（或按 kind 白名单）。**未做，属新增能力，须单独 ADR + 门控默认关。**
+  **补齐方案（比 sketch 更简，不加投机性配置字段）**：运行时 `params instanceof FormData` 判定——调用方知道自己在发
+  multipart，自己构造 `FormData` 传进来；命中则不手动设 content-type（fetch 自动设 boundary）、body 原样透传；
+  否则走原 JSON 路径（**字节级不变**）。测试：manager `service-invoker.test.js` + cursor `service-provider.test.ts`
+  各加 1 条 FormData 用例（18/18、9/9 全绿）。
+  ⚠️ 边界：补的是**内核协议封装**（让 ocr/asr 能经 `executeServiceCall` 真出网 + 真落 cost-track）；
+  **HTTP 入口 `POST /api/services/:kind/invoke` 仍是 JSON body**（调用方需先把文件编码进 `params`，multipart HTTP 端点属后续），
+  本次不动路由、不碰热路径 `forward.js`。
 - [x] **端点 path 已实查并修正（2026-11-27）**：B 类独立服务真实端点是
   **`/v1/tools/{search,fetch,ocr,asr,tts}`**（base `api.deepseek.com/v1` + `/tools/...`）。原模板 `providers.sample.json`
   写的是 `/search`/`/fetch`/...（拼出来 `/v1/search`，**少了 `/tools/` 段**），真开灰度五个请求会全 404。

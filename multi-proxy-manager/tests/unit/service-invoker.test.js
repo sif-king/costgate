@@ -140,6 +140,34 @@ describe('编排：门禁真拦 + 记账真落 + 失败不记错账', () => {
     expect(r.metered).toBe(false);
     expect(costTrack.getServiceCost(PROXY).requestCount).toBe(0);
   });
+
+  test('defaultInvoke 对 FormData 走 multipart、对普通对象仍走 JSON（协议封装）', async () => {
+    const realFetch = global.fetch;
+    const vendor = { base_url: 'https://api.deepseek.com/v1', api_key: 'sk-test' };
+    let captured = null;
+    try {
+      global.fetch = async (url, init) => {
+        captured = init;
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ text: 'x' }) };
+      };
+      // 1) FormData：不手动设 content-type（fetch 自动设 boundary），body 原样透传
+      const fd = new FormData();
+      fd.append('purpose', 'text_recognition');
+      fd.append('file', new Blob([Buffer.from('hi')], { type: 'application/pdf' }), 'a.pdf');
+      await inv.defaultInvoke(vendor, { kind: 'ocr', path: '/tools/ocr', method: 'POST' }, fd);
+      expect(captured.body).toBe(fd);                       // body 是 FormData 本身，非 JSON 串
+      expect(captured.headers['content-type']).toBeUndefined(); // 没手动设（fetch 会自动设 boundary）
+      expect(captured.headers.Authorization).toBe('Bearer sk-test');
+
+      // 2) 普通对象：仍走 JSON 路径（行为字节级不变）
+      captured = null;
+      await inv.defaultInvoke(vendor, { kind: 'search', path: '/tools/search', method: 'POST' }, { q: 'hi' });
+      expect(captured.headers['content-type']).toBe('application/json');
+      expect(captured.body).toBe(JSON.stringify({ q: 'hi' }));
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
 });
 
 describe('配置装配 / A 类对话内工具', () => {
