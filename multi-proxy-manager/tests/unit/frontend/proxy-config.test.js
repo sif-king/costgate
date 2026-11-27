@@ -350,6 +350,35 @@ describe('Proxy Config Page', () => {
       expect(html).toContain("/api/fetch-models");
     });
 
+    // 2026-11-24 修复：拉取→勾选→写回→展示→逐个移除 闭环
+    it('should write selected models back via saveProviderModels (PUT)', () => {
+      expect(html).toContain('async function saveProviderModels');
+      expect(html).toContain("JSON.stringify({ models: models })");
+    });
+
+    it('should pass onConfirm callback from both add/edit modals', () => {
+      // 添加弹窗：暂存 pendingModels；编辑弹窗：直接 saveProviderModels
+      expect(html).toContain('var pendingModels = []');
+      expect(html).toContain('fetchAndShowModels(pid, url, key, function(selected) {');
+      expect(html).toContain('saveProviderModels(provider.id, selected)');
+    });
+
+    it('should pre-check existing models on re-fetch (edit)', () => {
+      expect(html).toContain('existingModels');
+      expect(html).toContain('fetchAndShowModels(pid, url, key, function(selected) {\n          saveProviderModels(provider.id, selected);\n        }, provider.models');
+    });
+
+    it('should display retained models with a per-model remove button', () => {
+      expect(html).toContain('class="remove-model-btn"');
+      expect(html).toContain('data-model=');
+      expect(html).toContain('.remove-model-btn');
+    });
+
+    it('should send models when adding a provider', () => {
+      expect(html).toContain('messagesTranslate, models: models || []');
+      expect(html).toContain('addProvider(name, pid, url, key, en, rt, rtTarget, mt, pendingModels)');
+    });
+
     it('should show loading state while fetching', () => {
       expect(html).toContain('正在拉取');
     });

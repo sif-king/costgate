@@ -232,7 +232,9 @@ router.get('/proxy-configs', (_req, res) => {
 
 // API Key 完整性检查
 router.get('/env-check', (_req, res) => {
-  const baseDir = path.join(__dirname, '..', '..', '..');
+  // 2026-11-25 修复：旧代码退三级到了「AI项目」目录，codex-proxy/.env 永远不存在，
+  // 这个检查就永远返回 0 项（假绿）。routes/ 在 multi-proxy-manager/ 下，退两级才是仓库根。
+  const baseDir = path.join(__dirname, '..', '..');
   const emptyKeys = [];
 
   for (const proxy of ['codex-proxy', 'hermes-proxy']) {

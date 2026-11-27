@@ -149,7 +149,7 @@
             '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="20 6 9 17 4 12"/></svg>' +
           '</div>' +
           '<div class="empty-text">已跑通 ' + reqCount + ' 笔请求 · 能力已在生效</div>' +
-          '<div class="empty-hint">每笔花销按 agent 归因、本地流量零成本、账本归你。</div>' +
+          '<div class="empty-hint">每一笔都记着是哪个工具花的；用本机模型不花钱，账本就在你自己电脑上。</div>' +
           '<button class="btn btn-outline btn-sm" type="button" style="margin-top:8px;" data-onboard-cost>查看账本 →</button>' +
         '</div>';
       if (dismiss) dismiss.style.display = 'none';
@@ -192,13 +192,13 @@
         + '起法：<code>bash manage.sh start</code>' + why + '。';
     } else {
       note = '还没发过请求 —— 代理已经在跑、能力随时可用，这不是故障。'
-        + '把 agent 指过来发一笔，下方「账本主权」卡就会亮出第一笔真实账单。';
+        + '把你的 AI 工具指过来发一笔，下方的花费卡就会出现第一笔真实记录。';
     }
 
     var steps = [
       { t: '起一个代理', d: '「代理状态」卡点「启动」，或终端跑 <code>bash manage.sh start</code>。' },
       { t: '把 agent 指过来', d: '复制接入 URL，让 agent 的模型出口指向它——只改一个环境变量，不写 agent 文件。' },
-      { t: '发第一个请求', d: '发一次请求，回来在「账本主权」看第一笔真实账单，这就是「能力已生效」的证据。' }
+      { t: '发第一个请求', d: '发一次请求，回来在「本周花费」卡看第一笔真实记录，这就是「真跑通了」的证据。' }
     ];
 
     var rows = steps.map(function (s, i) {

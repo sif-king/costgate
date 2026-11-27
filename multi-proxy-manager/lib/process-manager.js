@@ -365,6 +365,20 @@ function isValidStartArgs(args) {
  * Spawn a proxy process with stdio forwarding and crash-recovery close handler.
  * Used by both the manual start route and the auto-restart path.
  */
+// launchd 启动的 manager 进程 PATH 很窄（不含 ~/.workbuddy/binaries、/opt/homebrew/bin 等），
+// 裸命令名 spawn 会 ENOENT。统一解析成绝对路径：
+//   node    → process.execPath（就是当前跑 manager 的那份 node，必然存在）
+//   python3 → 依次探常见位置；都找不到再退回裸名，由 spawnProxy 的 'error' 监听兜底
+function resolveExecutable(cmd) {
+  if (cmd === 'node') return process.execPath;
+  if (cmd === 'python3') {
+    for (const c of ['/usr/bin/python3', '/opt/homebrew/bin/python3', '/usr/local/bin/python3']) {
+      try { if (fs.existsSync(c)) return c; } catch (_) {}
+    }
+  }
+  return cmd;
+}
+
 function spawnProxy(name) {
   const config = PROXY_CONFIGS[name];
   if (!config) throw new Error(`Unknown proxy: ${name}`);
@@ -385,13 +399,26 @@ function spawnProxy(name) {
     throw new Error('Spawn rejected: startArgs contain invalid characters');
   }
 
-  const proc = spawn(config.startCommand, config.startArgs, {
+  // 🔴 2026-11-25 修复（用户报「点启动就报错」的真因）：
+  // manager 由 launchd 启动，PATH 里没有 node ⇒ spawn('node') 抛 ENOENT；
+  // 更致命的是旧代码没监听 'error' 事件，未捕获异常直接把整个 manager 打死
+  // （manager.err.log 实证：Error: spawn node ENOENT → Unhandled 'error' event → 进程重启）。
+  // 两道修法：① node/python3 解析成绝对路径；② 补 error 监听，失败只报错不崩。
+  const exe = resolveExecutable(config.startCommand);
+  const proc = spawn(exe, config.startArgs, {
     cwd: config.cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env },
   });
 
   proxyProcesses[name] = proc;
+
+  // 关键：没有这个监听器，spawn 失败（ENOENT/EACCES）会以未捕获 'error' 事件终止整个进程。
+  proc.on('error', (err) => {
+    console.error(`[${config.name} spawn error]`, err.message);
+    appendLog('error', name, `spawn failed: ${err.message}`);
+    delete proxyProcesses[name];
+  });
 
   proc.stdout.on('data', (data) => {
     console.log(`[${config.name}]`, data.toString());

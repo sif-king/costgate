@@ -25,11 +25,12 @@
    <main class="content main">
      <header class="page-head">
        <h1 class="page-title">设置</h1>
-       <p class="page-subtitle">外观 · 免费模型 · 关于 · 更新与备份</p>
+       <p class="page-subtitle">外观 · 能力开关 · 免费模型 · 关于 · 更新与备份</p>
      </header>
 
      <div class="tabs" id="settingsTabs">
        <button class="tab active" data-tab="appearance">外观</button>
+       <button class="tab" data-tab="gates">能力开关</button>
        <button class="tab" data-tab="about">关于</button>
        <button class="tab" data-tab="update">更新与备份</button>
       <button class="tab" data-tab="plugins">免费模型</button>
@@ -37,6 +38,37 @@
 
      <!-- 外观 -->
      <section class="tab-panel active" data-panel="appearance">
+       <div class="card">
+         <h3 class="card-h">主题</h3>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">界面配色</div>
+             <div class="row-desc">浅色 / 深色 / 跟随系统。桌面 App 的标题栏会自动跟随页面底色（顶部不再出现黑边或白边）。</div>
+           </div>
+           <div id="themePicker" style="display:flex;gap:6px;">
+             <button class="btn btn-ghost" type="button" data-theme-pick="light">浅色</button>
+             <button class="btn btn-ghost" type="button" data-theme-pick="dark">深色</button>
+             <button class="btn btn-ghost" type="button" data-theme-pick="auto">跟随系统</button>
+           </div>
+         </div>
+       </div>
+
+       <div class="card">
+         <h3 class="card-h">桌面客户端（仅 Mac App）</h3>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">点关闭按钮（红 X）时</div>
+             <div class="row-desc">在屏幕左上角菜单栏：<b>costgate → 设置</b>，可选「退出应用」或「隐藏到 Dock」，默认退出。这是 macOS 原生菜单，不在本页面内。</div>
+           </div>
+         </div>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">开机自动启动</div>
+             <div class="row-desc">同一菜单栏：<b>costgate → 开机自动启动本客户端</b>，勾选即生效。</div>
+           </div>
+         </div>
+       </div>
+
        <div class="card">
          <h3 class="card-h">字体</h3>
          <div class="row">
@@ -46,6 +78,17 @@
            </div>
            <span class="badge badge--info">系统字体</span>
          </div>
+       </div>
+     </section>
+
+     <!-- 能力开关（编排引擎等默认关着的能力统一入口；只读状态 + 开启方式） -->
+     <section class="tab-panel" data-panel="gates">
+       <div class="card">
+         <h3 class="card-h">能力开关 <span class="badge badge--info" id="gatesStatus">加载中…</span></h3>
+         <p class="page-subtitle" style="margin-top:4px">
+           所有「默认关着」的高级能力都在这里，含 <b>L2 编排引擎</b>。面板只读展示当前状态与开启方式——开关写在各模块的 <code>.env</code>，改完重启对应服务生效（不替你改热路径）。
+         </p>
+         <div id="gatesList" style="margin-top:12px;color:var(--color-text-tertiary);">加载中…</div>
        </div>
      </section>
 
@@ -191,11 +234,18 @@
            });
        }
 
-       // 检查更新：更新源未接入，如实说占位（不假装检查过）
+       // 检查更新：v1 没有应用内自动更新（要签名 + 分发通道）。与其弹「占位」把用户挡在原地，
+       // 不如给出真实可用的发布页入口，并告知当前版本，让用户自己对比。
        var chk = document.getElementById('chkUpdate');
-       if (chk) chk.addEventListener('click', function(){
-         toast('应用内更新：更新源尚未接入，当前为占位。', 'info');
+       if (chk) {
+         chk.textContent = '查看发布页';
+         chk.addEventListener('click', function(){
+           var vEl = document.getElementById('aboutVersion');
+           var v = vEl ? vEl.textContent.trim() : '';
+           toast('当前版本 ' + (v || '未知') + '。已打开 GitHub 发布页，可对比最新版。', 'info');
+           window.open('https://github.com/sif-king/costgate/releases', '_blank', 'noopener');
          });
+       }
      // 撤销首启授权：接 /api/consent/revoke，回首启同意门
        var rev = document.getElementById('revConsent');
        if (rev) rev.addEventListener('click', function(){
@@ -304,6 +354,72 @@
       if(installBtn) installBtn.addEventListener('click', function(){ run('install'); });
       if(uninstallBtn) uninstallBtn.addEventListener('click', function(){ run('uninstall'); });
       loadFreeLlm();
+
+      // ===== 主题选择（复用全站唯一主题入口 MPTheme，避免出现第二套主题状态）=====
+      (function(){
+        var wrap = document.getElementById('themePicker');
+        if (!wrap || !window.MPTheme) return;
+        function sync(){
+          var cur = window.MPTheme.get();
+          wrap.querySelectorAll('[data-theme-pick]').forEach(function(b){
+            b.classList.toggle('btn-primary', b.dataset.themePick === cur);
+          });
+        }
+        wrap.addEventListener('click', function(e){
+          var b = e.target.closest ? e.target.closest('[data-theme-pick]') : null;
+          if (!b) return;
+          window.MPTheme.set(b.dataset.themePick);
+          sync();
+        });
+        sync();
+      })();
+
+      // ===== 能力开关（/api/gates 只读渲染；含 L2 编排引擎的开启方式）=====
+      // 用户反馈「编排引擎找不到哪里配置」：/api/gates 早已返回 toggleCmd，缺的是集中入口。
+      (function(){
+        var listEl = document.getElementById('gatesList');
+        var statusEl = document.getElementById('gatesStatus');
+        if (!listEl) return;
+        function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+        function badge(g){
+          if (g.unknown || g.on === null) return '<span class="badge badge--info">读不到</span>';
+          if (g.on && g.shadow) return '<span class="badge badge--info">影子·只记录</span>';
+          if (g.on) return '<span class="badge badge--info">已开启</span>';
+          return '<span class="badge">关闭</span>';
+        }
+        fetch('/api/gates', { headers: authHeaders(), credentials: 'same-origin' })
+          .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function(d){
+            var rows = (d && d.gates) || [];
+            var onN = rows.filter(function(g){ return g.on; }).length;
+            if (statusEl) statusEl.textContent = onN + ' / ' + rows.length + ' 已开启';
+            if (!rows.length) { listEl.textContent = '没有登记的门控项。'; return; }
+            var html = '<table style="width:100%;border-collapse:collapse;font-size:13px;">' +
+              '<thead><tr>' +
+              '<th style="text-align:left;padding:8px 10px 8px 0;">能力</th>' +
+              '<th style="text-align:left;padding:8px 10px;">状态</th>' +
+              '<th style="text-align:left;padding:8px 10px;">开启方式</th>' +
+              '<th style="text-align:left;padding:8px 0;">开启后会发生什么</th>' +
+              '</tr></thead><tbody>';
+            rows.forEach(function(g){
+              html += '<tr style="border-top:1px solid var(--color-border);vertical-align:top;">' +
+                '<td style="padding:8px 10px 8px 0;"><b>' + esc(g.label) + '</b>' +
+                  '<div style="font-size:11px;color:var(--color-text-tertiary);">' + esc(g.env) + '</div></td>' +
+                '<td style="padding:8px 10px;">' + badge(g) + '</td>' +
+                '<td style="padding:8px 10px;"><code style="font-size:11px;">' + esc(g.toggleCmd || '') + '</code>' +
+                  (g.toggleHint ? '<div style="font-size:11px;color:var(--color-text-tertiary);">' + esc(g.toggleHint) + '</div>' : '') + '</td>' +
+                '<td style="padding:8px 0;color:var(--color-text-tertiary);">' + esc(g.impact || '') + '</td>' +
+              '</tr>';
+            });
+            html += '</tbody></table>';
+            listEl.style.color = '';
+            listEl.innerHTML = html;
+          })
+          .catch(function(e){
+            if (statusEl) statusEl.textContent = '读取失败';
+            listEl.textContent = '门控状态读取失败：' + e.message + '（这是「读不到」，不是「全关」）';
+          });
+      })();
     })();
   </script>
 </body>

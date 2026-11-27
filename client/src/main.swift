@@ -110,6 +110,18 @@ let MANAGER_PLIST    = "\(LAUNCHDIR)/\(MANAGER_AGENT_ID).plist"
 let MAX_RESTART        = 5   // 连续自动重启上限，超过则放弃并提示手动
 let WATCHDOG_INTERVAL: TimeInterval = 5   // 探活周期（秒），间隔本身即自然退避
 
+// —— 关闭按钮行为（2026-11-24） ——
+// 老板报的坑：红 X 后 Dock 图标还在却点不开。修法两件事：
+//   1) applicationShouldHandleReopen 用 AppKit 真签名（带 hasVisibleWindows），否则回调根本不触发；
+//   2) 给一个能持久化的选择：退出 / 隐藏到 Dock。默认退出，避免再出现"看着像最小化但点不开"。
+enum CloseBehavior: String {
+    case quit = "quit"   // 红 X = 退出进程（Dock 图标消失）
+    case hide = "hide"   // 红 X = 收起窗口，点 Dock 恢复（applicationShouldHandleReopen 兜底）
+}
+let CLOSE_BEHAVIOR_KEY = "costgate.closeBehavior"
+let CLOSE_QUIT_TAG = 1001
+let CLOSE_HIDE_TAG = 1002
+
 // MARK: - 工具
 /// 子进程的 stdout/stderr 句柄必须一直被持有。
 /// ⚠️ 踩过的坑（2026-11-13）：原来写成函数局部的 `let fh`，函数一返回 ARC 就把它释放，
@@ -471,7 +483,15 @@ func startManager() -> (ok: Bool, output: String) {
 /// 这个 pid 还活着吗（kill 前必查，防误杀）
 func pidAlive(_ pid: Int) -> Bool {
     runShell("ps -p \(pid) -o pid=").trimmingCharacters(in: .whitespacesAndNewlines).count > 0
-}/// 打开 DSH。返回是否真起来了。
+}
+
+/// 读取关闭按钮行为；没设过默认退出（不再制造"Dock 里有个点不开的壳"）。
+func currentCloseBehavior() -> CloseBehavior {
+    let raw = UserDefaults.standard.string(forKey: CLOSE_BEHAVIOR_KEY) ?? ""
+    return CloseBehavior(rawValue: raw) ?? .quit
+}
+
+/// 打开 DSH。返回是否真起来了。
 /// ⚠️ 两个坑：
 /// 1) `open -a '/全路径/xxx.app'`（带 -a 又给全路径）macOS 不认，会静默失败；
 ///    要么 `open '/全路径/xxx.app'`（直接给路径），要么 `open -a 'xxx'`（只给不带 .app 的名字）。
@@ -674,7 +694,7 @@ func runFirstLaunchCleanup(gate: String? = nil, force: Bool? = nil) -> String {
 }
 
 // MARK: - 应用委托
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var statusLabel: NSTextField!
     var webView: WKWebView!
@@ -689,6 +709,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var isQuitting = false         // 用户主动退出（此时 watchdog 停止重启）
     let watchdogQueue = DispatchQueue(label: "costgate.base.watchdog")  // 串行队列：探活与重启不交错
     var watchdogActive = false   // watchdog 运行标志（防重复启动）
+    var statusHideTimer: Timer?  // 瞬时状态浮层的自动收起计时器
+    var pageBgTimer: Timer?      // 页面底色轮询（跟随主题，消除启动期色带）
+    var contentView: NSView!     // 与窗口同尺寸的内容层
+    var closeQuitItem: NSMenuItem?
+    var closeHideItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildUI()
@@ -699,59 +724,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         checkAndStart()
     }
 
-    // 3.3：关窗（红 X）后程序坞仍在，点图标要能重新打开。
-    // 默认实现不会自动把已关闭窗口重新 orderFront，必须显式实现。
-    func applicationShouldHandleReopen(_ sender: NSApplication) -> Bool {
-        // 窗口对象万一被释放（理论上 isReleasedWhenClosed=false 已兜底），重建一次。
+    // 🔴 2026-11-24 修复：旧签名少了 `hasVisibleWindows`，AppKit 根本不调它，
+    // 所以"关窗后 Dock 图标还在却点不开"。签名对上之后，隐藏/关窗态点 Dock 才会回来。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if window == nil { buildUI() }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
         NSApp.activate(ignoringOtherApps: true)
         return true
     }
 
     // 关窗不退出应用：保持程序坞常驻，等用户从程序坞或菜单重新打开。
+    // 真正决定红 X 行为的是下面的 windowShouldClose（默认退出，可选隐藏）。
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// 红 X：按设置决定是退出还是收起到 Dock。
+    /// 两条路都返回 false：退出交给 terminate，隐藏由 orderOut 处理，
+    /// 避免 NSWindow 真关掉后 window 对象进入不可用态。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        switch currentCloseBehavior() {
+        case .quit:
+            if !isQuitting { quitApp() }   // 防 terminate 关窗时再回调一次形成重入
+        case .hide:
+            sender.orderOut(nil)
+            NSApp.setActivationPolicy(.regular)   // 明确保持 Dock 图标可点
+            setStatus("已隐藏到程序坞；点 Dock 图标可重新打开", ok: true)
+        }
+        return false
+    }
 
     func buildUI() {
         let w = 1080, h = 760
+        // 🔴 2026-11-25 黑边修复 v2（老板 21:38 复报「顶部还是有黑边」后重做）。
+        // v1 用了标准标题栏 + `NSColor.windowBackgroundColor`——但本机系统是 **Dark 模式**，
+        // 标准标题栏与 windowBackgroundColor 都是深色，与浅色面板之间就形成一条深色带 = 「黑边」。
+        // v2 改法：.fullSizeContentView + 透明标题栏，让窗口背景直接由**页面同色**（浅灰 #f7f8fa）承载；
+        // WebView 用 Auto Layout 顶部留 28px 给交通灯、其余三边贴满。顶部 28px 与页面同色，
+        // 交通灯浮在上面，不再有任何独立色带；深色系统下也不会露黑。
         window = NSWindow(contentRect: NSRect(x: 260, y: 140, width: w, height: h),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = APP_NAME
         window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden   // 隐藏居中标题，只留交通灯，避免标题/页面顶到灯下
-        // 顶部留白区与系统标题栏同色，不露黑边（3.1：WebView 不再顶到交通灯）
-        window.backgroundColor = NSColor.windowBackgroundColor
+        window.titleVisibility = .hidden   // 隐藏标题文字，交通灯留在透明标题栏上
+        // 与面板浅色主题同色（colors_and_type.css 的浅色 --bg 族），避免深色系统透出黑底
+        let pageBg = NSColor(red: 0.969, green: 0.973, blue: 0.980, alpha: 1)   // #f7f8fa
+        window.backgroundColor = pageBg
         // 3.3 兜底：关窗（红 X）后窗口对象不被释放，reopen 时 makeKeyAndOrderFront 才有对象可操作。
         window.isReleasedWhenClosed = false
-        window.center()
+        window.delegate = self   // windowShouldClose 在这里生效；没挂 delegate 时设置项会是死的
+        // 2026-11-25：最小尺寸。窄于 768 时页面切 off-canvas 抽屉，汉堡按钮（fixed top:16,left:16）
+        // 会撞上交通灯区域；800 是留出侧栏 + 交通灯的安全下限。
+        window.minSize = NSSize(width: 800, height: 600)
+        // 记住上次的大小/位置；首次启动（没有保存记录）才居中。
+        if !window.setFrameUsingName("costgate.main") { window.center() }
+        window.setFrameAutosaveName("costgate.main")
 
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
-        window.contentView = content
+        contentView = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        contentView.wantsLayer = true
+        contentView.layer?.backgroundColor = pageBg.cgColor
+        window.contentView = contentView
 
-        statusLabel = NSTextField(frame: NSRect(x: 20, y: h - 48, width: w - 60, height: 32))
+        // WebView 真正铺满整个窗口（含顶部 28pt）。顶部安全区不再由原生着色：
+        // 页面 .sidebar 是 sticky top:0/height:100vh、.main 自身无背景，WebView 顶到窗口顶后
+        // 左侧 28pt 自动是侧栏色、右侧自动是 body 色，与原生的两段色天然一致；
+        // 弹窗遮罩（inset:0，动态 rgba）也能完整覆盖 28pt——这是原生自绘永远做不到的
+        // （原生拿不到遮罩最终的合成色，2026-11-25 实测会露出未压暗的亮带）。
+        // 代价只有一处：交通灯会压在侧栏顶部，故注入一段仅 App 生效的 CSS，给侧栏留出 28pt。
+        let cfg = WKWebViewConfiguration()
+        // 有侧栏的页面：给侧栏留 28pt（交通灯压在侧栏顶部，logo 下移即可）。
+        // 无侧栏页面（login / consent / legal）：给 html 留 28pt，否则居中的卡片会被交通灯压住。
+        let safeJS = "(function(){" +
+            "var sb=document.querySelector('.sidebar');" +
+            "if(sb){var s=document.createElement('style');" +
+            "s.textContent='.sidebar{padding-top:28px !important;}';document.head.appendChild(s);}" +
+            "else{var h=document.documentElement;h.style.paddingTop='28px';h.style.boxSizing='border-box';}" +
+            "})();"
+        cfg.userContentController.addUserScript(
+            WKUserScript(source: safeJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        webView = WKWebView(frame: .zero, configuration: cfg)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.navigationDelegate = self   // 渲染进程崩溃 → didTerminate → 自动重载面板
+        webView.allowsBackForwardNavigationGestures = true   // 触控板双指滑动也能后退
+        contentView.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+        ])
+        // 启动检查期间也保持页面同色底，绝不 isHidden（旧版一隐藏就露黑底）。
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
+
+        // 状态提示改成浮在页面上的瞬时条：默认隐藏，只在检查中 / 失败 / 菜单操作时出现，
+        // 成功后自动收起。它不再占布局，所以页面上下都不会被它顶出缺口。
+        statusLabel = NSTextField(frame: NSRect(x: 20, y: 18, width: w - 100, height: 26))
         statusLabel.isBezeled = false
-        statusLabel.drawsBackground = false
+        statusLabel.drawsBackground = true
+        statusLabel.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.94)
+        statusLabel.wantsLayer = true
+        statusLabel.layer?.cornerRadius = 6
         statusLabel.isEditable = false
         statusLabel.isSelectable = false
-        statusLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        statusLabel.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         statusLabel.stringValue = "正在检查服务…"
-        content.addSubview(statusLabel)
+        statusLabel.isHidden = true
+        statusLabel.autoresizingMask = [.width, .maxYMargin]   // 窗口拉伸时宽度跟随、底部固定
+        contentView.addSubview(statusLabel)
 
-        spinner = NSProgressIndicator(frame: NSRect(x: w - 52, y: h - 42, width: 20, height: 20))
+        spinner = NSProgressIndicator(frame: NSRect(x: w - 52, y: 21, width: 20, height: 20))
         spinner.style = .spinning
-        spinner.startAnimation(nil)
-        content.addSubview(spinner)
-
-        // 3.1：WebView 顶部留 28px 交通灯安全区（不再从 y=0 起，避免页面顶到红黄绿三盏灯下）。
-        // 底部 54px 留给状态条（statusLabel / spinner），不参与页面。坐标用 Int，与全文件一致。
-        let topInset = 28
-        webView = WKWebView(frame: NSRect(x: 0, y: topInset, width: w, height: h - 54 - topInset))
-        webView.autoresizingMask = [.width, .height]
-        webView.isHidden = true
-        webView.navigationDelegate = self   // 渲染进程崩溃 → didTerminate → 自动重载面板
-        content.addSubview(webView)
+        spinner.isHidden = true
+        spinner.autoresizingMask = [.minXMargin, .maxYMargin]   // 右侧固定、底部固定
+        contentView.addSubview(spinner)
 
         buildMenu()
     }
@@ -763,50 +848,162 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         // 主菜单只留「让网关跑起来」相关的动作。
         appMenu.addItem(NSMenuItem(title: "检查并启动服务", action: #selector(recheck), keyEquivalent: "r"))
         appMenu.addItem(NSMenuItem(title: "重新加载面板", action: #selector(reloadPanel), keyEquivalent: "R"))
+        // 2026-11-25：补后退/前进。面板里会跳到 /legal、/sessions 等独立页，
+        // 没有后退键就只能靠菜单「重新加载面板」绕回去（审计指出 /legal 曾是死路）。
+        appMenu.addItem(NSMenuItem(title: "后退", action: #selector(goBack), keyEquivalent: "["))
+        appMenu.addItem(NSMenuItem(title: "前进", action: #selector(goForward), keyEquivalent: "]"))
         let agentItem = NSMenuItem(title: "开机自动启动本客户端", action: #selector(toggleAgent), keyEquivalent: "s")
         agentItem.state = FileManager.default.fileExists(atPath: AGENT_PLIST) ? .on : .off
         appMenu.addItem(agentItem)
+
+        // —— 设置：红 X 行为（2026-11-24） ——
+        let settings = NSMenuItem(title: "设置", action: nil, keyEquivalent: "")
+        let settingsMenu = NSMenu()
+        let quitItem = NSMenuItem(title: "点关闭按钮（红 X）时退出应用", action: #selector(setCloseQuit), keyEquivalent: "")
+        quitItem.tag = CLOSE_QUIT_TAG
+        let hideItem = NSMenuItem(title: "点关闭按钮（红 X）时隐藏到 Dock", action: #selector(setCloseHide), keyEquivalent: "")
+        hideItem.tag = CLOSE_HIDE_TAG
+        settingsMenu.addItem(quitItem)
+        settingsMenu.addItem(hideItem)
+        closeQuitItem = quitItem
+        closeHideItem = hideItem
+        settings.submenu = settingsMenu
+        appMenu.addItem(settings)
+        refreshCloseMenuState()
 
         appMenu.addItem(NSMenuItem.separator())
         let integrations = NSMenuItem(title: "可选集成", action: nil, keyEquivalent: "")
         let integrationsMenu = NSMenu()
         integrationsMenu.addItem(NSMenuItem(title: "打开 DSH（若已安装）", action: #selector(openDSH), keyEquivalent: "d"))
+        // 自动 open/restart 已从启动链摘除；要吃新配置走这个显式入口。
+        integrationsMenu.addItem(NSMenuItem(title: "同步 DSH 配置（必要时重启客户端）", action: #selector(syncDSH), keyEquivalent: ""))
         integrations.submenu = integrationsMenu
         appMenu.addItem(integrations)
 
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "关于 \(APP_NAME)", action: #selector(about), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "隐藏 \(APP_NAME)", action: Selector(("hide:")), keyEquivalent: "h"))
         appMenu.addItem(NSMenuItem(title: "退出", action: #selector(quitApp), keyEquivalent: "q"))
         let appItem = NSMenuItem()
         appItem.submenu = appMenu
+
+        // 编辑菜单：WKWebView 里的 ⌘C/⌘V/⌘A 依赖菜单项把 action 派发给 First Responder。
+        // 缺这一项，网页内的复制粘贴在壳里就失效——这是所有 WKWebView 壳的通病，不是 WK 的 bug。
+        let editMenu = NSMenuItem(title: "编辑", action: nil, keyEquivalent: "")
+        let editSub = NSMenu(title: "编辑")
+        editSub.addItem(NSMenuItem(title: "撤销", action: Selector(("undo:")), keyEquivalent: "z"))
+        editSub.addItem(NSMenuItem(title: "重做", action: Selector(("redo:")), keyEquivalent: "Z"))
+        editSub.addItem(NSMenuItem.separator())
+        editSub.addItem(NSMenuItem(title: "剪切", action: Selector(("cut:")), keyEquivalent: "x"))
+        editSub.addItem(NSMenuItem(title: "复制", action: Selector(("copy:")), keyEquivalent: "c"))
+        editSub.addItem(NSMenuItem(title: "粘贴", action: Selector(("paste:")), keyEquivalent: "v"))
+        editSub.addItem(NSMenuItem(title: "全选", action: Selector(("selectAll:")), keyEquivalent: "a"))
+        editSub.addItem(NSMenuItem.separator())
+        editSub.addItem(NSMenuItem(title: "查找", action: Selector(("performTextFinderAction:")), keyEquivalent: "f"))
+        editMenu.submenu = editSub
+
+        // 窗口菜单：最小化 ⌘M / 关闭 ⌘W
+        let windowMenu = NSMenuItem(title: "窗口", action: nil, keyEquivalent: "")
+        let windowSub = NSMenu(title: "窗口")
+        windowSub.addItem(NSMenuItem(title: "最小化", action: Selector(("performMiniaturize:")), keyEquivalent: "m"))
+        windowSub.addItem(NSMenuItem(title: "关闭", action: Selector(("performClose:")), keyEquivalent: "w"))
+        windowMenu.submenu = windowSub
+
         let main = NSMenu()
         main.addItem(appItem)
+        main.addItem(editMenu)
+        main.addItem(windowMenu)
         NSApp.mainMenu = main
+        NSApp.windowsMenu = windowSub
     }
 
-    /// 状态刷新一律回主线程（整套检查跑在后台队列里，setStatus 会被频繁调用）
+    func refreshCloseMenuState() {
+        let b = currentCloseBehavior()
+        closeQuitItem?.state = (b == .quit) ? .on : .off
+        closeHideItem?.state = (b == .hide) ? .on : .off
+    }
+
+    func applyCloseBehavior(_ b: CloseBehavior) {
+        UserDefaults.standard.set(b.rawValue, forKey: CLOSE_BEHAVIOR_KEY)
+        refreshCloseMenuState()
+        setStatus("关闭按钮行为：\(b == .quit ? "退出应用" : "隐藏到 Dock（点图标恢复）")", ok: true)
+    }
+
+    @objc func setCloseQuit() { applyCloseBehavior(.quit) }
+    @objc func setCloseHide() { applyCloseBehavior(.hide) }
+
+    /// 状态刷新一律回主线程（整套检查跑在后台队列里，setStatus 会被频繁调用）。
+    /// 2026-11-25：状态条改成瞬时浮层，不再常驻占布局——这是去掉上下黑边的另一半。
     func setStatus(_ s: String, ok: Bool) {
-        DispatchQueue.main.async {
-            self.statusLabel.stringValue = s
-            self.statusLabel.textColor = ok
-                ? NSColor(red: 0.05, green: 0.55, blue: 0.25, alpha: 1)
-                : .systemRed
-            self.spinner.stopAnimation(nil)
-            self.spinner.isHidden = true
+        DispatchQueue.main.async { self.showStatusNow(s, ok: ok) }
+    }
+
+    /// 浮层显示：成功态 2.6 秒后自动收起；失败态常驻，等用户看完再操作（错误不能一闪而过）。
+    func showStatusNow(_ s: String, ok: Bool) {
+        statusHideTimer?.invalidate()
+        statusHideTimer = nil
+        statusLabel.stringValue = s
+        statusLabel.textColor = ok
+            ? NSColor(red: 0.05, green: 0.55, blue: 0.25, alpha: 1)
+            : .systemRed
+        statusLabel.isHidden = false
+        spinner.stopAnimation(nil)
+        spinner.isHidden = true
+        if ok {
+            statusHideTimer = Timer.scheduledTimer(withTimeInterval: 2.6, repeats: false) { [weak self] _ in
+                self?.statusLabel.isHidden = true
+                self?.statusHideTimer = nil
+            }
         }
     }
 
+    /// 兼容旧调用点（并行 WIP 的 syncDSH 等）：统一走新的瞬时浮层语义。
+    func setStatusNow(_ s: String, ok: Bool) { showStatusNow(s, ok: ok) }
+
+    /// 读取页面 body 的实际背景色，回写窗口与内容层。
+    /// WebView 已铺满整个窗口，这层只在启动期（about:blank）与窗口圆角外露处可见，
+    /// 作用是避免深色系统下露出窗口默认深色底。
+    func syncPageBackground() {
+        guard webView != nil, !webView.isHidden,
+              let url = webView.url?.absoluteString, url != "about:blank" else { return }
+        let js = "(function(){return getComputedStyle(document.body).backgroundColor||'';})()"
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self, let s = result as? String, let c = AppDelegate.cssColor(s) else { return }
+            DispatchQueue.main.async {
+                self.window?.backgroundColor = c
+                self.contentView?.layer?.backgroundColor = c.cgColor
+            }
+        }
+    }
+
+    /// "rgb(246, 247, 248)" / "rgba(38, 41, 47, 1)" → NSColor
+    static func cssColor(_ s: String) -> NSColor? {
+        let digits = s.replacingOccurrences(of: "[^0-9.,]", with: "", options: .regularExpression)
+        let parts = digits.split(separator: ",").compactMap { Double($0) }
+        guard parts.count >= 3 else { return nil }
+        let a = parts.count >= 4 ? parts[3] : 1.0
+        return NSColor(srgbRed: CGFloat(parts[0] / 255.0),
+                       green: CGFloat(parts[1] / 255.0),
+                       blue: CGFloat(parts[2] / 255.0),
+                       alpha: CGFloat(a))
+    }
+
     // MARK: 核心流程
-    // 1) 底座没起就起；2) DSH 若还在跑旧配置（进程启动早于配置 mtime）就重启它；3) DSH 没开就给它开；4) 绿了才加载面板
+    // 1) 底座没起就起；2) 面板没起就起；3) 绿了才加载面板。
+    // DSH 只观察，不再自动 open/restart（2026-11-24，副作用移出启动链）。
     @objc func checkAndStart() {
         log("checkAndStart begin")
         // 先把窗口顶出来，别让维护者盯着桌面空白
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         spinner.startAnimation(nil); spinner.isHidden = false
+        statusHideTimer?.invalidate()
         statusLabel.stringValue = "正在检查服务…"
         statusLabel.textColor = .labelColor
-        webView.isHidden = true
+        statusLabel.isHidden = false
+        // 🔴 不再 webView.isHidden = true：WebView 始终铺满并停在浅色 about:blank，
+        // 旧版检查期间把整个 WebView 藏掉，露出的就是那两条黑边的来源。
         // 整套检查（起底座 / 等 DSH 冷启动）最长 40s+，绝不能占主线程，否则窗口一直白屏
         DispatchQueue.global(qos: .userInitiated).async { self.checkAndStartBody() }
     }
@@ -858,35 +1055,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             }
         }
 
-        // —— 判 DSH 是不是吃的旧配置：DSH 已跑秒数 < 配置改完至今秒数 = 旧 ——
-        // 安全原则：判断不了就别动它，宁可不重启，也不能乱杀维护者开着的东西。
-        guard let dsh = dshInfo() else {
-            msg += openDSHApp() ? "\n已帮你打开 DSH 客户端 ✅" : "\n⚠️ DSH 没拉起来，请手动点开 DeepSeek Harness"
-            finish(msg, ok: okFlag)
-            return
-        }
-
-        let dshAgo = dsh.ago
-        guard dshAgo >= 0, pidAlive(dsh.pid), let cfgAge = configAgeSeconds() else {
-            log("dsh pid=\(dsh.pid) 时间算不出来 -> 不动它")
-            msg += "\nDSH 在跑（判断不了新旧，没动它）"
-            finish(msg, ok: okFlag)
-            return
-        }
-
-        log("dsh pid=\(dsh.pid) ago=\(dshAgo)s configAge=\(cfgAge)s")
-        if dshAgo < cfgAge {
-            msg += "\nDSH 吃的是旧配置，正在重启…"
-            setStatus(msg, ok: okFlag)
-            _ = runShell("kill \(dsh.pid) >/dev/null 2>&1; sleep 3")
-            log("killed dsh pid=\(dsh.pid)")
-            let opened = openDSHApp()
-            log("reopened dsh -> \(opened)")
-            msg += opened
-                ? "\nDSH 已用新配置重启 ✅"
-                : "\n⚠️ 已重启 DSH 但没拉起来，请手动点开 DSH"
+        // —— DSH 是可选下游，只读观察，绝不自动 open / kill / restart ——
+        // 老板 2026-11-24 报 bug：打开或从 Dock 恢复 costgate 总会连带拉起 DeepSeek Harness。
+        // 根因就是这里原先每次 checkAndStart 都 openDSHApp / kill+重开。
+        // 现在启动链零副作用；要吃新配置走「可选集成 → 同步 DSH 配置」显式入口。
+        if let dsh = dshInfo() {
+            msg += dsh.ago >= 0
+                ? "\nDSH 在跑（costgate 未改动它）"
+                : "\nDSH 在跑（新旧判断不了，未动它）"
         } else {
-            msg += "\nDSH 已加载新配置 ✅"
+            msg += "\nDSH 未运行（需要时到「可选集成」手动打开）"
         }
 
         finish(msg, ok: okFlag)
@@ -895,25 +1073,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     func finish(_ msg: String, ok: Bool) {
         log("checkAndStart done: \(msg)")
         DispatchQueue.main.async {
-            self.setStatusNow(msg, ok: ok)
+            self.showStatusNow(msg, ok: ok)
             self.showPanel(ok: ok)
-            if ok { self.startWatchdog() }   // 只在绿了之后开看门狗，自愈"起过又掉"
+            // 2026-11-25：无论首检成功与否都开看门狗。旧版只在 ok 时开，导致「第一次没起来」
+            // 之后就彻底没人重试，用户只能手动点菜单——这与「自动恢复」的承诺相反。
+            self.startWatchdog()
         }
-    }
-
-    func setStatusNow(_ s: String, ok: Bool) {
-        statusLabel.stringValue = s
-        statusLabel.textColor = ok
-            ? NSColor(red: 0.05, green: 0.55, blue: 0.25, alpha: 1)
-            : .systemRed
-        spinner.stopAnimation(nil)
-        spinner.isHidden = true
     }
 
     func showPanel(ok: Bool) {
         if ok {
-            webView.isHidden = false
+            // WebView 本来就铺满且可见，这里只需换 URL；不要碰 isHidden，否则又会露黑底。
             webView.load(URLRequest(url: URL(string: DASHBOARD)!))
+            // 页面每次（重）加载后同步底色；之后每 2s 跟一次主题切换（一次 JS 取值，开销可忽略）。
+            pageBgTimer?.invalidate()
+            pageBgTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+                self?.syncPageBackground()
+            }
         }
     }
 
@@ -932,9 +1108,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         }
     }
 
+    /// 显式同步 DSH 配置：只有用户点菜单才可能 kill/reopen DSH。
+    /// 这条是原来启动链自动重启逻辑的"搬家"，不是新增后台副作用。
+    @objc func syncDSH() {
+        log("syncDSH (manual)")
+        setStatus("正在同步 DSH 配置…", ok: true)
+        DispatchQueue.global(qos: .userInitiated).async {
+            var msg = ""
+            var ok = true
+            guard let dsh = dshInfo() else {
+                ok = openDSHApp()
+                msg = ok ? "DSH 未运行，已打开 ✅" : "DSH 没拉起来，请手动打开 DeepSeek Harness"
+                DispatchQueue.main.async { self.setStatusNow(msg, ok: ok) }
+                return
+            }
+            guard dsh.ago >= 0, pidAlive(dsh.pid), let cfgAge = configAgeSeconds() else {
+                msg = "DSH 在跑，但新旧判断不了；没动它"
+                DispatchQueue.main.async { self.setStatusNow(msg, ok: true) }
+                return
+            }
+            log("syncDSH pid=\(dsh.pid) ago=\(dsh.ago)s configAge=\(cfgAge)s")
+            if dsh.ago < cfgAge {
+                _ = runShell("kill \(dsh.pid) >/dev/null 2>&1; sleep 3")
+                ok = openDSHApp()
+                msg = ok ? "DSH 已用新配置重启 ✅" : "已重启 DSH 但没拉起来，请手动打开"
+            } else {
+                msg = "DSH 已是新配置 ✅"
+            }
+            DispatchQueue.main.async { self.setStatusNow(msg, ok: ok) }
+        }
+    }
+
     @objc func reloadPanel() {
-        if healthOK() { webView.load(URLRequest(url: URL(string: DASHBOARD)!)) }
+        // 2026-11-25：判断依据从 healthOK（网关 18790）改成 panelOK（面板 18792）。
+        // 旧版网关在、面板挂时会 reload 一个打不开的页面，用户看不到任何解释。
+        if panelOK() { webView.load(URLRequest(url: URL(string: DASHBOARD)!)) }
         else { checkAndStart() }
+    }
+
+    @objc func goBack() {
+        if webView.canGoBack { webView.goBack() }
+    }
+
+    @objc func goForward() {
+        if webView.canGoForward { webView.goForward() }
     }
 
     @objc func quitApp() {
@@ -1096,14 +1313,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     // MARK: - 渲染进程崩溃自愈（WKWebView）
 
+    /// 页面加载完成：立刻同步一次底色（不等 2s 轮询），让顶部安全区马上和页面对齐。
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        syncPageBackground()
+    }
+
+    /// 加载失败别留白屏：给出可读原因 + 重试入口（菜单「重新加载面板」/「检查并启动服务」）。
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        showStatusNow("面板加载失败：\(error.localizedDescription)　可用菜单「重新加载面板」（⇧⌘R）重试", ok: false)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // about:blank 的取消不算失败（启动期占位页）
+        guard webView.url?.absoluteString != "about:blank" else { return }
+        showStatusNow("面板加载失败：\(error.localizedDescription)　确认服务在跑，或菜单「检查并启动服务」（⌘R）", ok: false)
+    }
+
     /// 渲染（Web 内容）进程异常退出 → 自动重载面板。macOS 10.11+ 标准 WKNavigationDelegate 回调。
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log("WKWebView 渲染进程异常退出，自动重载面板")
         DispatchQueue.main.async {
-            if healthOK() {
+            // 判断依据是「面板（18792）能不能打开」，不是「网关（18790）活着没有」。
+            if panelOK() {
                 self.webView.load(URLRequest(url: URL(string: DASHBOARD)!))
             } else {
-                // 后端也掉线了 → 走整套检查流程，别只 reload 一个白面板
+                // 面板也掉线了 → 走整套检查流程，别只 reload 一个白面板
                 self.checkAndStart()
             }
         }

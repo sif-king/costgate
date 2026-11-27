@@ -82,7 +82,7 @@
 <body>
   <div class="wrap">
     <div class="top">
-      <button class="back" onclick="window.location='/consent'">← 返回首启页</button>
+      <button class="back" onclick="if(history.length>1){history.back()}else{window.location='/dashboard'}">← 返回</button>
       <div class="head-h">关于 · 法务</div>
     </div>
     <div class="sub">本地优先 · 法务条款以本机 <code>docs/legal/</code> 定稿文本为源，零网络、零第三方读取。</div>

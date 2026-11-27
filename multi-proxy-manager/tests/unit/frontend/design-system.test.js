@@ -54,13 +54,26 @@ function extractBlock(css, selector) {
   throw new Error(`大括号未配平: ${selector}`);
 }
 
-/** 把块内的 `--name: #hex;` 解析成 { name: hex } */
+/** 把块内的 `--name: #hex;` 或 `--name: var(--other);` 解析成 { name: value } */
 function parseVars(block) {
   const map = {};
-  const re = /(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b/g;
+  const re = /(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])|var\(--[\w-]+\))/g;
   let m;
   while ((m = re.exec(block)) !== null) map[m[1]] = m[2];
   return map;
+}
+
+/** 递归解析 var(--x) 别名到最终 hex（v1 迁移后旧 --color-* 别名到新 token） */
+function resolveAliases(map, depth = 0) {
+  if (depth > 8) return map;
+  let changed = false;
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    const m = /^var\((--[\w-]+)\)$/.exec(v || '');
+    if (m && map[m[1]]) { out[k] = map[m[1]]; changed = true; }
+    else out[k] = v;
+  }
+  return changed ? resolveAliases(out, depth + 1) : out;
 }
 
 describe('Design System', () => {
@@ -87,8 +100,7 @@ describe('Design System', () => {
     });
 
     it('should define success color', () => {
-      expect(css).toContain('--color-success');
-      expect(css).toContain('#10b981');
+      expect(css).toContain('--color-success: var(--ok)');
     });
 
     it('should define success light variant', () => {
@@ -96,8 +108,7 @@ describe('Design System', () => {
     });
 
     it('should define warning color', () => {
-      expect(css).toContain('--color-warning');
-      expect(css).toContain('#f59e0b');
+      expect(css).toContain('--color-warning: var(--warn)');
     });
 
     it('should define warning light variant', () => {
@@ -105,8 +116,7 @@ describe('Design System', () => {
     });
 
     it('should define error color', () => {
-      expect(css).toContain('--color-error');
-      expect(css).toContain('#ef4444');
+      expect(css).toContain('--color-error: var(--danger)');
     });
 
     it('should define error light variant', () => {
@@ -114,8 +124,7 @@ describe('Design System', () => {
     });
 
     it('should define info color', () => {
-      expect(css).toContain('--color-info');
-      expect(css).toContain('#3b82f6');
+      expect(css).toContain('--color-info: var(--info)');
     });
 
     it('should define info light variant', () => {
@@ -194,16 +203,17 @@ describe('Design System', () => {
       expect(css).toContain('--color-primary');
     });
 
-    it('should override background for dark mode', () => {
-      expect(css).toContain('--color-bg: #0f172a');
+    it('should route background to new token (dark follows via alias)', () => {
+      // v1 迁移后旧 token 统一在 :root 别名到新层，暗色随 var() 自动解析，不再重复定义。
+      expect(css).toContain('--color-bg: var(--bg)');
     });
 
     it('should override secondary background for dark mode', () => {
       expect(css).toContain('--color-bg-secondary');
     });
 
-    it('should override text color for dark mode', () => {
-      expect(css).toContain('--color-text: #f1f5f9');
+    it('should route text color to new token (dark follows via alias)', () => {
+      expect(css).toContain('--color-text: var(--fg)');
     });
 
     it('should override border color for dark mode', () => {
@@ -507,13 +517,14 @@ describe('Design System', () => {
     // 且两套背景底不同，故两边都要按各自真实背景校验。
     const legacyCss = readCss('colors_and_type.css');
     const nextCss = readCss('tokens.css');
-    const legacyLight = parseVars(extractBlock(legacyCss, ':root {'));
-    // 选择器随 P0-1 修复改过：旧色板原本只挂在 :root.dark（= html.dark）下，而各页从不设
-    // html.dark ⇒ 暗色永不生效。现在补了 data-theme 别名，故选择器变长。
-    // 必须写完整选择器：文件上方的修复说明注释里也含 ":root.dark"，只写前缀会误匹配到注释。
-    const legacyDark = parseVars(extractBlock(legacyCss, ':root.dark, html[data-theme="dark"] {'));
+    // v1 迁移收口（2026-11-23）：旧 --color-* 已别名到新 token（var(--fg) 等），
+    // 且定义在 :root、随主题自动解析，暗色段不再重复定义颜色。
+    // 因此旧色板的「实际生效值」= 把别名 resolve 到同主题的新层值。
     const nextLight = parseVars(extractBlock(nextCss, ':root {'));
     const nextDark = parseVars(extractBlock(nextCss, 'html[data-theme="dark"]'));
+    const legacyRaw = parseVars(extractBlock(legacyCss, ':root {'));
+    const legacyLight = resolveAliases({ ...legacyRaw, ...nextLight });
+    const legacyDark = resolveAliases({ ...legacyRaw, ...nextDark });
 
     const LEGACY_BG = ['--color-bg', '--color-bg-secondary', '--color-bg-tertiary'];
     const NEXT_BG = ['--bg', '--surface', '--surface-2', '--surface-3'];

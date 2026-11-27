@@ -1,40 +1,48 @@
 :root {
+  /* ===== 设计系统 v1 迁移收口（2026-11-23）=====
+     旧 --color-* 名全部别名到 tokens.css 的新语义 token，值只有新层一个真源。
+     9 个页面 478 处 var(--color-*) 引用无需改动，自动解析到新色板。
+     顺序无关：CSS 自定义属性在 computed 值时解析，tokens.css 后加载即生效。 */
   /* ===== Brand Colors ===== */
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-light: #dbeafe;
-  --color-primary-bg: #eff6ff;
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-strong);
+  --color-primary-light: var(--accent-soft-bg);
+  --color-primary-bg: var(--accent-soft-bg);
+  --color-primary-alpha: color-mix(in srgb, var(--accent) 12%, transparent);
 
   /* Success */
-  --color-success: #10b981;
-  --color-success-light: #d1fae5;
+  --color-success: var(--ok);
+  --color-success-light: var(--ok-soft-bg);
+  --color-success-alpha: color-mix(in srgb, var(--ok) 12%, transparent);
 
   /* Warning */
-  --color-warning: #f59e0b;
-  --color-warning-light: #fef3c7;
+  --color-warning: var(--warn);
+  --color-warning-light: var(--warn-soft-bg);
+  --color-warning-alpha: color-mix(in srgb, var(--warn) 12%, transparent);
 
   /* Error */
-  --color-error: #ef4444;
-  --color-error-light: #fee2e2;
+  --color-error: var(--danger);
+  --color-error-light: var(--danger-soft-bg);
+  --color-danger: var(--danger);
+  --color-danger-alpha: color-mix(in srgb, var(--danger) 12%, transparent);
 
   /* Info */
-  --color-info: #3b82f6;
-  --color-info-light: #dbeafe;
+  --color-info: var(--info);
+  --color-info-light: var(--accent-soft-bg);
+  --color-info-alpha: color-mix(in srgb, var(--info) 12%, transparent);
 
   /* ===== Neutrals ===== */
-  --color-bg: #ffffff;
-  --color-bg-secondary: #f8fafc;
-  --color-bg-tertiary: #f1f5f9;
-  --color-border: #e2e8f0;
-  --color-border-light: #f1f5f9;
+  --color-bg: var(--bg);
+  --color-bg-secondary: var(--surface-2);
+  --color-bg-tertiary: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-light: var(--border-strong);
 
   /* ===== Text =====
-     三级文本必须达到 WCAG AA 正文 4.5:1。旧值 #94a3b8 在 #fff 上仅 2.56:1、
-     在 --color-bg-tertiary(#f1f5f9) 上仅 2.34:1，不达标（P0-8）。
-     #5a6779 在浅色最差底 #eef0f3 上 5.04:1。 */
-  --color-text: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-tertiary: #5a6779;
+     WCAG AA 正文 4.5:1 由新层 --fg/--muted/--subtle 保证（见 tokens.css 实测注释）。 */
+  --color-text: var(--fg);
+  --color-text-secondary: var(--muted);
+  --color-text-tertiary: var(--subtle);
 
   /* ===== Typography ===== */
   --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", Roboto, "Helvetica Neue", Arial, sans-serif;  /* 2026-11-05 样式审计：原 'Inter' 首项无中文字体且未加载(Web Fonts 已移除)，对齐 --font-sans 系统中文栈，消除双 token 不一致 */
@@ -59,10 +67,10 @@
   --transition-slow: 300ms cubic-bezier(.2,.8,.2,1);
 
   /* ===== Deep text for colored badges/toasts (AA-contrast) ===== */
-  --color-error-deep: #991b1b;
-  --color-warning-deep: #92400e;
-  --color-info-deep: #1e40af;
-  --color-success-deep: #065f46;
+  --color-error-deep: var(--danger-soft-fg);
+  --color-warning-deep: var(--warn-soft-fg);
+  --color-info-deep: var(--accent-soft-fg);
+  --color-success-deep: var(--ok-soft-fg);
 
   /* ===== Layout ===== */
   --sidebar-width: 240px;
@@ -75,49 +83,24 @@
    此处补 html[data-theme="dark"] 选择器别名，使 theme.js 在 <html> 上设 data-theme
    即可触发完整旧色板（与新 token 层 colors_and_type.css:131 / tokens.css:93 一致）。 */
 :root.dark, html[data-theme="dark"] {
-  --color-primary: #3b82f6;
-  --color-primary-hover: #60a5fa;
-  --color-primary-light: #1e3a5f;
-  --color-primary-bg: #1e3a5f;
-
-  --color-success: #34d399;
-  --color-success-light: #064e3b;
-
-  --color-warning: #fbbf24;
-  --color-warning-light: #451a03;
-
-  --color-error: #f87171;
-  --color-error-light: #450a0a;
-
-  --color-info: #60a5fa;
-  --color-info-light: #1e3a5f;
-
-  --color-bg: #0f172a;
-  --color-bg-secondary: #1e293b;
-  --color-bg-tertiary: #334155;
-  --color-border: #334155;
-  --color-border-light: #1e293b;
-
-  --color-text: #f1f5f9;
-  --color-text-secondary: #cbd5e1;
-  /* 旧值 #64748b 在 --color-bg-secondary(#1e293b) 上仅 3.07:1、在
-     --color-bg-tertiary(#334155) 上仅 2.18:1，不达标（P0-8）。
-     #a8b2c6 在暗色最差底 #334155 上 4.86:1。 */
-  --color-text-tertiary: #a8b2c6;
-
+  /* 颜色别名全部定义在 :root，无需在此重复：切主题时 var(--accent) 等
+     会自动解析到 tokens.css 暗色段的值。此块保留仅为兼容依赖该选择器的测试
+     与新层未覆盖的 provider 品牌色。 */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
 
-  /* ===== Proxy Brand Tokens ===== */
-  --color-prov-codex-bg: #ede9fe;
-  --color-prov-codex-fg: #7c3aed;
-  --color-prov-codex-bg-dark: #2e1065;
-  --color-prov-codex-fg-dark: #c4b5fd;
-  --color-prov-hermes-bg: #fef3c7;
-  --color-prov-hermes-fg: #d97706;
-  --color-prov-hermes-bg-dark: #451a03;
-  --color-prov-hermes-fg-dark: #fde68a;
+/* ===== Provider 品牌色：别名到新层，明暗自动跟随 ===== */
+:root {
+  --color-prov-codex-bg: var(--prov-codex-soft);
+  --color-prov-codex-fg: var(--prov-codex);
+  --color-prov-codex-bg-dark: var(--prov-codex-soft);
+  --color-prov-codex-fg-dark: var(--prov-codex);
+  --color-prov-hermes-bg: var(--prov-hermes-soft);
+  --color-prov-hermes-fg: var(--prov-hermes);
+  --color-prov-hermes-bg-dark: var(--prov-hermes-soft);
+  --color-prov-hermes-fg-dark: var(--prov-hermes);
 }
 
 

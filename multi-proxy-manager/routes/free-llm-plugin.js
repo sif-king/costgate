@@ -17,7 +17,10 @@ const { requireAuth } = require('../lib/auth');
 
 const router = express.Router();
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+// 2026-11-25 修复：插件在**项目根** free-llm/，而 routes/ 在 multi-proxy-manager/routes/。
+// 旧的 '..' 只退到 multi-proxy-manager/，指向一个不存在的目录 ⇒ 「安装/刷新」「卸载」必失败。
+// 退两级才到项目根。
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const PLUGIN_DIR = path.join(REPO_ROOT, 'free-llm');
 const LIVE = require('../lib/data-dir').dataFile('providers.json');
 

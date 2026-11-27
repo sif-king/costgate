@@ -579,7 +579,7 @@
   <!-- API Key Banner -->
   <div class="apikey-banner hidden" id="apiKeyBanner">
     <span class="apikey-banner-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-    <span>部分代理未配置 API Key，功能可能受限。请编辑各模块的 .env 文件。</span>
+    <span>有代理还没填密钥，这部分功能暂时用不了。密钥写在各模块的 .env 文件里；只想用本地模型的话可以忽略这条。</span>
     <button class="apikey-banner-close" onclick="dismissApiKeyBanner()" aria-label="关闭横幅">&times;</button>
   </div>
 
@@ -637,7 +637,7 @@
   <div class="page active" id="page-today">
     <div class="page-header">
       <h1 class="page-title">今天</h1>
-      <p class="page-subtitle">两本账：请求跑了多少、文件被谁动过。都落在本机 JSONL 里，一行一笔，可以直接 grep。</p>
+      <p class="page-subtitle">今天发了多少请求、花了多少钱、动过哪些文件——都记在你自己的电脑上，一笔一行，随时能查。</p>
     </div>
 
     <div class="filter-bar">
@@ -819,8 +819,8 @@
     <div class="hig-card" id="costSovereigntyCard" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">账本主权 · 上周花费</div>
-          <div class="hig-card-subtitle">这里只报一个数；按 agent / 模型归因、省了多少的明细在「成本」页（唯一归属）</div>
+          <div class="hig-card-title">上周花了多少</div>
+          <div class="hig-card-subtitle">这里只报总数；按工具和模型拆开的明细在「成本」页</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="loadCostSovereignty()">刷新</button>
       </div>
@@ -1210,8 +1210,8 @@
       <p class="page-subtitle">各 provider 实时余额 · 当前周期预算判级 · 本月累计（模拟值）</p>
     </div>
     <details style="margin-bottom:16px;padding:8px 14px;border-radius:8px;font-size:12px;line-height:1.6;background:var(--color-bg-secondary);border:1px solid var(--color-border);color:var(--muted-foreground);">
-      <summary style="cursor:pointer;">为什么这样算？· 账本主权</summary>
-      <div style="margin-top:8px;">本页讲的是 <b>账本主权</b>：钱花在哪个 agent、哪个模型上，你自己能查、能导、能对账。costgate 的「省」来自三处：每一笔花销<b>按 agent 归因</b>、本地模型流量<b>零成本</b>、<b>账本归你</b>。省下来的数字都写在账本里，谁都能复核。</div>
+      <summary style="cursor:pointer;">这些数字是怎么来的？</summary>
+      <div style="margin-top:8px;">这一页回答「钱花在哪了」：哪个工具、哪个模型，你自己能查、能导、能对账。记录只存在本机——每笔花销都<b>标明了是哪个工具花的</b>，用本机模型<b>不花钱</b>，账本文件就在你电脑上，随时能翻出来核对。</div>
     </details>
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">

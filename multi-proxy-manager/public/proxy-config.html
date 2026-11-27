@@ -569,7 +569,7 @@
             </div>
             <div class="info-item">
               <span class="info-label">当前模型</span>
-              <span class="info-value">claude-sonnet-4-20250514</span>
+              <span class="info-value" id="configCurrentModel">—</span>
             </div>
             <div class="info-item" id="routingModeItem" style="display:none;">
               <span class="info-label">路由模式</span>
@@ -725,7 +725,9 @@
     // 加载前显示「加载中」而不是假配置。
     var providers = [];
     var isRunning = true;
-    var currentModel = 'claude-sonnet-4-20250514';
+    // 2026-11-25：初值不再写死 claude-sonnet-4。读不到就是空，由 loadConfigData 填真值，
+    // 失败时显示「读取失败」——写死一个后端不存在的模型等于让用户以为在用这个模型。
+    var currentModel = '';
     var currentProxyName = 'cursor';
 
     // ==================== API Layer ====================
@@ -825,11 +827,11 @@
       }
     }
 
-    async function addProvider(name, pid, url, key, enabled, responsesTranslate, responsesTarget, messagesTranslate) {
+    async function addProvider(name, pid, url, key, enabled, responsesTranslate, responsesTarget, messagesTranslate, models) {
       try {
         await fetchAdminApi('/providers', {
           method: 'POST',
-          body: JSON.stringify({ name, provider_id: pid, base_url: url, api_key: key, enabled, responsesTranslate, responsesTarget, messagesTranslate }),
+          body: JSON.stringify({ name, provider_id: pid, base_url: url, api_key: key, enabled, responsesTranslate, responsesTarget, messagesTranslate, models: models || [] }),
         });
         await loadProviders();
         renderProviders();
@@ -867,6 +869,35 @@
         showToast('保存 Provider 失败: ' + (e.message || '未知错误'), 'error', 5000);
         if (e.hint) showToast(e.hint, 'info', 6000);
         loadProviders();
+      }
+    }
+
+    // 把选中的模型列表写回 provider.models（模型拉取/逐个移除共用）。
+    // 只 PUT models 一个字段，不碰 api_key/base_url/enabled —— 避免覆盖用户其它设置。
+    // 后端 /api 前缀的 proxy（codex/hermes/claude/dsh/opencode/generic）在
+    // provider PUT 的 allowedFields 里接 models；cursor（/admin-api）模型在独立表、
+    // provider PUT 不接 models，写回会被忽略 —— 那时如实提示，不假装成功。
+    async function saveProviderModels(id, models) {
+      try {
+        const data = await fetchAdminApi('/providers/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({ models: models }),
+        });
+        await loadProviders();
+        renderProviders();
+        await loadModelsData();
+        renderModels();
+        // 后端若原样回显 provider，可用它核实 models 真的落库（cursor 会忽略，detect 出来）
+        var saved = data && data.provider && data.provider.models;
+        if (saved && Array.isArray(saved) && saved.length !== models.length) {
+          showToast('该代理未接受模型列表写回（模型可能需在独立的模型管理里维护）', 'error', 5000);
+          return false;
+        }
+        showToast('已保存 ' + models.length + ' 个模型', 'success');
+        return true;
+      } catch (e) {
+        showToast('保存模型失败: ' + (e.message || '未知错误'), 'error', 5000);
+        return false;
       }
     }
 
@@ -940,13 +971,20 @@
 
     async function loadModels() {
       try {
-        const data = await fetchAdminApi('/models');
-        if (data && Array.isArray(data.models)) {
-          return data.models;
-        } else if (data && Array.isArray(data)) {
-          return data;
-        }
-      } catch {}
+        // 2026-11-25 修复：旧代码走 fetchAdminApi('/models') → 拼出 /api/{proxy}/api/models，
+        // 后端没有这个端点（各代理只有 /v1/models，转发白名单也只放行 /v1/models），
+        // 于是 6 个代理的模型下拉永远停在 8 个硬编码模型上，选了必然 400。
+        var url = '/api/' + currentProxyName + '/v1/models';
+        var headers = {};
+        var token = sessionStorage.getItem('auth_token');
+        if (token) headers['x-auth-token'] = token;
+        var res = await fetch(url, { headers: headers });
+        if (!res.ok) return null;
+        var data = await res.json();
+        if (data && Array.isArray(data.data)) return data.data;     // OpenAI: {data:[{id}]}
+        if (data && Array.isArray(data.models)) return data.models;
+        if (Array.isArray(data)) return data;
+      } catch (e) {}
       return null;
     }
 
@@ -1281,7 +1319,10 @@
         if (models) {
           MOCK_MODELS.length = 0;
           for (var i = 0; i < models.length; i++) {
-            MOCK_MODELS.push({ id: models[i].id || models[i].model_id || models[i], name: models[i].name || models[i].display_name || models[i] });
+            // 2026-11-25：回退链不能落到对象本身。/v1/models 只保证有 id，
+            // 旧写法 name 回退到 models[i]（整个对象）⇒ 下拉显示「[object Object]」。
+            var mid = models[i].id || models[i].model_id || models[i];
+            MOCK_MODELS.push({ id: mid, name: models[i].name || models[i].display_name || mid });
           }
           // 成功取到模型（含空列表）即重绘：空→空态、有数据→下拉。
           renderModels();
@@ -1289,6 +1330,11 @@
           // 模型下拉是「选哪个模型」的唯一入口，出现一个后端不存在的模型，
           // 用户选它只会得到上游报错。空就是空，让用户看到「没读到模型」。
 
+        } else {
+          // 2026-11-25：读不到模型时也清空容器。旧代码只在成功分支清空，
+          // 失败时那 8 个硬编码模型会一直留在下拉里冒充真实数据。
+          MOCK_MODELS.length = 0;
+          renderModels();
         }
       } finally {
         hideLoading();
@@ -1352,6 +1398,8 @@
           currentModel = s[modelKey];
           var disp = document.getElementById('currentModelDisplay');
           if (disp) disp.textContent = s[modelKey];
+          var dispCfg0 = document.getElementById('configCurrentModel');
+          if (dispCfg0) dispCfg0.textContent = s[modelKey];
           var sel = document.getElementById('modelSelect');
           if (sel) {
             for (var i = 0; i < sel.options.length; i++) {
@@ -1370,6 +1418,8 @@
         showToast('配置读取失败：' + ((e && e.message) || '未知错误'), 'error', 5000);
         var dispCfg = document.getElementById('currentModelDisplay');
         if (dispCfg) { dispCfg.textContent = '读取失败'; dispCfg.style.color = 'var(--subtle)'; }
+        var dispCfg2 = document.getElementById('configCurrentModel');
+        if (dispCfg2) { dispCfg2.textContent = '读取失败'; dispCfg2.style.color = 'var(--subtle)'; }
       } finally {
         hideLoading();
       }
@@ -1543,8 +1593,25 @@
         // 点击时从内存 providers 数组按 id 取 key。
         var displayKey = maskKey(p.api_key);
         var rtBadge = (p.responsesTranslate) ? ' <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;background:var(--color-primary);color:#fff;vertical-align:middle;">↔ 翻译</span>' : '';
+        // 已保留模型 chip —— 每个带 × 逐个移除（写回 provider.models）。
+        // 模型在 provider.models（字符串数组）；cursor 走独立表时不显示这里。
+        var models = Array.isArray(p.models) ? p.models : [];
+        var modelChips = '';
+        if (models.length) {
+          var mid, mname;
+          for (var mi = 0; mi < models.length; mi++) {
+            mid = (models[mi] && typeof models[mi] === 'object') ? String(models[mi].id || '') : String(models[mi]);
+            if (!mid) continue;
+            mname = (models[mi] && typeof models[mi] === 'object' && (models[mi].name || models[mi].displayName)) || mid;
+            modelChips += '<span style="display:inline-flex;align-items:center;gap:4px;margin:4px 4px 0 0;padding:2px 4px 2px 8px;border-radius:10px;background:var(--color-bg-secondary);font-size:11px;font-family:\'SF Mono\',Menlo,monospace;" title="' + esc(mid) + '">' +
+              esc(mname) +
+              '<button type="button" class="remove-model-btn" data-id="' + esc(p.id) + '" data-model="' + esc(mid) + '" title="移除该模型" style="border:none;background:transparent;color:var(--color-text-tertiary);cursor:pointer;font-size:13px;line-height:1;padding:0 2px;">×</button></span>';
+          }
+        } else {
+          modelChips = '<div style="margin-top:4px;font-size:11px;color:var(--color-text-tertiary);">未保留模型 · 点「编辑」→「拉取模型列表」选择</div>';
+        }
         html += '<tr data-provider-id="' + esc(p.id) + '">' +
-          '<td><strong>' + esc(p.name) + '</strong>' + rtBadge + '</td>' +
+          '<td><strong>' + esc(p.name) + '</strong>' + rtBadge + '<div>' + modelChips + '</div></td>' +
           '<td><code style="background:var(--color-bg-secondary);padding:2px 8px;border-radius:4px;font-size:12px;font-family:\'SF Mono\',Menlo,monospace;max-width:120px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(p.provider_id) + '">' + esc(p.provider_id) + '</code></td>' +
           '<td><code style="background:var(--color-bg-secondary);padding:2px 8px;border-radius:4px;font-size:12px;font-family:\'SF Mono\',Menlo,monospace;max-width:200px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(p.base_url) + '">' + esc(p.base_url) + '</code></td>' +
           '<td><code class="api-key-display" data-id="' + esc(p.id) + '" style="background:var(--color-bg-secondary);padding:2px 8px;border-radius:4px;font-size:12px;font-family:\'SF Mono\',Menlo,monospace;max-width:180px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="点击复制">' + displayKey + '</code></td>' +
@@ -1695,6 +1762,8 @@
     }
 
     function showAddProviderModal() {
+      // 模型拉取在 provider 创建前发生，勾选结果先暂存，saveBtn 时随 addProvider 一起 POST。
+      var pendingModels = [];
       var modal = document.createElement('div');
       modal.className = 'modal';
       modal.setAttribute('role', 'dialog');
@@ -1708,7 +1777,7 @@
       modal.appendChild(title);
 
       modal.appendChild(createFormField('名称 *', 'text', 'modal-name', { placeholder: '如: OpenAI' }));
-      modal.appendChild(createFormField('Provider ID *', 'text', 'modal-provider-id', { placeholder: '如: openai', hint: '唯一标识符，用于路由配置' }));
+      modal.appendChild(createFormField('Provider ID *', 'text', 'modal-provider-id', { placeholder: '如: agnes', hint: '自己起的唯一标识，用于路由配置。拉模型默认按 OpenAI 兼容协议；用 Anthropic / Google / Ollama 官方协议时才填 anthropic / google / ollama' }));
       modal.appendChild(createFormField('Base URL *', 'text', 'modal-base-url', { placeholder: 'https://api.openai.com/v1' }));
       modal.appendChild(createFormField('API Key *', 'password', 'modal-api-key', { placeholder: 'sk-...' }));
       modal.appendChild(createCheckboxField('modal-enabled', '启用此供应商', true));
@@ -1773,9 +1842,9 @@
         if (!name || !pid || !url || !key) { showToast('请填写所有必填字段', 'error'); return; }
         if (!/^https?:\/\/.+/.test(url)) { showToast('Base URL 必须以 http:// 或 https:// 开头', 'error'); return; }
         if (key.length < 8) { showToast('API Key 长度至少 8 个字符', 'error'); return; }
-        addProvider(name, pid, url, key, en, rt, rtTarget, mt);
+        addProvider(name, pid, url, key, en, rt, rtTarget, mt, pendingModels);
         overlay.remove();
-        showToast('已添加供应商 ' + name, 'success');
+        showToast('已添加供应商 ' + name + (pendingModels.length ? '（保留 ' + pendingModels.length + ' 个模型）' : ''), 'success');
       };
       overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
       overlay.addEventListener('keydown', function(e) { if (e.key === 'Escape') overlay.remove(); });
@@ -1792,7 +1861,10 @@
         var pid = pidEl2.value.trim();
         var url = urlEl2.value.trim();
         var key = keyEl2.value.trim();
-        fetchAndShowModels(pid, url, key);
+        fetchAndShowModels(pid, url, key, function(selected) {
+          pendingModels = selected;
+          showToast('已选 ' + selected.length + ' 个模型，保存后生效', 'success');
+        }, pendingModels);
       });
       [pidEl2, urlEl2, keyEl2].forEach(function(el) {
         el.addEventListener('input', updateFetchBtn);
@@ -1957,7 +2029,9 @@
         var pid = provider.provider_id;
         var url = urlEl3.value.trim();
         var key = keyEl3.value.trim();
-        fetchAndShowModels(pid, url, key);
+        fetchAndShowModels(pid, url, key, function(selected) {
+          saveProviderModels(provider.id, selected);
+        }, provider.models || []);
       });
       [urlEl3, keyEl3].forEach(function(el) {
         el.addEventListener('input', updateFetchBtn2);
@@ -2229,7 +2303,11 @@
     }
 
     // ==================== Fetch Models Modal ====================
-    function fetchAndShowModels(providerId, baseUrl, apiKey) {
+    // onConfirm(selectedModels) —— 勾选确认后回调，由调用方决定写回哪里：
+    //   添加弹窗：暂存到闭包变量，随 addProvider 一起 POST；
+    //   编辑弹窗：直接 saveProviderModels(id, selected) PUT 写回。
+    // existingModels —— 编辑时已保留的模型，拉取后预勾选，方便"重新拉取"时保留原选择。
+    function fetchAndShowModels(providerId, baseUrl, apiKey, onConfirm, existingModels) {
       var overlay = document.createElement('div');
       overlay.className = 'modal-overlay';
 
@@ -2304,15 +2382,7 @@
       overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
       overlay.addEventListener('keydown', function(e) { if (e.key === 'Escape') overlay.remove(); });
 
-      var allCheckboxes = [];
       var modelsAreaEl = document.getElementById('models-area');
-
-      selectAllBtn.onclick = function() {
-        allCheckboxes.forEach(function(cb) { cb.checked = true; });
-      };
-      invertBtn.onclick = function() {
-        allCheckboxes.forEach(function(cb) { cb.checked = !cb.checked; });
-      };
 
       var token = sessionStorage.getItem('auth_token');
       fetch('/api/fetch-models', {
@@ -2340,12 +2410,20 @@
           var checkboxes = modelsAreaEl.querySelectorAll('.model-cb');
           allCheckboxes = Array.from(checkboxes);
 
-          modelsAreaEl.querySelectorAll('.model-cb').forEach(function(cb) {
-            cb.addEventListener('change', function() {
-              var checked = modelsAreaEl.querySelectorAll('.model-cb:checked');
-              confirmBtn.disabled = checked.length === 0;
-            });
-          });
+          // 编辑时"重新拉取"：把已保留的模型预勾选（按 id 精确匹配）
+          var keep = {};
+          (existingModels || []).forEach(function(m) { if (m) keep[String(m.id || m)] = true; });
+          checkboxes.forEach(function(cb) { if (keep[cb.value]) cb.checked = true; });
+
+          function refreshConfirm() {
+            var checked = modelsAreaEl.querySelectorAll('.model-cb:checked');
+            confirmBtn.disabled = checked.length === 0;
+            confirmBtn.textContent = '确认保留 (' + checked.length + ')';
+          }
+          checkboxes.forEach(function(cb) { cb.addEventListener('change', refreshConfirm); });
+          selectAllBtn.onclick = function() { checkboxes.forEach(function(cb) { cb.checked = true; }); refreshConfirm(); };
+          invertBtn.onclick = function() { checkboxes.forEach(function(cb) { cb.checked = !cb.checked; }); refreshConfirm(); };
+          refreshConfirm();
 
           cancelBtn.style.display = 'inline-flex';
           confirmBtn.onclick = function() {
@@ -2354,7 +2432,8 @@
               selected.push(cb.value);
             });
             overlay.remove();
-            showToast('已选择 ' + selected.length + ' 个模型: ' + selected.join(', '), 'success');
+            if (typeof onConfirm === 'function') onConfirm(selected);
+            else showToast('已选择 ' + selected.length + ' 个模型: ' + selected.join(', '), 'success');
           };
         } else if (data.error) {
           modelsAreaEl.innerHTML = '<div style="text-align:center;padding:24px;color:var(--color-error);">拉取失败: ' + esc(data.error) + '</div>';
@@ -2419,6 +2498,19 @@
       if (historyEl) {
         var text = historyEl.getAttribute('data-text');
         if (text) copyToClipboard(text);
+        return;
+      }
+      var removeModelBtn = e.target.closest('.remove-model-btn');
+      if (removeModelBtn) {
+        var rid = removeModelBtn.getAttribute('data-id');
+        var rmodel = removeModelBtn.getAttribute('data-model');
+        var rp = getProviderById(rid);
+        if (rp && rmodel) {
+          var remaining = (Array.isArray(rp.models) ? rp.models : []).map(function(m) {
+            return (m && typeof m === 'object') ? String(m.id || '') : String(m);
+          }).filter(function(m) { return m && m !== rmodel; });
+          saveProviderModels(rid, remaining);
+        }
         return;
       }
       var editBtn = e.target.closest('.edit-provider-btn');

@@ -85,19 +85,22 @@ router.post('/fetch-models', requireAuth, async (req, res) => {
   // Strip /v1 suffix if present to avoid double /v1 in constructed URLs
   baseUrl = baseUrl.replace(/\/v1$/, '');
 
-  if (!apiKey) {
+  // 2026-11-25 修复：Provider ID 是自由文本，Ollama 不需要 key。
+  // 旧逻辑对所有 provider 强制非空，导致「本地 Ollama 必须填一个假 key 才能拉模型」。
+  if (!apiKey && providerId !== 'ollama') {
     return res.status(400).json({ success: false, error: 'API Key 不能为空' });
   }
 
   var url, headers, format;
 
-  if (providerId === 'openai-compatible' || providerId === 'openai' || providerId === 'azure' || providerId === 'deepseek') {
-    url = baseUrl + '/v1/models';
-    headers = { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' };
-    format = 'openai';
-  } else if (providerId === 'anthropic') {
-    url = 'https://api.anthropic.com/v1/messages/models';
-    headers = { 'X-Api-Key': apiKey, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' };
+  // 2026-11-25 修复：providerId 在面板里是「自由文本标识」（用户会填 agnes / siliconflow 这类自己的名字），
+  // 不是协议枚举。旧代码对未识别的 providerId 直接 400「不支持的供应商类型」，导致用户填自己的标识就拉不到模型。
+  // 现在只对三种有专有协议的做特判，其余一律按 OpenAI 兼容处理（自定义供应商绝大多数都是 OpenAI 协议）。
+  if (providerId === 'anthropic') {
+    // Anthropic 的模型列表是 GET /v1/models；旧的 /v1/messages/models 不存在，必 404。
+    // 用用户填的 baseUrl（Anthropic 兼容中转很常见），没填才退回官方域名。
+    url = (baseUrl || 'https://api.anthropic.com') + '/v1/models';
+    headers = { 'X-Api-Key': apiKey, 'anthropic-version': '2023-06-01' };
     format = 'anthropic';
   } else if (providerId === 'google' || providerId === 'google-gemini') {
     url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' + apiKey;
@@ -108,7 +111,10 @@ router.post('/fetch-models', requireAuth, async (req, res) => {
     headers = { 'Content-Type': 'application/json' };
     format = 'ollama';
   } else {
-    return res.status(400).json({ success: false, error: '不支持的供应商类型: ' + providerId });
+    // 含 openai / openai-compatible / azure / deepseek 以及任何自定义标识（如 agnes）
+    url = baseUrl + '/v1/models';
+    headers = { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' };
+    format = 'openai';
   }
 
   try {
@@ -136,6 +142,8 @@ router.post('/fetch-models', requireAuth, async (req, res) => {
 });
 
 // Proxy-specific API paths
+// 2026-11-25：旧表只有 codex/hermes/cursor 三项，其余代理取到 undefined，
+// 拼出 "undefined/balances" ⇒ 面板余额卡一直转圈。统一兜底 '/api'。
 const PROXY_API_PATHS = {
   codex: '/api',
   hermes: '/api',
@@ -149,7 +157,8 @@ router.get('/balances', requireAuth, async (req, res) => {
   if (!config) {
     return res.status(404).json({ success: false, error: 'Unknown proxy' });
   }
-  const path = PROXY_API_PATHS[proxyName] + '/balances';
+  // 没有专门映射的代理一律按 '/api' 走（dsh/opencode/generic 等）。
+  const path = (PROXY_API_PATHS[proxyName] || '/api') + '/balances';
   const data = await pm.fetchProxyApi(proxyName, path, 'GET');
   if (data) {
     // Normalize: convert { balances: { name: value } } to array format the frontend expects

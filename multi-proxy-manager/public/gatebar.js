@@ -277,17 +277,19 @@
     // ① 路由姿态：读 gate-summary 的整体开/关态（manager 可控的那部分），
     //    而非 cursor 持有、manager 读不到的 route-override（那个在明细里标「未知」）。
     var routeState, routeLabel, routeSub;
+    // 首屏人话化（2026-11-25）：「影子模式」是内部术语，普通用户读成「我的请求被改了？」。
+    // 用「观察中 · 只记录不改动」说清同一件事；开关在哪一句保留，用户才知道去哪改。
     if (sum.stock) {
-      routeState = 'shadow'; routeLabel = '路由 · 影子模式';
-      routeSub = '只记录 · 未生效（开关在 cursor）';
+      routeState = 'shadow'; routeLabel = '路由 · 观察中';
+      routeSub = '只记录不改动 · 开关在 Cursor 那边';
     } else if (off > 0) {
-      routeState = 'shadow'; routeLabel = '路由 · 灰度中';
+      routeState = 'shadow'; routeLabel = '路由 · 部分开启';
       routeSub = (sum.optInOn || on) + ' 项已开 / ' + (sum.optInTotal || total) + ' 项未开';
     } else if (total > 0) {
       routeState = 'on'; routeLabel = '路由 · 已开启';
       routeSub = total + ' 项已生效';
     } else {
-      routeState = 'off'; routeLabel = '路由 · 暂无门控'; routeSub = '读不到门控项';
+      routeState = 'off'; routeLabel = '路由 · 暂无设置'; routeSub = '读不到门控项';
     }
 
     // ② 成本追踪：这是 3 个姿态里**唯一有运行证据**的一项，所以它要回答的
@@ -369,10 +371,10 @@
         : '<span class="gate-bar-pill">灰度中 ' + esc(sum.optInOn != null ? sum.optInOn : sum.on) +
             '/' + esc(sum.optInTotal) + '</span>';
 
-      // 默认折叠态的一句人话。
+      // 默认折叠态的一句人话。纪律不能丢：未开启 ≠ 没做（折叠只藏视觉，不删这句口径）。
       var note = sum.stock
-        ? '能力代码都在，按非侵入铁律<b>默认全关</b>——未开启 ≠ 没做，展开全部看逐项明细。'
-        : '已开启 ' + esc(sum.on) + ' 项 / 共 ' + esc(sum.total) + ' 项；未开启项是默认门控关闭，非缺失。';
+        ? '这些是高级能力，默认关着是正常的（<b>未开启 ≠ 没做</b>）。日常使用不用管；想查某项开没开、怎么开，点右边看明细。'
+        : '已开启 ' + esc(sum.on) + ' 项 / 共 ' + esc(sum.total) + ' 项；其余默认关着是正常的，不是缺失。点右边看明细。';
 
       // 全部技术 chip（折叠区；影子=琥珀、开=绿、关=灰、未知=虚线）。
       var chips = list.map(function (g) {
@@ -392,10 +394,14 @@
         var impactTail = g.impact
           ? '（' + esc(g.env) + '）— ' + g.impact
           : '（' + esc(g.env) + '）';
+        // 架构性质（2026-11-19）：骨架/补丁/混合/反模式 + 理由。纯展示，旧数据没有就留空。
+        var natureTail = g.nature
+          ? '｜架构性质：' + esc(g.nature) + (g.why ? '（' + esc(g.why) + '）' : '')
+          : '';
         var suffix = shadow ? ' · 影子·只记录' : '';
         var evTitle = (g.evidence && g.evidence.available && g.evidence.detail)
           ? '｜运行痕迹：' + g.evidence.detail : '';
-        return '<span class="' + cls + '" title="' + esc(g.label + suffix + tail + ' ' + impactTail + evTitle) + '">' +
+        return '<span class="' + cls + '" title="' + esc(g.label + suffix + tail + ' ' + impactTail + natureTail + evTitle) + '">' +
                  esc(mark + ' ' + g.label + suffix + tail) + '</span>';
       }).join('');
 
@@ -414,8 +420,14 @@
         } else {
           state = '<span style="color:var(--color-text-tertiary);">未开启</span>';
         }
+        // 性质角标（2026-11-19）：让「这为什么默认开/关」在明细里一眼可见，不靠 hover。
+        // 只标非骨架项（补丁/混合/反模式）——骨架是绝大多数，全标反而成噪音；
+        // 骨架里默认开的 4 项由「当前状态」列的绿色已开启承担说明，不重复标。
+        var natureBadge = (g.nature && g.nature !== '骨架')
+          ? ' <span style="font-size:10px;color:var(--color-warning);" title="' + esc(g.why || '') + '">[' + esc(g.nature) + ']</span>'
+          : '';
         return '<tr style="border-top:1px solid var(--color-border);">' +
-                 '<td style="padding:6px 10px 6px 0;font-size:12px;">' + esc(g.label) + '</td>' +
+                 '<td style="padding:6px 10px 6px 0;font-size:12px;">' + esc(g.label) + natureBadge + '</td>' +
                  '<td style="padding:6px 10px;font-size:12px;color:var(--color-text-tertiary);">' +
                    '<code>' + esc(g.env) + '</code></td>' +
                  '<td style="padding:6px 10px;font-size:12px;white-space:nowrap;"' +
@@ -427,21 +439,23 @@
                '</tr>';
       }).join('');
 
-      var toggleText = expanded ? '收起明细' : '展开全部 · ' + list.length + ' 项门禁';
+      var toggleText = expanded ? '收起明细' : '展开技术细节 · ' + list.length + ' 项';
 
       box.innerHTML =
         '<div class="gate-bar-head" role="status" aria-live="polite">' +
-          '<span class="gateway-dot gateway-dot-ok" title="系统正常 · /api/gates 可读"></span>' +
+          '<span class="gateway-dot gateway-dot-ok" title="系统正常 · 状态可读"></span>' +
           '<span>能力门控</span>' +
           leadChips(list, sum) +
           pill +
-          // M2「一张图」：16 个格子，一眼可判「开了几项 / 哪项真跑过 / 哪项默认关」
-          gateMatrix(list) +
           '<button class="gate-bar-toggle" type="button" data-gate-toggle>' + esc(toggleText) + '</button>' +
         '</div>' +
         '<div class="gate-bar-note">' + note + '</div>' +
         // 折叠区：DOM 始终存在，display 由 data-expanded + CSS 控制。未开启项不会被过滤掉。
+        // 首屏降噪（2026-11-25）：16 格技术矩阵从首屏移进折叠区。格阵仍在 DOM 里、
+        // 数量与明细表行数仍一一对应（E2E 的「一格一项」守卫照旧成立），只是默认不展示，
+        // 普通用户首屏只看到 3 个用户语言姿态 + 一句「日常不用管」。
         '<div class="mp-gatebar-expand">' +
+          gateMatrix(list) +
           gmLegend() +
           '<div class="gate-bar-list">' + chips + '</div>' +
           '<table>' +
@@ -475,7 +489,7 @@
         btn.addEventListener('click', function () {
           var now = box.getAttribute('data-expanded') === '1';
           box.setAttribute('data-expanded', now ? '0' : '1');
-          btn.textContent = now ? ('展开全部 · ' + list.length + ' 项门禁') : '收起明细';
+          btn.textContent = now ? ('展开技术细节 · ' + list.length + ' 项') : '收起明细';
         });
       }
     }).catch(function (e) {
