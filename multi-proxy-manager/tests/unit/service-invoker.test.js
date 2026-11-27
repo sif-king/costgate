@@ -73,7 +73,7 @@ describe('用量换算 / 门禁决策（纯函数）', () => {
 
 describe('编排：门禁真拦 + 记账真落 + 失败不记错账', () => {
   test('findService 命中与未命中', () => {
-    expect(inv.findService(TEMPLATE, VENDOR, 'search').service.path).toBe('/search');
+    expect(inv.findService(TEMPLATE, VENDOR, 'search').service.path).toBe('/tools/search');
     expect(inv.findService(TEMPLATE, VENDOR, 'not-exist')).toBeNull();
     expect(inv.findService(TEMPLATE, 'not-a-vendor', 'search')).toBeNull();
   });

@@ -49,19 +49,19 @@
       }
     ],
     "services": [
-      { "kind": "search", "path": "/search", "method": "POST",
+      { "kind": "search", "path": "/tools/search", "method": "POST",
         "pricing": { "unit": "per_1000_calls", "priceCny": 5 },
         "egressPolicy": "allowed" },
-      { "kind": "fetch",  "path": "/fetch", "method": "POST",
+      { "kind": "fetch",  "path": "/tools/fetch", "method": "POST",
         "pricing": { "unit": "per_1000_calls", "priceCny": 5 },
         "egressPolicy": "allowed" },
-      { "kind": "ocr", "path": "/ocr", "method": "POST",
+      { "kind": "ocr", "path": "/tools/ocr", "method": "POST",
         "pricing": { "unit": "per_1000_pages", "priceCny": 1.5 },
         "egressPolicy": "review" },
-      { "kind": "asr", "path": "/asr", "method": "POST",
+      { "kind": "asr", "path": "/tools/asr", "method": "POST",
         "pricing": { "unit": "per_hour_audio", "priceCny": 0.39, "listPriceCny": 0.78 },
         "egressPolicy": "review" },
-      { "kind": "tts", "path": "/tts", "method": "POST",
+      { "kind": "tts", "path": "/tools/tts", "method": "POST",
         "pricing": { "unit": "per_10k_chars", "priceCny": 1.5, "listPriceCny": 3.0 },
         "egressPolicy": "review" }
     ]

@@ -80,7 +80,7 @@ describe('3. DeepSeekServiceAdapter.invoke', () => {
   };
   const service: ServiceEndpoint = {
     kind: 'search',
-    path: '/search',
+    path: '/tools/search',
     method: 'POST',
     pricing: { unit: 'per_1000_calls', priceCny: 5 },
     egressPolicy: 'allowed',
@@ -105,7 +105,7 @@ describe('3. DeepSeekServiceAdapter.invoke', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
-    expect(url).toBe('https://api.deepseek.com/v1/search');
+    expect(url).toBe('https://api.deepseek.com/v1/tools/search');
     expect(init.method).toBe('POST');
     expect(init.headers['Authorization']).toBe('Bearer sk-test-123');
     expect(init.headers['content-type']).toBe('application/json');

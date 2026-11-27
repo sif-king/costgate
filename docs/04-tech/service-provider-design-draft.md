@@ -148,7 +148,15 @@ private serviceAdapters = new Map<ProviderId, ServiceAdapter>();
 - [ ] `ServiceAdapter.invoke` 的返回形态要不要归一化成 OpenAI 风格（与 `denormalizeResponse` 对齐）？**接线后仍未定**：当前透传上游 JSON/文本，路由响应原样放在 `data`。
 - [ ] `services[]` 是否允许跨 vendor 组合（OCR 用 DeepSeek、搜索用 Brave）？当前按 vendor 聚合，跨 vendor 需上层编排，先不急着做。
 - [ ] `l2/cost.js` / `savings-gateway` 的省钱率口径是否纳入服务账？未做（跨模块口径，不擅自扩）。
-- [ ] ⚠️ `defaultInvoke` / `DeepSeekServiceAdapter.invoke` 的真实 base 与端点 path 尚未对线上核实（配置驱动、当前沿用模板值）。真开灰度前**用前实查**官方文档，别拿模板路径当事实。
+- [x] **端点 path 已实查并修正（2026-11-27）**：B 类独立服务真实端点是
+  **`/v1/tools/{search,fetch,ocr,asr,tts}`**（base `api.deepseek.com/v1` + `/tools/...`）。原模板 `providers.sample.json`
+  写的是 `/search`/`/fetch`/...（拼出来 `/v1/search`，**少了 `/tools/` 段**），真开灰度五个请求会全 404。
+  实查来源（截至 2026-11-27）：官方 `api-docs.deepseek.com` web_tools 指南（内嵌工具不单独计费、独立端点见
+  「网页搜索与抓取接口」）＋ 官方域 `deepseek.day` 可运行 curl（`POST https://api.deepseek.com/v1/tools/asr`）＋
+  4sapi.org 定价表（2026-11-20，五端点全 `POST /v1/tools/*`，价格 5/千次·OCR 1.5/千页·ASR 0.78 刊例·TTS 3 刊例，
+  与本模板一致）。已同步改：`providers.sample.json` 5 个 path、`service-invoker.test.js` 断言、
+  `service-provider.test.ts`（path + URL）、`base.ts` 注释。门控默认关，改 path **无现网行为回归**。
+  ⚠️ 这是「截至 2026-11-27 的实查值」，DeepSeek 若改 API 面（加/撤 `/tools/` 前缀）须重查，别当永久常量。
 
 ## 6. 运行手册（2026-11-15）
 

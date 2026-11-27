@@ -95,7 +95,7 @@ export interface ServicePricing {
 // B 类独立服务端点：挂在 vendor 下、复用凭证，与「模型」架构上区分
 export interface ServiceEndpoint {
   kind: ServiceKind;
-  path: string;                 // 拼在 vendor.baseUrl 下，如 '/search'
+  path: string;                 // 拼在 vendor.baseUrl 下，如 '/tools/search'（DeepSeek 官方端点）
   method: 'GET' | 'POST';
   pricing: ServicePricing;      // 独立 meter —— 必须进 cost-track
   egressPolicy: EgressPolicy;
