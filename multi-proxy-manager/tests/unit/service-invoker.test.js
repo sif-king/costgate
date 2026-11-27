@@ -296,4 +296,80 @@ describe('HTTP 面：门控默认关 / review 不由客户端自证', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  // ============ multipart/form-data 入站（ocr/asr 二进制文件；内核 2e60ced 已认 FormData） ============
+  test('multipart 端到端：file+field 原样组成 FormData 喂内核，真出网+真记账（mock fetch，不出网）', async () => {
+    const os = require('os');
+    const path = require('path');
+    const jwt = require('jsonwebtoken');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'costgate-svc-multipart-'));
+    const realFetch = global.fetch;
+    const prevDir = process.env.MP_DATA_DIR;
+    let captured = null;
+    try {
+      fs.writeFileSync(path.join(tmpDir, 'providers.json'), JSON.stringify([{
+        id: 'unit-deepseek', name: 'DeepSeek', provider_id: 'deepseek',
+        api_key: 'sk-unit-test-key', base_url: 'https://api.deepseek.com/v1', enabled: true,
+      }]));
+      process.env.MP_DATA_DIR = tmpDir;
+      process.env.PROXY_SERVICE_INVOKE = '1';
+      process.env.PROXY_SERVICE_REVIEW = 'on';   // ocr egress=review：须服务端开 + 请求头批准
+      global.fetch = async (url, init) => {
+        captured = { url, init };
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ text: 'ocr-mock-hit' }) };
+      };
+      const token = jwt.sign({ user: 'unit' }, AUTH_SECRET);
+      // 元数据走 query（不与文件混淆）；文件+业务字段走 multipart 主体。
+      const res = await request(makeApp())
+        .post('/api/services/ocr/invoke')
+        .query({ vendorId: VENDOR, proxyName: PROXY, usage: JSON.stringify({ pages: 1 }) })
+        .set('x-auth-token', token)
+        .set('x-costgate-review', 'approved')
+        .attach('pdf_file', Buffer.from('%PDF-1.4 mock'), 'invoice.pdf')
+        .field('purpose', 'ocr');
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.outbound).toBe(true);
+      expect(res.body.metered).toBe(true);
+      expect(res.body.chargeCny).toBe(0.0015);          // per_1000_pages: 1/1000 × 1.5
+      expect(res.body.data.text).toBe('ocr-mock-hit');
+      expect(res.body.serviceCost.services.ocr.cost).toBe(0.0015);
+      expect(costTrack.getCost(PROXY).requestCount).toBe(0);   // 服务账不污染 token 账
+      // 内核真收到 FormData（multipart 分支生效），且没手动设 content-type（fetch 自填 boundary）：
+      expect(captured).not.toBeNull();
+      expect(String(captured.url)).toMatch(/\/tools\/ocr$/);
+      expect(captured.init.body instanceof FormData).toBe(true);
+      expect(captured.init.headers['content-type']).toBeUndefined();
+      expect(captured.init.headers.Authorization).toBe('Bearer sk-unit-test-key');
+      // file + field 都原样进了 FormData：
+      const sent = captured.init.body;
+      expect(sent.get('pdf_file')).not.toBeNull();
+      expect(sent.get('purpose')).toBe('ocr');
+    } finally {
+      global.fetch = realFetch;
+      if (prevDir === undefined) delete process.env.MP_DATA_DIR;
+      else process.env.MP_DATA_DIR = prevDir;
+      delete process.env.PROXY_SERVICE_REVIEW;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('门控关时 multipart 同样拦下（403 零出网，连解析都不进）', async () => {
+    const jwt = require('jsonwebtoken');
+    const realFetch = global.fetch;
+    let fetchHit = 0;
+    global.fetch = async () => { fetchHit++; return { ok: true, status: 200, json: async () => ({}) }; };
+    try {
+      const token = jwt.sign({ user: 'unit' }, AUTH_SECRET);
+      const res = await request(makeApp())
+        .post('/api/services/ocr/invoke?vendorId=' + VENDOR)
+        .set('x-auth-token', token)
+        .attach('pdf_file', Buffer.from('x'), 'a.pdf');
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('service-invoke-gate-closed');
+      expect(fetchHit).toBe(0);   // 门禁在前，零出网
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
 });

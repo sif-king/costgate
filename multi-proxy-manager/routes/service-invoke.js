@@ -19,6 +19,7 @@
 // 🔴 运行时未配该 vendor 真实凭证 ⇒ 424，绝不拿模板占位 key 打真 API。
 
 const express = require('express');
+const busboy = require('busboy');
 const { requireAuth } = require('../lib/auth');
 const inv = require('../lib/service-invoker.js');
 const costTrack = require('../lib/cost-track.js');
@@ -74,8 +75,18 @@ function invokeGate(req, res, next) {
 /** POST /:kind/invoke → 门禁 → 上游 → 独立 meter。门控关时不执行任何一步。 */
 router.post('/:kind/invoke', invokeGate, requireAuth, async (req, res) => {
   const assembly = inv.loadServiceVendors();
-  const body = req.body || {};
-  const vendorId = String(body.vendorId || '').trim()
+
+  // multipart/form-data 入站（ocr/asr 的二进制文件）：内核 2e60ced 已认 params instanceof
+  // FormData，这里把客户端 multipart 的 fields+files 原样组成一个 FormData 作为 params。
+  // 服务元数据（vendorId/proxyName/usage/…）走 query string，不与服务字段混淆——转发的
+  // FormData 保持「客户端意图的原样服务体」。JSON 路径（req.is 非 multipart）逐字节不变。
+  const isMultipart = !!req.is('multipart/form-data');
+  const body = isMultipart ? {} : (req.body || {});
+  const q = req.query || {};
+  const meta = isMultipart ? q : body;          // 元数据源：multipart 取 query，JSON 取 body
+  const usage = isMultipart ? (q.usage ? JSON.parse(q.usage) : undefined) : body.usage;
+
+  const vendorId = String(meta.vendorId || '').trim()
     || (assembly.vendors[0] && (assembly.vendors[0].provider_id || assembly.vendors[0].id)) || '';
   if (!vendorId) return res.status(400).json({ success: false, error: 'No vendor with services[] configured' });
 
@@ -92,18 +103,27 @@ router.post('/:kind/invoke', invokeGate, requireAuth, async (req, res) => {
     });
   }
 
-  const proxyName = String(body.proxyName || '').trim() || vendorId;
+  const proxyName = String(meta.proxyName || '').trim() || vendorId;
   const info = {
-    model: String(body.model || '').trim() || undefined,
-    reqId: String(body.reqId || '').trim() || undefined,
-    agent: String(body.agent || '').trim() || undefined,
+    model: String(meta.model || '').trim() || undefined,
+    reqId: String(meta.reqId || '').trim() || undefined,
+    agent: String(meta.agent || '').trim() || undefined,
   };
+  // params：multipart 时解析请求体为 FormData（喂内核 multipart 分支）；JSON 时仍是 body.params。
+  let params = body.params;
+  if (isMultipart) {
+    try {
+      params = await parseMultipartBody(req);
+    } catch (e) {
+      return res.status(400).json({ success: false, error: 'multipart-parse-failed', detail: String(e && e.message || e) });
+    }
+  }
   const result = await inv.executeServiceCall({
     vendors: assembly.vendors,
     vendorId,
     kind: req.params.kind,
-    params: body.params,
-    usage: body.usage,
+    params,
+    usage,
     allowReview: reviewApproved(req),   // 只认服务端审批，忽略 body.allowReview
     proxyName,
     info,
@@ -124,8 +144,44 @@ router.post('/:kind/invoke', invokeGate, requireAuth, async (req, res) => {
   });
 });
 
+/**
+ * 解析 multipart/form-data 请求体（仅 ocr/asr 的二进制文件入站用）。
+ *
+ * 设计（对齐老板「简洁优先、不为低概率路径引投机依赖」+ 内核 2e60ced 已认 FormData）：
+ *   - fields → append 成字符串、files → 内存 Blob 原样 append，组成一个 FormData 作为
+ *     内核 executeServiceCall 的 params；defaultInvoke 见 `params instanceof FormData` 即
+ *     走 multipart 分支（不手动设 content-type，fetch 自动填 boundary）。
+ *   - **服务元数据（vendorId/proxyName/usage）走 query string**，不与服务字段混：转发给上游的
+ *     FormData 保持「客户端意图的原样服务体」，无「哪些字段属于服务、哪些属于 costgate」的歧义。
+ *   - 不落盘（streaming→内存 Blob，Node22 有全局 Blob/FormData）；无文件大小守卫（BACKEND-ONLY
+ *     端点，调用方可控，不投机加可配上限）。
+ * @returns {Promise<FormData>}
+ */
+function parseMultipartBody(req) {
+  return new Promise((resolve, reject) => {
+    const bb = busboy({ headers: req.headers, limits: { fields: 1000, files: 100 } });
+    const form = new FormData();
+    bb.on('field', (name, value) => form.append(name, String(value)));
+    bb.on('file', (name, file, { filename }) => {
+      const chunks = [];
+      file.on('data', (c) => chunks.push(c));
+      file.on('limit', () => reject(new Error('multipart file field too large: ' + name)));
+      file.on('close', () => {
+        const mime = file.mimeType || 'application/octet-stream';
+        // filename 保留（部分上游会校验文件名的扩展名）；Blob 的 type 走 MIME。
+        form.append(name, new Blob(chunks, { type: mime }), filename || name);
+      });
+      file.on('error', reject);
+    });
+    bb.on('close', () => resolve(form));
+    bb.on('error', reject);
+    req.pipe(bb);
+  });
+}
+
 module.exports = router;
 module.exports.GATE_ENV = GATE_ENV;
 module.exports.REVIEW_ENV = REVIEW_ENV;
 module.exports.invokeGateOpen = invokeGateOpen;
 module.exports.reviewApproved = reviewApproved;
+module.exports.parseMultipartBody = parseMultipartBody;   // 单测可注入复用
