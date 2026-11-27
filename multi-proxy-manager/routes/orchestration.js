@@ -19,6 +19,9 @@
 //   POST /api/orchestration/shadow → 开关 shadowMode
 //   /run 支持 per-call 质量层：body.quality=true（+ qualityThrow=true 硬拒）；
 //   等价 env  gate：PROXY_L2_QUALITY=1。默认关 → 与既有行为逐字一致。
+//   交活后闸门（2026-11-13，Portico N1 折入）：env PROXY_POST_TASK_GATE 默认关；
+//   =1 → observe（逐子任务挂 postTaskIssues，不挡）；再叠 PROXY_POST_TASK_THROW=1 → error 级打回 failed。
+//   两个 env 均默认关 → 完全不注入、不 require 验证器，与既有逐字一致。
 
 const express = require('express');
 const router = express.Router();
@@ -114,6 +117,18 @@ function isEgressLedgerOpen() {
   return v === '1' || v === 'true' || v === 'on';
 }
 
+// 交活后闸门（Portico N1 折入）：与 relay/egress 同构的 env 默认关门控。
+//   GATE 关 → 完全不注入（零行为变更）；GATE 开 → 惰性 require 确定性验证器
+//   reviewDelivery（不引 LLM、不写死项目级判据；更深判据由调用方注入）。
+function isPostTaskGateOpen() {
+  const v = String(process.env.PROXY_POST_TASK_GATE || '').toLowerCase();
+  return v === '1' || v === 'true' || v === 'on';
+}
+function isPostTaskThrowOpen() {
+  const v = String(process.env.PROXY_POST_TASK_THROW || '').toLowerCase();
+  return v === '1' || v === 'true' || v === 'on';
+}
+
 function getOrchestrator() {
   if (!_orchestrator) {
     const opts = {
@@ -134,6 +149,13 @@ function getOrchestrator() {
     // 出站账本：门控开才注入（默认 null → Orchestrator._recordEgress 首行守卫直接返回）
     const egress = getEgressLedger();
     if (egress) opts.egressLedger = egress;
+    // 交活后闸门：GATE 开才惰性 require + 注入；默认关时上面三行完全不执行（零行为变更）。
+    if (isPostTaskGateOpen()) {
+      const { reviewDelivery } = require('../../l2/semantic-review.js');
+      opts.postTaskGate = true;
+      opts.postTaskThrow = isPostTaskThrowOpen();
+      opts.postTaskValidator = (value, st) => reviewDelivery(value, st);
+    }
     _orchestrator = new Orchestrator(opts);
   }
   return _orchestrator;
@@ -226,6 +248,17 @@ router.post('/run', async (req, res) => {
       payload.quality = {
         semanticIssues: orch._semanticIssues || [],   // 2.2 语义审阅：某 type 无候选 / 模态不匹配
         fidelityIssues: orch._fidelityIssues || [],   // 2.3 执行保真：透传字段被改样
+      };
+    }
+    // 交活后闸门 sidecar（2026-11-13，Portico N1 折入）：PROXY_POST_TASK_GATE 开才附
+    // （默认关 → 响应与既有逐字一致，零行为变更）。observe 命中率体检的数据出口：
+    // 不附这里的话，闸门记下的 postTaskIssues 只在内核结果里、REST 层看不到，等于没观测。
+    if (orch.postTaskGate) {
+      payload.postTask = {
+        mode: orch.postTaskThrow ? 'throw' : 'observe',
+        issues: Object.values(result.results || {})
+          .filter((r) => Array.isArray(r.postTaskIssues) && r.postTaskIssues.length)
+          .map((r) => ({ id: r.id, status: r.status, issues: r.postTaskIssues })),
       };
     }
     // 接力开销 sidecar（P2 观测件）：门控 PROXY_L2_RELAY_LEDGER 开才附（默认关 → 不挂字段）

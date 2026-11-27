@@ -239,6 +239,51 @@ describe('lib/gates.js — 门控真源', () => {
         });
     });
 
+    describe('架构性质登记（nature / why，2026-11-19）', () => {
+        // 20 个门控逐个标注"补的是模型能力差还是结构性差"，供面板/后来人一眼看懂
+        // "为什么这个默认开、那个默认关"。这是纯登记字段，但必须守住两条：
+        // ① 每一项都有合法 nature（漏标 = 状态条又有了说不清楚的项）；
+        // ② 默认开的项目全是骨架（若哪天补丁默认开了，说明非侵入铁律被破，必须红）。
+        const LEGAL = ['骨架', '补丁', '混合', '反模式'];
+
+        it('每个门控都有合法的 nature 和非空 why', () => {
+            for (const row of fresh().list()) {
+                expect(LEGAL).toContain(row.nature);
+                expect(typeof row.why).toBe('string');
+                expect(row.why.length).toBeGreaterThan(0);
+            }
+        });
+
+        it('默认开的门控必须全是骨架（非侵入铁律：补丁不许默认开）', () => {
+            const rows = fresh().list();
+            const defaultOn = rows.filter((r) => r.defaultOn);
+            expect(defaultOn.length).toBeGreaterThan(0);
+            for (const row of defaultOn) {
+                expect(row.nature).toBe('骨架');
+            }
+        });
+
+        it('反模式为 0 项（没把组织架构复制成 agent 架构）', () => {
+            const anti = fresh().list().filter((r) => r.nature === '反模式');
+            expect(anti.length).toBe(0);
+        });
+    });
+
+    describe('活门控全在册（回归·防退登，106 缺口B）', () => {
+        // 热路径在消费、却漏登记的 env = 面板门控条对它说谎（"没看见"被读成"没有"）。
+        // PROXY_INCHAT_TOOLS 是 forward.js:210 直读的真门控（默认关），2026-11-23 补登记。
+        // 这条钉住它**在册且判定范式没漂**：退登或 kind 改错，这里必红。
+        it('PROXY_INCHAT_TOOLS 在册，且默认关（opt-in）、source 仍指向真实判定落点', () => {
+            const rows = fresh().list();
+            const row = rows.find((r) => r.id === 'inchat-tools');
+            expect(row).toBeTruthy();              // 在册（没被悄悄退登）
+            expect(row.on).toBe(false);            // 无 env ⇒ 默认关
+            expect(row.defaultOn).toBe(false);     // opt-in 家族
+            expect(row.nature).toBe('骨架');        // 能力边界，模型再强也做不了 OCR/ASR
+            expect(row.source).toContain('forward.js'); // 判定落点没被搬走
+        });
+    });
+
     describe('summary 语义', () => {
         it('开一个 opt-in 就不再是开箱默认态', () => {
             process.env.PROXY_ORCHESTRATION = '1';

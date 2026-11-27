@@ -26,6 +26,17 @@
 //   5. scope 有两个用途，别混：①「这一项由哪个进程持有」（cursor-proxy 等）；
 //      ② 测试校验 source 路径时的基准（有 scope ⇒ 相对仓库根，无 ⇒ 相对 multi-proxy-manager/）。
 //      所以 packs/ 下的门控也要写 scope:'repo'——那不代表它不由 manager 持有。
+//
+//   6. nature / why（2026-11-19 新增，纯登记字段，不参与判定）：给每个门控标注它的
+//      架构性质——补的是「模型能力差」还是「结构性差」。四类：
+//        骨架   = 结构性差（跨模型路由 / 成本账 / 信任边界 / 持久状态 / 可观测），模型再强也需要；
+//        补丁   = 模型能力差（"模型自己干不了"的判断/拆解），模型进步即蒸发；
+//        混合   = 判断靠模型，但执行权钉在结构边界外（观测不改档、纯决策不执行）；
+//        反模式 = 把组织架构复制成 agent 架构（本表当前 0 项）。
+//      判据：拿掉它，损失的是「模型做不到」(补丁) 还是「系统做不到」(骨架)？
+//      ⚠️ 这是**截至 2026-11-19 的判断**，不是永久约束：模型升级后补丁可能变该撤、骨架也可能
+//      折进模型。复核触发＝模型大版本升级 或 半年度，改 nature 不写理由即视为未复核。
+//      完整论证见 docs/10-initiatives/104-编排组件能力差与结构差判据-2026-11-19.md。
 
 const OPT_IN = ['1', 'true', 'on'];
 const OPT_OUT_OFF = ['0', 'false', 'off'];
@@ -55,6 +66,8 @@ const GATES = [
     env: 'PROXY_ORCHESTRATION',
     label: 'L2 编排引擎',
     group: '编排',
+    nature: '混合',
+    why: '调度/重试/postTaskGate 验收是骨架，任务拆解是补丁；整体影子先算不打。',
     kind: 'opt-in',
     source: 'routes/orchestration.js:143',
     impact: '关闭时编排路由一律 403；开启后 L2 才真实接管流量（默认仍 shadow，只记账不动路由）。',
@@ -67,6 +80,8 @@ const GATES = [
     env: 'PROXY_ROUTE_OVERRIDE',
     label: '路由接管（真人路由）',
     group: '编排',
+    nature: '骨架',
+    why: '信任边界——切不切流量是人的决定，不是模型判断。',
     kind: 'opt-in',
     scope: 'cursor-proxy',
     observable: false,
@@ -81,6 +96,8 @@ const GATES = [
     env: 'PROXY_ROUTING_POLICY',
     label: '模型级路由策略',
     group: '编排',
+    nature: '骨架',
+    why: '信任/权限边界：控制哪些请求走自家账、哪些直连或拒绝。',
     kind: 'opt-in',
     scope: 'codex-proxy',
     observable: false,
@@ -92,6 +109,8 @@ const GATES = [
     env: 'PROXY_LLM_DECOMPOSE',
     label: 'LLM 任务拆解',
     group: '编排',
+    nature: '补丁',
+    why: '唯一纯补丁：模型强了可能自己就能干，不必先拆；带失败降级兜底。',
     kind: 'opt-in',
     source: 'routes/orchestration.js:152',
     impact: '关闭时走内置模板拆解（零外部依赖、可复现）；开启才调 LLM，失败会自动降级回模板。',
@@ -101,6 +120,8 @@ const GATES = [
     env: 'PROXY_L2_MCP',
     label: 'L2 插件适配注入',
     group: 'L2 能力',
+    nature: '骨架',
+    why: '协议边界：统一接口接入任意 agent，模型再强也需要适配层。',
     kind: 'strict-1',
     source: 'routes/mcp.js:47',
     impact: '关闭时 pluginRuntime 为空集；开启才把 3 个 L2 adapter 注册进插件运行时。',
@@ -110,6 +131,8 @@ const GATES = [
     env: 'PROXY_L2_SKILL',
     label: 'Skill 服务',
     group: 'L2 能力',
+    nature: '骨架',
+    why: '组织知识外置：模型再强也不知道你们内部的活怎么干。',
     kind: 'opt-in',
     source: 'routes/skill-service.js:41',
     impact: '关闭时 skill-service 路由拒服务。',
@@ -119,6 +142,8 @@ const GATES = [
     env: 'PROXY_L2_SKILLHOSTS',
     label: 'Skill Hosts',
     group: 'L2 能力',
+    nature: '骨架',
+    why: '组织知识外置：skill 的运行托管位。',
     kind: 'opt-in',
     source: 'routes/skill-hosts.js:25',
     impact: '关闭时 skill-hosts 路由拒服务。',
@@ -128,6 +153,8 @@ const GATES = [
     env: 'PROXY_L2_MEMORY',
     label: '记忆合并',
     group: 'L2 能力',
+    nature: '骨架',
+    why: '持久状态：跨会话要记什么，模型再强也要外置存储。',
     kind: 'opt-in',
     source: 'routes/memory-merge.js:28',
     impact: '关闭时 memory-merge 路由拒服务。',
@@ -137,15 +164,37 @@ const GATES = [
     env: 'PROXY_KNOWLEDGE_BASE',
     label: '知识库',
     group: 'L2 能力',
+    nature: '骨架',
+    why: '持久状态/可检索事实，不是能力补丁。',
     kind: 'opt-in',
     source: 'routes/knowledge-base.js:33',
     impact: '关闭时 knowledge-base 路由拒服务；另需 PROXY_KNOWLEDGE_BASE_DIR 才落盘。',
+  },
+  {
+    // 2026-11-23 补登记（106 缺口B）：热路径**活门控**——forward.js:210 直读
+    // PROXY_INCHAT_TOOLS 决定「A 类对话内工具」是否注入，但此前一直没进本表，
+    // 面板门控条看不见它（与 routing-policy / context-track 漏登记同一条教训：
+    // 状态条漏一层，和它说谎等价）。默认关（opt-in：1/true/on 才开，见 forward.js
+    // inChatToolsGateOpen:62）。同批发现的 PROXY_CACHE_CONTROL 暂**不**登记：它只在
+    // forward.js 定义+导出、全仓无调用点、无 env 读取点（接线 deferred 到 v2），
+    // 现在登记反而造一条「面板显示一个没在消费 env 的 gate」的新谎。
+    id: 'inchat-tools',
+    env: 'PROXY_INCHAT_TOOLS',
+    label: '对话内工具注入',
+    group: 'L2 能力',
+    nature: '骨架',
+    why: '能力/I-O 边界：模型再强也做不了 OCR/ASR/抓取，对话内工具是给它配的手脚。',
+    kind: 'opt-in',
+    source: 'lib/forward.js:210',
+    impact: '关闭时对话不注入 A 类工具（fetch/OCR/ASR/TTS/搜索）；开启才注入，并由 service-invoker 计量已观测的 tool_calls（无响应字段就不记，不猜用量）。',
   },
   {
     id: 'fs-observe',
     env: 'PROXY_FS_OBSERVE',
     label: '文件层观测',
     group: '账本主权',
+    nature: '骨架',
+    why: '可观测：第二本账（谁动了文件），只读不拦。',
     kind: 'opt-out',
     source: 'server.js:395',
     impact: '默认开（只读，不拦请求）。记「哪个 agent 改了哪些文件」到 fs-ledger.jsonl；关掉后 costgate today 的文件部分为空，请求账本不受影响。',
@@ -155,6 +204,8 @@ const GATES = [
     env: 'PROXY_COST_TRACK',
     label: '成本记账',
     group: '账本主权',
+    nature: '骨架',
+    why: '账本主权核心（OOBE 红线）：模型再强也要知道钱花哪了。',
     kind: 'opt-out-off-only',
     crossCheck: 'lib/cost-track.js',
     source: 'lib/cost-track.js:67',
@@ -166,6 +217,8 @@ const GATES = [
     env: 'PROXY_CONTEXT_TRACK',
     label: '上下文构成采集',
     group: '账本主权',
+    nature: '骨架',
+    why: '可观测："秤不是刀"，只量 token 花在哪类，不省 token。',
     kind: 'opt-in',
     // 判定落在 l2/context-report.js（仓根下），代理侧 generic-openai-proxy 也读同一个 env
     // ⇒ source 用仓库根当基准。2026-11-14 之前它是「隐形门控」：只读 env、不进本表，
@@ -179,6 +232,8 @@ const GATES = [
     env: 'PROXY_COST_SCHEDULE',
     label: '成本定时调度',
     group: '账本主权',
+    nature: '骨架',
+    why: '账本机械化：不开就不起 timer。',
     kind: 'opt-in',
     source: 'routes/alert.js:52',
     impact: '关闭时不起 timer（零副作用）；开启才按 PROXY_COST_SCHEDULE_INTERVAL_MS 周期采集。',
@@ -188,6 +243,8 @@ const GATES = [
     env: 'PROXY_HEALTH_ALERT',
     label: '健康告警',
     group: '稳定性',
+    nature: '骨架',
+    why: '可观测：默认只记录不动作。',
     kind: 'opt-in',
     source: 'routes/alert.js:46',
     impact: '关闭时告警只走 observe（记录不动作）。',
@@ -197,6 +254,8 @@ const GATES = [
     env: 'PROXY_HEALTH_ISOLATE',
     label: '故障隔离执行',
     group: '稳定性',
+    nature: '骨架',
+    why: '故障边界：默认只判定，开了才真摘 provider。',
     kind: 'opt-in',
     source: 'lib/provider-health.js:91',
     impact: '关闭时只判定不隔离（observe）；开启才真把故障 provider 摘出路由。',
@@ -209,6 +268,8 @@ const GATES = [
     env: 'PROXY_CIRCUIT_BREAKER',
     label: '上游熔断',
     group: '稳定性',
+    nature: '骨架',
+    why: '故障边界：模型再强也会遇到上游挂。',
     kind: 'opt-in',
     scope: 'codex-proxy',
     observable: false,
@@ -220,6 +281,8 @@ const GATES = [
     env: 'PROXY_PACK_SANDBOX_EGRESS',
     label: '出网沙箱巡检',
     group: '安全',
+    nature: '骨架',
+    why: '信任边界：redact 的外层门。',
     kind: 'opt-out',
     // packs/ 在仓库根，不在 multi-proxy-manager/ 下 ⇒ 需要 scope 当路径基准。
     scope: 'repo',
@@ -232,6 +295,8 @@ const GATES = [
     env: 'PROXY_REDACT',
     label: '出网脱敏',
     group: '安全',
+    nature: '骨架',
+    why: '信任边界：凭证不出网。',
     kind: 'opt-out',
     crossCheck: 'lib/redact.js',
     source: 'lib/redact.js:44',
@@ -243,6 +308,8 @@ const GATES = [
     env: 'PROXY_IM_INBOUND',
     label: 'IM 入站',
     group: '集成',
+    nature: '骨架',
+    why: '集成边界：外部消息的协议适配口。',
     kind: 'opt-in',
     source: 'routes/im-inbound.js:31',
     impact: '关闭时 IM 入站路由拒服务。',
@@ -252,6 +319,8 @@ const GATES = [
     env: 'PROXY_EXECUTOR_BIND',
     label: '执行器真绑定',
     group: '集成',
+    nature: '骨架',
+    why: '执行权边界：默认不触下游，对抗"只说不练"。',
     kind: 'opt-in',
     source: 'routes/im-inbound.js:38',
     impact: '关闭时不触下游（不写 agent 文件、不真执行）。',
@@ -285,6 +354,10 @@ function list() {
       unknown: e.unknown,
       reason: e.reason,
       impact: g.impact,
+      // 架构性质登记（2026-11-19）：骨架/补丁/混合/反模式 + 一句话理由。
+      // 纯展示字段，不参与 on/off 判定；截至 2026-11-19 的判断，随模型升级复核。
+      nature: g.nature || null,
+      why: g.why || null,
       source: g.source,
       // 「怎么**改变**当前状态」——不是「怎么开启」。默认开的项若写成 =1 是句废话
       // （它本来就是开的），用户照着做不会有任何变化，还以为自己开成功了。

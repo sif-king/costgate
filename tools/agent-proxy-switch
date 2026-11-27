@@ -37,7 +37,7 @@
 #   <agent> ∈ codex | hermes | cursor | dsh
 #   <owner> 取决于 agent：
 #     codex  : cc-switch | proxy-rebuild | curator | off
-#     hermes : proxy-rebuild | direct    | curator | off
+#     hermes : proxy-rebuild | costgate  | direct | curator | off
 #     cursor : proxy-rebuild | direct    | curator | off   （GUI 里，半自动）
 #     dsh    : direct                    | curator | off   （dsh 无「直连」，closest 是官方 baseURL）
 #
@@ -162,6 +162,8 @@ PR_CODEX_URL="http://127.0.0.1:18790/v1"
 PR_HERMES_URL="http://127.0.0.1:18793/v1"
 PR_CURSOR_URL="http://127.0.0.1:18794/v1"
 DIRECT_HERMES_URL="https://apihub.agnes-ai.com/v1"
+# costgate：让 Hermes 走统一入口，请求经 18790 转发并落账本（detectAgent 认 hermes）
+COSTGATE_HERMES_URL="http://127.0.0.1:18880/v1"
 
 # ---- 配置文件 ----
 # 🔴 允许 env 覆盖：写单元测试/冒烟时用假路径跑，避免误改真 agent 配置。
@@ -237,27 +239,48 @@ set_hermes() {
 import sys, re, os
 path = sys.argv[1]; new_url = os.environ['NEW_URL']
 lines = open(path).read().split('\n')
-section = None      # 当前顶层 section 名
-in_custom = False   # 是否在 providers.custom 内
-rep_model = False
-rep_custom = False
+# 先算后写：两处目标都要命中才落盘，避免「写了 model.base_url 却因缺 custom 块报错」
+# 留下半截配置（2026-11-23 实测：本机 provider=ollama 无 custom 块时会写脏主配置）。
+section = None; provider = None
+targets = []            # 要改的行号
+have_model = False
+active_provider = None  # model.provider 指定的当前 provider
 for i, line in enumerate(lines):
     m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*):', line)
     if m and line[:1] not in ' \t':
-        section = m.group(1); in_custom = False; continue
-    if section == 'model' and re.match(r'^  base_url:', line):
-        lines[i] = f'  base_url: {new_url}'; rep_model = True
-    if section == 'providers' and re.match(r'^  custom:', line):
-        in_custom = True; continue
-    if in_custom and re.match(r'^    base_url:', line):
-        lines[i] = f'    base_url: {new_url}'; rep_custom = True
-    if in_custom and re.match(r'^  [A-Za-z_]', line):
-        in_custom = False
+        section = m.group(1); provider = None; continue
+    if section == 'model':
+        pm = re.match(r'^  provider:\s*(\S+)', line)
+        if pm: active_provider = pm.group(1).strip('"\'')
+        if re.match(r'^  base_url:', line):
+            targets.append(i); have_model = True
+    if section == 'providers':
+        pv = re.match(r'^  ([A-Za-z0-9_-]+):\s*$', line)
+        if pv: provider = pv.group(1)
+        # 优先改 custom（老配置）；无 custom 时改当前活跃 provider（如 ollama/agnes）
+        if provider == 'custom' and re.match(r'^    base_url:', line):
+            targets.append(i)
+if not have_model:
+    raise SystemExit(f"未找到 model.base_url，未修改：{path}")
+if len(targets) < 2 and active_provider:
+    # 无 custom 块：找 active_provider 自己的 base_url 补上
+    section = None; provider = None
+    for i, line in enumerate(lines):
+        m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*):', line)
+        if m and line[:1] not in ' \t':
+            section = m.group(1); provider = None; continue
+        if section == 'providers':
+            pv = re.match(r'^  ([A-Za-z0-9_-]+):\s*$', line)
+            if pv: provider = pv.group(1)
+            if provider == active_provider and re.match(r'^    base_url:', line):
+                if i not in targets: targets.append(i)
+if len(targets) < 2:
+    raise SystemExit(f"未找到 providers.custom.base_url 或当前 provider({active_provider}).base_url，未修改：{path}")
+for i in targets:
+    lines[i] = re.sub(r'^(  |    )base_url:.*', lambda m: m.group(1) + f'base_url: {new_url}', lines[i])
 open(path, 'w').write('\n'.join(lines))
-if not (rep_model and rep_custom):
-    raise SystemExit(f"未同时找到 model.base_url 与 providers.custom.base_url，未修改：{path}")
+print(f"  已写入 model.base_url 与 provider({active_provider or 'custom'}).base_url = {new_url}")
 PY
-  echo "  已写入 model.base_url 与 providers.custom.base_url = $new_url"
 }
 
 # ---- dsh：读 / 写 cordis.patch.yml 里 llm-pi-ai.provider 的 baseURL ----
@@ -854,6 +877,7 @@ detect_owner() {
       [ "$url" = "$PR_CODEX_URL" ] && { echo proxy-rebuild; return; } ;;
     hermes)
       [ "$url" = "$CURATOR_URL" ] && { echo curator; return; }
+      [ "$url" = "$COSTGATE_HERMES_URL" ] && { echo costgate; return; }
       [ "$url" = "$PR_HERMES_URL" ] && { echo proxy-rebuild; return; }
       [ "$url" = "$DIRECT_HERMES_URL" ] && { echo direct; return; } ;;
     dsh)
@@ -1276,10 +1300,18 @@ switch_one() {
           fi
           set_hermes "$PR_HERMES_URL"
           echo "  请重启 Hermes 使配置生效。" ;;
+        costgate)
+          if ! port_listening 18880; then
+            echo "  [错误] costgate 统一入口(18880)未监听，切过去会 502。请先启动 unified-ingress。"
+            return 1
+          fi
+          set_hermes "$COSTGATE_HERMES_URL"
+          echo "  目标：costgate 统一入口(18880)，请求经 18790 转发并落账本。请重启 Hermes 生效。"
+          echo "  验证：发一次请求后 tail ~/.multi-proxy-manager/cost-ledger.jsonl 看 agent=hermes。" ;;
         direct)
           set_hermes "$DIRECT_HERMES_URL"
           echo "  目标：直连真实服务商。请重启 Hermes 使配置生效。" ;;
-        *) echo "  hermes 的 owner 只能是 proxy-rebuild 或 direct" >&2; return 1 ;;
+        *) echo "  hermes 的 owner 只能是 proxy-rebuild / costgate / direct" >&2; return 1 ;;
       esac ;;
     cursor)
       case "$owner" in
@@ -1337,7 +1369,7 @@ usage() {
   <agent> ∈ codex | hermes | cursor | dsh
   <owner>:
     codex  : cc-switch | proxy-rebuild | curator | off
-    hermes : proxy-rebuild | direct    | curator | off
+    hermes : proxy-rebuild | costgate  | direct | curator | off
     dsh    : curator（零写入·HOME 隔离）| off | takeover
     cursor : proxy-rebuild | direct    | curator | off   (半自动)
 

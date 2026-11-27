@@ -109,6 +109,19 @@ export OPENAI_BASE_URL=http://127.0.0.1:18790/v1
 
 两个直接后果：想切模型点面板，或者 `curl -X POST 127.0.0.1:18793/api/switch-model -H 'content-type: application/json' -d '{"model":"<模型名>"}'`；**Hermes 的用量不进账本**，没有流量经过它，也就没有账可记。
 
+**想让 Hermes 也进账本**：可以，但要改的是 Hermes 自己的出口，不是 18793。它的请求按 `~/.hermes/config.yaml` 里 `model.base_url` 直连上游；把出口指到 costgate 的统一入口，请求就会走 codex-proxy 转发并记一笔 `agent=hermes`（`codex-proxy/proxy.js` 的 `detectAgent()` 认 Hermes 的 user-agent，也认显式 `x-agent` 头）。一条命令切换，改前自动备份、可回退：
+
+```bash
+bash tools/agent-proxy-switch hermes costgate   # 把 model.base_url 和当前 provider 的 base_url 指到 18880
+bash tools/agent-proxy-switch hermes off        # 回退到切换前
+```
+
+`costgate` 这个 owner 会在统一入口（18880）没监听时拒绝切换，避免留下点了就 502 的死链。这条是你显式切自己的配置，不属于 costgate 偷写 agent 文件。
+
+三个边界得先看清：① 工具会同时改 `model.base_url` 和当前 `model.provider` 指向的 provider 的 base_url（本机是 ollama，没有 custom 块也能切）；改完重启 Hermes 才生效。② codex-proxy 设了 `PROXY_AUTH_TOKEN` 时，Hermes 默认只发 Bearer，得另配 `x-proxy-auth` 头；本机默认不设，能通。③ 桌面版 Hermes 由启动器拉起，重启才生效；命令行版可用 `HERMES_HOME` 指一份隔离 profile 试，不动主配置。
+
+不看面板也能验：让 Hermes 发一次请求后 `tail -3 ~/.multi-proxy-manager/cost-ledger.jsonl`，出现 `agent: "hermes"` 的一行就算接上了；没出现就是它还在直连。
+
 **加一个上游**（面板里做，比手改文件稳）
 
 打开 `http://127.0.0.1:18792` → 代理配置页 → 供应商 → 新增：

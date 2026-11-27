@@ -429,6 +429,41 @@ describe('cost-track 持久账本 + 三模型字段', () => {
     expect(CT.getCost('p').requestCount).toBe(2);
    });
 
+  test('🔴 dedupStats：双触发去重 / 无 reqId 照记 可核（107 缺口2·只读不改判定）', () => {
+    process.env.PROXY_COST_TRACK = '1';
+    CT.setPricing('p', { input: 10, output: 0 });
+    expect(CT.dedupStats()).toEqual({ deduped: 0, noReqId: 0 });
+    // 同 reqId 重报 ⇒ deduped=1，但账没翻倍
+    CT.applyTokens('p', { prompt: 100, completion: 0, cacheHit: 0, thinking: 0 }, 10, { reqId: 'r-a' });
+    CT.applyTokens('p', { prompt: 100, completion: 0, cacheHit: 0, thinking: 0 }, 10, { reqId: 'r-a' });
+    expect(CT.getCost('p').requestCount).toBe(1);
+    expect(CT.dedupStats()).toEqual({ deduped: 1, noReqId: 0 });
+    // 无 reqId 两次 ⇒ noReqId=2
+    CT.applyTokens('p', { prompt: 10, completion: 0, cacheHit: 0, thinking: 0 }, 10, {});
+    CT.applyTokens('p', { prompt: 10, completion: 0, cacheHit: 0, thinking: 0 }, 10, {});
+    expect(CT.dedupStats()).toEqual({ deduped: 1, noReqId: 2 });
+    // 返回的是拷贝：改返回对象不许污染内部态（同 cloneModels 的理由）
+    const c = CT.dedupStats(); c.deduped = 999;
+    expect(CT.dedupStats().deduped).toBe(1);
+    // reset 清零
+    CT.reset();
+    expect(CT.dedupStats()).toEqual({ deduped: 0, noReqId: 0 });
+   });
+
+  test('🔴 loadLedger 读回历史账不污染 dedupStats（!_loading 守卫，防读一遍账本灌水）', () => {
+    process.env.PROXY_COST_TRACK = '1';
+    CT.setPricing('p', { input: 10, output: 0 });
+    // 造一笔 live 账（落盘）；此刻 deduped/noReqId 均为 0（只报一次、带 reqId）
+    CT.applyTokens('p', { prompt: 5, completion: 0, cacheHit: 0, thinking: 0 }, 10, { reqId: 'x-1' });
+    const before = CT.dedupStats();
+    expect(before).toEqual({ deduped: 0, noReqId: 0 });
+    // 「重启」读回历史账：loadLedger 走 applyTokens（历史行不带 reqId），但 _loading=true 挡住计数
+    const n = CT.loadLedger();
+    expect(n).toBeGreaterThan(0);
+    // 读回不应让去重/无 reqId 计数上涨
+    expect(CT.dedupStats()).toEqual(before);
+   });
+
   test('跨进程上报透传三模型字段 + reqId', () => {
     process.env.PROXY_COST_TRACK = '1';
     CT.setPricing('codex-proxy', { input: 10, output: 10 });

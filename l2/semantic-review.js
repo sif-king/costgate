@@ -4,6 +4,8 @@
 
 'use strict';
 
+const fs = require('fs');
+
 // semantic-review.js — L2 语义审阅层（质量工程规范 2.2）。
 // 职责（与 l2/contract.js 及既有内核同构：零依赖 / 非侵入 / 可注入）：
 //   在编排真正派发 adapter 之前，对「拆解产物」与「路由决策」做语义核验，
@@ -107,6 +109,45 @@ function reviewRouteDecision(decision, task) {
     return { ok: issues.every((i) => i.level !== 'error'), issues };
 }
 
+// 2.2c 交活后产物验证（2026-11-13，Portico N1「交活后评估」折入 costgate）。
+//   与 2.1/2.2 同构：只产出 issues、不抛错；调用方显式开 throw 才硬拒。
+//   守 D7「声明态 ≠ 运行态」：子 agent 自报 done ≠ 真交了货。
+//   判据（全确定性，绝不引 LLM 兜底 = 05-判据清单）：
+//     - error：无交付（value 为 null / 空对象 / 空串）
+//     - error：声明了产物路径但文件不存在（声明态与运行态不符）
+//     - warn ：shadow 占位结果（合法非侵入行为，不是失败；只做诊断，不硬拒）
+//   ⚠️ 项目级更深检查（如「测试有没有真 import 被测代码」）由调用方注入
+//      postTaskValidator 实现，本层不写死（守零依赖 / 非侵入）。
+function reviewDelivery(value, subtask = {}, opts = {}) {
+    const issues = [];
+    const sid = subtask && subtask.id || null;
+    const empty = value == null
+        || (typeof value === 'string' && value.trim() === '')
+        || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
+    if (empty) {
+        issues.push({ level: 'error', subtaskId: sid, message: 'reviewDelivery: no delivery returned (value empty)' });
+        return { ok: false, issues };
+    }
+    const declared = (value && typeof value === 'object' ? value.deliverablePath : null)
+        || (subtask && subtask.expectedArtifact)
+        || opts.expectedArtifact || null;
+    if (typeof declared === 'string' && declared && !fs.existsSync(declared)) {
+        issues.push({
+            level: 'error',
+            subtaskId: sid,
+            message: `reviewDelivery: declared artifact missing — ${declared}`,
+        });
+    }
+    if (value && typeof value === 'object' && value.shadow === true) {
+        issues.push({
+            level: 'warn',
+            subtaskId: sid,
+            message: 'reviewDelivery: shadow placeholder result (no real artifact; diagnostic only)',
+        });
+    }
+    return { ok: issues.every((i) => i.level !== 'error'), issues };
+}
+
 // 硬拒：存在 error 级 issue 即抛。warn 级不抛（诊断用）。
 function assertSemantic(issues) {
     const errs = (issues || []).filter((i) => i.level === 'error');
@@ -116,4 +157,4 @@ function assertSemantic(issues) {
     return true;
 }
 
-module.exports = { reviewDecomposition, reviewRouteDecision, assertSemantic, inferModelType, routeableAdaptersFor };
+module.exports = { reviewDecomposition, reviewRouteDecision, reviewDelivery, assertSemantic, inferModelType, routeableAdaptersFor };

@@ -38,7 +38,7 @@ const { extractUsage } = require('./relay-ledger.js');
 const DEFAULT_MAX_RETRIES = 1;
 
 class Orchestrator {
-    constructor({ executor, routeEngine, decomposer, shadowMode = true, dir = null, maxRetries = DEFAULT_MAX_RETRIES, retriever = null, semanticReview = false, semanticThrow = false, fidelityCheck = false, fidelityThrow = false, relayLedger = null, egressLedger = null } = {}) {
+    constructor({ executor, routeEngine, decomposer, shadowMode = true, dir = null, maxRetries = DEFAULT_MAX_RETRIES, retriever = null, semanticReview = false, semanticThrow = false, fidelityCheck = false, fidelityThrow = false, postTaskGate = false, postTaskThrow = false, postTaskValidator = null, relayLedger = null, egressLedger = null } = {}) {
         this.executor = executor;          // 注入：(subtask, ctx, runOpts) => result；shadowMode 下不被调用
         this.routeEngine = routeEngine;    // 注入：非 shadow 时由 executor 用其 route() 选 adapter
         this.decomposer = decomposer;      // 注入：runFromInput 用；否则用内置 templateDecompose
@@ -50,6 +50,13 @@ class Orchestrator {
         this.semanticThrow = semanticThrow;   // 默认关：打开则 error 级语义问题在派发前硬拒
         this.fidelityCheck = fidelityCheck;   // 质量工程 2.3：下发 executor 前后比对透传字段（默认关）
         this.fidelityThrow = fidelityThrow;   // 默认关：打开则透传字段被改样即硬拒
+        // 交活后闸门（2026-11-13，Portico N1 折入）：子 agent 自报 done ≠ 真交了货。
+        //   三者皆默认关/null → 首行守卫直接返回，逐字零行为变更（与 2.2/2.3 同纪律）。
+        //   postTaskValidator 契约：返回 issues 数组，或 { ok, issues }（兼容 reviewDelivery）；
+        //   项目级更深判据由调用方注入，本层只做确定性验证、绝不引 LLM 兜底。
+        this.postTaskGate = postTaskGate;             // 默认关；开＝observe，逐子任务挂 postTaskIssues
+        this.postTaskThrow = postTaskThrow;           // 默认关；与 GATE 同开才把 error 级打回 failed
+        this.postTaskValidator = postTaskValidator;   // null=不验证（零行为变更）
         this.relayLedger = relayLedger;        // P2 观测件：null=不记账（零行为变更）；注入 relay-ledger 实例才逐跳记 usage
         this.egressLedger = egressLedger;      // P2 观测件：null=不记账（零行为变更）；注入才逐跳记 client×destHost×bytes
         this.history = [];                 // 协作历史（任务级）
@@ -219,6 +226,7 @@ class Orchestrator {
                     ? { shadow: true, subtaskId: st.id, routedVia: this.routeEngine ? 'routeEngine' : null }
                     : await this._invokeWithDeadline(st, ctx, deadline);
                 results[st.id] = { id: st.id, status: 'done', value, attempts };
+                this._applyPostTask(value, st, ctx, results[st.id]);
                 executionOrder.push(st.id);
                 if (ctx.budget) {
                     const u = extractUsage(value);
@@ -241,6 +249,7 @@ class Orchestrator {
                     ? { shadow: true, subtaskId: fb.id, viaFallback: st.fallback }
                     : await this._invokeWithDeadline(fb, ctx, deadline);
                 results[st.id] = { id: st.id, status: 'done', value, attempts, fallbackFrom: st.id, via: fb.id };
+                this._applyPostTask(value, st, ctx, results[st.id]);
                 executionOrder.push(fb.id);
                 this._recordRelay(st, value, ctx, st.id);
                 this._recordEgress(st, value, ctx);
@@ -253,6 +262,30 @@ class Orchestrator {
         results[st.id] = { id: st.id, status: 'failed', attempts, error: String(lastErr && lastErr.message || lastErr) };
         if (lastErr && lastErr.code === 'ORCH_DEADLINE') results[st.id].timedOut = true;
         executionOrder.push(st.id);
+    }
+
+    // 交活后闸门（2026-11-13，Portico N1「交活后评估」折入 costgate）：
+    //   子 agent 返回的 value 自报完成 ≠ 真交了货（守 D7「声明态 ≠ 运行态」）。
+    //   默认 postTaskGate=false / validator=null → 首行守卫直接返回，逐字零行为变更。
+    //   validator 兼容两种返回：issues 数组，或 { ok, issues }（reviewDelivery 的形态）。
+    //   ⚠️ 验证器自身抛错按 error 级收口，不让它冒泡成编排崩溃（与 2.2/2.3 诊断级同构）。
+    _applyPostTask(value, st, ctx, row) {
+        if (!this.postTaskGate || typeof this.postTaskValidator !== 'function') return;
+        let issues;
+        try {
+            const out = this.postTaskValidator(value, st, ctx);
+            issues = Array.isArray(out) ? out : (out && Array.isArray(out.issues) ? out.issues : []);
+        } catch (e) {
+            issues = [{ level: 'error', subtaskId: st.id,
+                message: `post-task validator threw: ${String(e && e.message || e)}` }];
+        }
+        if (issues.length) row.postTaskIssues = issues;
+        const errs = issues.filter((i) => i && i.level === 'error');
+        if (this.postTaskThrow && errs.length) {
+            row.status = 'failed';
+            row.postTaskFailed = true;
+            row.error = 'post-task validation failed: ' + errs.map((i) => i.message).join('; ');
+        }
     }
 
     // 接力开销记账（P2 观测件）：仅当注入了 relayLedger 才动作；第一行守卫保证

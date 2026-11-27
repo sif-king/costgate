@@ -54,6 +54,14 @@ This file is part of the costgate project.
   footer{padding:36px 0 60px;color:var(--muted);font-size:13px}
   footer a{color:var(--accent);text-decoration:none}
   .note{font-size:13px;color:var(--muted);margin-top:18px}
+  .how{display:flex;flex-wrap:wrap;gap:18px;margin:0 0 22px}
+  .how div{flex:1 1 180px}
+  .how b{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;margin-right:6px}
+  .how span{font-size:14px;color:var(--muted)}
+  .receipt{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin:0 0 18px;font-size:14px}
+  .receipt b{font-weight:500}
+  .receipt .fig{color:var(--accent)}
+  .receipt small{display:block;color:var(--muted);font-size:12px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -69,7 +77,16 @@ This file is part of the costgate project.
 <main>
   <div class="hero wrap">
     <h1>Codex、Claude Code、Cursor 一起开着的时候，<br>谁花了多少，你得有一本自己的账。</h1>
-    <p class="lede">一条命令装好，看到第一笔真实账单，不用填 API key。跑完 quickstart，屏幕上会打印刚记下的那一笔：进了多少 token、出了多少、多少钱、用了多久。账本就在你硬盘上，是一个文本文件，想翻随时用只读命令翻，哪个开关真跑过几次也查得到。</p>
+    <p class="lede">它像一个装在你电脑上的电表：几个 AI 工具的用电都从这儿过，用了多少度、哪个工具用的，你自己翻得到。装它只要一条命令，不用填 API key。跑完 quickstart，屏幕上会打印刚记下的那一笔：进了多少 token、出了多少、多少钱、用了多久。</p>
+    <div class="how">
+      <div><b>1</b><span>一条命令装好，看到第一笔真账</span></div>
+      <div><b>2</b><span>把工具的 base_url 指过来</span></div>
+      <div><b>3</b><span>一条只读命令，翻出每一笔</span></div>
+    </div>
+    <div class="receipt">
+      <b>第一笔真账长这样</b> · 输入 <span class="fig">22</span> · 输出 <span class="fig">27</span> · 合计 <span class="fig">49 tokens</span> · 计费 ¥0 · 耗时 1595ms
+      <small>2026-11-23 本机隔离环境实跑一条命令所得，数字来自上游返回的 usage。每次会不一样，以你自己屏幕上的为准。</small>
+    </div>
     <pre><code>git clone https://github.com/sif-king/costgate &amp;&amp; cd costgate
 bash scripts/quickstart.sh</code></pre>
     <div class="btnrow">
