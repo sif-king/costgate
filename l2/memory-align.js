@@ -18,10 +18,39 @@
 // 形态：纯函数工厂 createMemoryAlign({reader,target,storage,logger,mode,...}) → {pull,push,status,readWatermark}。
 //   可注入 storage（默认内存 createMemoryBacking），可注入 mock reader/target doc 与 mtime，demo/测试零副作用可跑。
 
-const { asDoc, validateMemoryDoc } = require('./memory-merge.js');
+const { asDoc, validateMemoryDoc, isEntryExpired, DEPRECATED_TYPES } = require('./memory-merge.js');
 
 // 对齐可纳入的 entry 类型（与 memory-merge.js 的 entry type 词表同源）。
 const ALIGNED_ENTRY_TYPES = new Set(['preference', 'error-pattern', 'lesson', 'template', 'trigger']);
+
+// ---- G1 生命周期门控（ADR-0006；默认关，零行为变更）----
+// lifecycleGate：'off'(默认，不判定) / 'on'(按 isEntryExpired 剔除已失效/作废条目)。
+// 复用 memory-merge.js 的失效判据，不另写一套，保持"失效语义单点真源"。
+
+// ---- G2 用后归因观测（ADR-0006 缺口②；纯只读 scaffold，不接入 pull/push 热路径）----
+// MemUse 五维：relevance(相关性)/accuracy(准确性)/novelty(新颖性)/impact(影响力)/effect(可观察效果)。
+// 此前内核只记"投递了哪些+命中 marker+计数"，缺"投递了有没有真用上"这一层——正 MemUse 的
+// "delivered not used" 盲点。assessUsage 只产观测面、judge 默认 noop 不跑 LLM、不 gate 任何行为。
+const USAGE_DIMENSIONS = ['relevance', 'accuracy', 'novelty', 'impact', 'effect'];
+
+function assessUsage(episode, judge) {
+    const j = typeof judge === 'function' ? judge : null;
+    const scored = j ? j(episode) : null;            // 注入判定器；默认 null → 全维 0 占位（不判定）
+    const ep = episode && typeof episode === 'object' ? episode : {};
+    const dims = {};
+    for (const d of USAGE_DIMENSIONS) {
+        dims[d] = (scored && typeof scored[d] === 'number') ? scored[d] : 0;
+    }
+    const score = USAGE_DIMENSIONS.reduce((s, d) => s + dims[d], 0) / USAGE_DIMENSIONS.length;
+    return {
+        delivered: !!ep.delivered,
+        used: !!ep.used,
+        dimensions: dims,
+        score,
+        // "delivered not used" 盲点显式化：投递了却未观测到使用 → 1，否则 0
+        gapDeliveredNotUsed: (ep.delivered && !ep.used) ? 1 : 0,
+    };
+}
 
 // 默认锚点：待办触发器 + 经验教训标记（与 WB MEMORY「⏳待办提醒」节、经验库落库 同源语义）。
 const DEFAULT_TRIGGER_MARKERS = ['⏳', 'TODO', '待办', '待办提醒'];
@@ -66,6 +95,9 @@ function createMemoryAlign(opts = {}) {
         scanMarkersFn = scanMarkers,
         TRIGGER_MARKERS = DEFAULT_TRIGGER_MARKERS,
         LESSON_MARKERS = DEFAULT_LESSON_MARKERS,
+        // G1 生命周期门控（默认 'off'，零行为变更；'on' 时 pull 剔除已失效/作废条目）
+        lifecycleGate = process.env.PROXY_MEMORY_LIFECYCLE || 'off',
+        lifecycleNow = null,                           // 需 now 参与到期判定时的参照时间；null 则只判作废/墓碑
     } = opts;
 
     const backing = storage || createMemoryBacking();
@@ -102,6 +134,8 @@ function createMemoryAlign(opts = {}) {
             const hits = scanMarkersFn(text, [...TRIGGER_MARKERS, ...LESSON_MARKERS]);
             absorbed = doc.entries
                 .filter((e) => ALIGNED_ENTRY_TYPES.has(e.type))
+                // G1 门控（默认 off 零变更；on 时剔除已失效/作废，复用 memory-merge 判据）
+                .filter((e) => lifecycleGate !== 'on' || !isEntryExpired(e, lifecycleNow))
                 .map((e) => ({
                    id: e.id, type: e.type, key: e.key, value: e.value,
                    tags: e.tags || [],
@@ -129,6 +163,7 @@ function createMemoryAlign(opts = {}) {
         const list = Array.isArray(entries) ? entries : [];
         const norm = list
             .filter((e) => e && ALIGNED_ENTRY_TYPES.has(e.type))
+            .filter((e) => lifecycleGate !== 'on' || !isEntryExpired(e, lifecycleNow))   // G1 门控（默认 off 零变更）
             .map((e) => ({
                 id: e.id, type: e.type, key: e.key, value: e.value,
                 tags: e.tags || [],
@@ -152,6 +187,7 @@ function createMemoryAlign(opts = {}) {
         const wm = readWatermark();
         return {
             reader, target, mode,
+            lifecycleGate,
             last_sync: wm.last_sync,
             _mtimeSeen: wm._mtimeSeen,
             absorbedCount: (wm.absorbed || []).length,
@@ -159,7 +195,7 @@ function createMemoryAlign(opts = {}) {
         };
     }
 
-    return { pull, push, status, readWatermark, get key() { return key; }, get mode() { return mode; } };
+    return { pull, push, status, readWatermark, get key() { return key; }, get mode() { return mode; }, get lifecycleGate() { return lifecycleGate; } };
 }
 
 module.exports = {
@@ -170,4 +206,8 @@ module.exports = {
     ALIGNED_ENTRY_TYPES,
     DEFAULT_TRIGGER_MARKERS,
     DEFAULT_LESSON_MARKERS,
+    // G1 生命周期（ADR-0006；默认门控关）
+    isEntryExpired, DEPRECATED_TYPES,
+    // G2 用后归因观测（ADR-0006；纯只读 scaffold）
+    assessUsage, USAGE_DIMENSIONS,
 };

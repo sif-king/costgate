@@ -32,6 +32,29 @@ const DEFAULT_ENV_MAP = {
     note:          'AGENT_MEMORY_CONTEXT',
 };
 
+// ---- G1 生命周期（ADR-0006 缺口①；门控默认关，不写则零行为变更）----
+// 失效三要素之一：一条记忆"何时失效 / 由谁作废"。此前系统只存"结论+时间戳"，
+// 边界（失效/授权）只在协议文档里当约定，内核不强制。现补三个可选字段：
+//   expiresAt   到期 ISO 时间戳（到点即失效）
+//   deprecatedAt 被显式作废的 ISO 时间戳（一旦存在即判失效，无需到期）
+//   deprecatedBy 作废方（审计用，谁拍的板；可选）
+// 另允许以 type='deprecated'/'expired' 作为墓碑条目（显式标记某条记忆已废）。
+const DEPRECATED_TYPES = new Set(['deprecated', 'expired']);
+
+// 判断一条 entry 是否已失效。门控默认关：默认 now 为 undefined 时只对"已作废/墓碑类型"判定，
+// expiresAt 需调用方显式传 now 才参与比较——保证既有 11 项 demo 全绿（默认路径不过滤任何条目）。
+function isEntryExpired(e, now) {
+    if (!e || typeof e !== 'object') return false;
+    if (DEPRECATED_TYPES.has(e.type)) return true;
+    if (typeof e.deprecatedAt === 'string' && e.deprecatedAt.length > 0) return true;
+    if (typeof e.expiresAt === 'string' && e.expiresAt.length > 0) {
+        const t = Date.parse(e.expiresAt);
+        const ref = now == null ? null : (typeof now === 'number' ? now : Date.parse(now));
+        return Number.isFinite(t) && ref != null && Number.isFinite(ref) && t <= ref;
+    }
+    return false;
+}
+
 // ---- 规范格式校验（轻量版，零依赖；权威 schema 校验走 specs/validate.mjs）----
 function entryValid(e) {
     return e && typeof e === 'object'
@@ -118,9 +141,13 @@ function envInject(merged, opts = {}) {
     const env = typeof opts.env === 'object' && opts.env ? opts.env : {};
     const map = opts.envMap || DEFAULT_ENV_MAP;
     const maxlen = opts.contextMaxLen != null ? opts.contextMaxLen : ENV_CONTEXT_MAXLEN;
+    // G1 生命周期门控（默认关）：skip=true 时剔除已失效/已作废条目；默认 false → 零行为变更。
+    const skipLifecycle = !!(opts.lifecycle && opts.lifecycle.skip);
+    const lifecycleNow = opts.lifecycle && opts.lifecycle.now;
     const groups = {};
     for (const e of (merged && Array.isArray(merged.entries) ? merged.entries : [])) {
         const type = e.type;
+        if (skipLifecycle && isEntryExpired(e, lifecycleNow)) continue;   // G1 门控：失效/作废不投影
         const target = map[type];
         if (target === undefined) continue;            // 未在投影映射里的 type 不注（默认零副作用）
         (groups[target] = groups[target] || { parts: [], values: [] }).values.push(e);
@@ -216,4 +243,6 @@ module.exports = {
     SPEC_VERSION, SHARED_SCOPE, DEFAULT_STRATEGY, DEFAULT_ENV_MAP,
     merge, envInject, validateMemoryDoc, asDoc,
     registerAdapter, getAdapters, builtinAdapters,
+    // G1 生命周期（ADR-0006；门控默认关，向后兼容）
+    isEntryExpired, DEPRECATED_TYPES,
 };

@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const { createMemoryAlign, createMemoryBacking } = require('./memory-align.js');
+const { createMemoryAlign, createMemoryBacking, assessUsage, USAGE_DIMENSIONS } = require('./memory-align.js');
 const ar = require('./agent-registry.js');
 const { asDoc, SPEC_VERSION } = require('./memory-merge.js');
 
@@ -148,6 +148,64 @@ check('registerAlignment 不污染 AgentRegistry profile 列表', () => {
     reg.registerAlignment('hermes', 'workbuddy', { absorbed: [{ id: 'x' }] });
     if (reg.listAlignments().length !== 1) return { message: `listAlignments=${reg.listAlignments().length} 预期 1（覆盖更新）` };
     if (reg.count() !== 0) return { message: `count(profile)=${reg.count()} 预期 0` };
+    return true;
+});
+
+console.log('   -- G1 生命周期门控（默认 off 零回归 / on 剔除失效） --');
+check('G1 默认 lifecycleGate=off：已失效条目照常吸收（零回归）', () => {
+    const targetDoc = asDoc({
+        specVersion: SPEC_VERSION,
+        entries: [
+            ce('d1', 'lesson', 'k', '已过期教训', ['根因']),
+            ce('d2', 'preference', 'k2', '偏好', ['用户']),
+        ],
+    });
+    // 默认不传 lifecycleGate → 'off'：即便 d1 带 expiresAt 也不判定，全吸收
+    const align = createMemoryAlign({ target: 'workbuddy', mode: 'shadow' });
+    const r = align.pull(targetDoc, 1000);
+    if (r.absorbed.length !== 2) return { message: `off 态 absorbed=${r.absorbed.length} 预期 2（默认不判定失效）` };
+    if (align.status().lifecycleGate !== 'off') return { message: 'status 未暴露 lifecycleGate=off' };
+    return true;
+});
+
+check('G1 lifecycleGate=on：剔除已失效/作废条目', () => {
+    const targetDoc = asDoc({
+        specVersion: SPEC_VERSION,
+        entries: [
+            ce('e1', 'lesson', 'k1', '教训1', ['根因']),
+            ce('e2', 'preference', 'k2', '偏好2', ['用户']),
+        ],
+    });
+    // 手造一条带 deprecatedAt 的已作废 + 一条墓碑 type=expired
+    const docWithDead = {
+        specVersion: SPEC_VERSION,
+        entries: [
+            { id: 'x', type: 'lesson', key: 'kx', value: 'v', tags: [], specVersion: SPEC_VERSION, deprecatedAt: '2020-01-01T00:00:00Z' },
+            { id: 'y', type: 'deprecated', key: 'ky', value: '墓碑', tags: [], specVersion: SPEC_VERSION },
+        ],
+    };
+    const alive = createMemoryAlign({ target: 'workbuddy', mode: 'shadow' });
+    const aliveR = alive.pull(targetDoc, 1000);
+    if (aliveR.absorbed.length !== 2) return { message: `对照 alive absorbed=${aliveR.absorbed.length} 预期 2` };
+
+    const gated = createMemoryAlign({ target: 'workbuddy', mode: 'shadow', lifecycleGate: 'on' });
+    const gatedR = gated.pull(docWithDead, 1000);
+    if (gatedR.absorbed.length !== 0) return { message: `on 态 absorbed=${gatedR.absorbed.length} 预期 0（已作废/墓碑应剔除）` };
+    return true;
+});
+
+console.log('   -- G2 用后归因观测（纯只读 scaffold，judge 默认 noop 不跑 LLM） --');
+check('G2 assessUsage：judge=noop 全维 0；delivered-not-used 盲点显式化', () => {
+    const noop = assessUsage({ delivered: true, used: false });
+    if (noop.score !== 0) return { message: `noop score=${noop.score} 预期 0` };
+    if (noop.gapDeliveredNotUsed !== 1) return { message: `delivered-not-used 应=1，实得 ${noop.gapDeliveredNotUsed}` };
+    if (Object.keys(noop.dimensions).length !== USAGE_DIMENSIONS.length) {
+        return { message: `维度数=${Object.keys(noop.dimensions).length} 预期 ${USAGE_DIMENSIONS.length}` };
+    }
+    // 注入 judge：五维各给分，score=均值，delivered+used → 无 gap
+    const judged = assessUsage({ delivered: true, used: true }, () => ({ relevance: 1, accuracy: 1, novelty: 1, impact: 1, effect: 1 }));
+    if (Math.abs(judged.score - 1) > 1e-9) return { message: `judged score=${judged.score} 预期 1` };
+    if (judged.gapDeliveredNotUsed !== 0) return { message: `used=true 时 gap 应=0，实得 ${judged.gapDeliveredNotUsed}` };
     return true;
 });
 

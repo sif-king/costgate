@@ -76,6 +76,7 @@ agent A 在接手一个涉及 agent B 曾参与的话题/项目时，**开工前
 - **继承**：A 读到 B 的触发器 → A 在相关话题出现时**也**会主动提（两个 agent 都能提醒，不会因「只有 B 记得」而漏）。
 - **不抢占**：A surface 一条触发器时，不删 B 侧原文（共享层补不覆盖）。
 - **过期处理**：触发器带日期戳；维护者完成该事项后，在共享层把对应条目标 `✅ 已收口`，各 agent 读到即不再 surface。
+  - **内核字段（ADR-0006 G1 已支持·2026-11-18 同步）**：`✅ 已收口` 这条约定现可由内核强制——`memory-merge.js` 的 `isEntryExpired(e,now)` + `DEPRECATED_TYPES={'deprecated','expired'}`、可选字段 `expiresAt`/`deprecatedAt`/`deprecatedBy`（缺省＝不过期，向后兼容）；`memory-align.js` 的 `lifecycleGate`（默认 `'off'`＝零行为变更，`'on'` 时 `pull`/`push` 剔除已失效/作废条目）、`envInject` 的 `opts.lifecycle.{skip,now}`（默认不剔除）。**门控默认关**＝现有 `✅ 已收口` 约定仍按文档跑，内核字段仅作可选机械保证；shadow 默认开、不写盘、可回滚。详见 `docs/03-adr/0006-memory-alignment-boundary-triple.md`。
 
 > 这是「主动循环完成任务、不用我提也能想起」的机制化落地——主动性不靠模型灵性，靠这份可继承的数据 + 一条「读到就 surface」的规矩。
 
@@ -159,5 +160,5 @@ agent A 在接手一个涉及 agent B 曾参与的话题/项目时，**开工前
 
 ## 已知边界与下一步
 
-- **L2 内核机械保证（DEFERRED，2026-10-02 维护者拍板）**：水位线当前是脚本+文件约定；接 L2 `registry`/`bootstrap` 做自动互认/机械推进，等 multi-proxy 测试验收阶段维护者确认再动（项目 MEMORY「⏳ 待办提醒」第 1 条已挂该触发器）。
+- **L2 内核机械保证（部分到位·2026-11-18 更新）**：水位线仍是脚本+文件约定；但 ADR-0006 G1 已把「过期/失效」从纯文档约定升级为内核可选字段（`isEntryExpired`/`DEPRECATED_TYPES`/`lifecycleGate`/`envInject.lifecycle`，**门控默认关＝零行为变更**，见 §三 + `docs/03-adr/0006`）。自动互认/机械推进的 `registry`/`bootstrap` 接线仍 DEFERRED（等 multi-proxy 测试验收阶段维护者确认再动，项目 MEMORY「⏳ 待办提醒」第 1 条已挂该触发器）。
 - **常驻自动化**：「每个会话自动扫触发器」需 cron/automation 兜底，属维护者 验收 项（定 cadence + 触发方式），未拍板前靠 agent 开工纪律（§二）手动跑 `check`。

@@ -136,6 +136,28 @@ check('整库非侵入：内核 AGENT_* env 键全程未泄漏进 process.env', 
     const leaked = kernelKeys.filter(k => process.env[k] !== undefined);
     assert.strictEqual(leaked.length, 0, `内核 env 键不应泄漏，实得 ${leaked.join(',')}`);
 });
+// 12. G1 生命周期门控（ADR-0006；默认关=零行为变更，on 时剔除失效/作废）
+check('G1 生命周期：默认不剔除；skip=true 剔除已失效/作废；isEntryExpired 判据正确', () => {
+    // 三条同 type=note（在 env map 内），只用生命周期标记区分，让门控成为唯一变量
+    const merged = { specVersion: '1.0.0', entries: [
+        { id: 'n1', type: 'note', key: 'alive', value: '活', tags: [], source: 's', createdAt: 't', updatedAt: '2026-09-15T00:00:00Z', specVersion: '1.0.0' },
+        { id: 'n2', type: 'note', key: 'expired', value: '过期', tags: [], source: 's', createdAt: 't', updatedAt: '2020-01-01T00:00:00Z', specVersion: '1.0.0', expiresAt: '2020-01-01T00:00:00Z' },
+        { id: 'n3', type: 'note', key: 'tomb', value: '作废', tags: [], source: 's', createdAt: 't', updatedAt: 't', specVersion: '1.0.0', deprecatedAt: '2020-01-01T00:00:00Z' },
+    ]};
+    // 默认（不传 lifecycle）：三条全进，零行为变更
+    const def = M.envInject(merged);
+    assert.ok(def.AGENT_MEMORY_CONTEXT.includes('活') && def.AGENT_MEMORY_CONTEXT.includes('过期') && def.AGENT_MEMORY_CONTEXT.includes('作废'),
+        '默认路径不过滤，三条全投影');
+    // 门控 on：剔除 expired（到期）+ 已作废，只留 alive
+    const gated = M.envInject(merged, { lifecycle: { skip: true, now: '2026-10-01T00:00:00Z' } });
+    assert.ok(gated.AGENT_MEMORY_CONTEXT.includes('活'), '门控后仍含 alive');
+    assert.ok(!gated.AGENT_MEMORY_CONTEXT.includes('过期'), '门控剔除到期条目');
+    assert.ok(!gated.AGENT_MEMORY_CONTEXT.includes('作废'), '门控剔除已作废条目');
+    // 判据直测
+    assert.strictEqual(M.isEntryExpired({ type: 'deprecated' }), true, '墓碑 type 判失效');
+    assert.strictEqual(M.isEntryExpired({ expiresAt: '2020-01-01T00:00:00Z' }), false, '无 now 参照时不判到期');
+    assert.strictEqual(M.isEntryExpired({ expiresAt: '2020-01-01T00:00:00Z' }, '2026-10-01T00:00:00Z'), true, '有 now 且已到期判失效');
+});
 
 console.log(`\n[Memory-Merge demo] PASS ${pass} / ${pass + fail}`);
 process.exit(fail === 0 ? 0 : 1);
