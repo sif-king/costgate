@@ -41,6 +41,10 @@ test('剪贴板被拒时复制按钮必须报失败并给出可手抄的内容�
   await page.click('#viewTabs .section-tab[data-page="dashboard"]');
   await expect(page.locator('#page-dashboard')).toHaveClass(/active/, { timeout: 15000 });
 
+  // 2026-11-28 首屏降噪（204d356）：统一接入 Hero 收进了折叠区
+  // <details class="ov-more">（接入方式与版本信息），点 summary 展开后按钮才可见。
+  await page.locator('details.ov-more summary').first().click();
+
   await page.locator('button[onclick="copyUnifiedIngressUrl()"]').click();
 
   // 失败必须被说成失败：出现 error 态 toast，且带出 URL 本身（让用户能手抄）。

@@ -28,14 +28,15 @@ test('settings 触发 toast：右上角 + 带图标 + 类名契约', { tag: ['@t
   await page.goto('/settings', { waitUntil: 'domcontentloaded' });
   await expect(page, '不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
 
-  // 「检查更新」是页面里最稳的一个 toast 入口：更新源未接入，点了只提示、不联网。
+  // 「查看发布页」是页面里最稳的一个 toast 入口：v1 没有应用内自动更新，
+  // 点开后弹当前版本 + 打开 GitHub 发布页（settings.html，2026-11 改）。
   await page.click('#chkUpdate');
 
   const toast = page.locator('#toastContainer .toast').first();
   await expect(toast).toBeVisible({ timeout: 5000 });
   await expect(toast).toHaveClass(/\btoast\s+info\b/);
   await expect(toast.locator('.toast-icon svg'), 'must have an icon (family B/C did not)').toHaveCount(1);
-  await expect(toast.locator('.toast-msg')).toContainText('更新源');
+  await expect(toast.locator('.toast-msg')).toContainText('GitHub 发布页');
 
   const box = await boxOf(toast);
   const vp = page.viewportSize();

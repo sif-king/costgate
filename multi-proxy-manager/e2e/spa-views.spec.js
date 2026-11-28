@@ -531,9 +531,11 @@ test('总览首屏代理卡/版本卡真出数，启停按钮真发请求并重�
   await expect(list, '延迟应读 latencyMs').toContainText('12ms');
   await expect(list, '运行时间应读 rawHealth.uptime（3720s → 1h2m）').toContainText('1h2m');
 
-  // ③ 统计卡：1/2 运行中、2 个已安装
+  // ③ 统计卡：1/2 运行中
+  // （「已安装数」断言随 2026-11-28 首屏降噪一并移除：#installedCount 卡已删——
+  //  它的值恒等于 #proxyStatusCount 的分母（204d356 前的 overview.js 里就是
+  //  installedCount = proxies.length），冗余卡去掉后由下行 '1/2' 的分母钉死。）
   await expect(page.locator('#proxyStatusCount'), '运行数应为 1/2').toHaveText('1/2', { timeout: 15000 });
-  await expect(page.locator('#installedCount'), '已安装数应为 2').toHaveText('2');
 
   // ④ 版本卡：管理器版本 + 子包版本都来自 /api/version
   const versionCard = page.locator('#versionInfo');
