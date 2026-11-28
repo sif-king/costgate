@@ -26,7 +26,7 @@
     /* —— 返回 + 标题 —— */
     .top { display:flex; align-items:center; gap:14px; margin-bottom: 6px; }
     .back { background: none; border: 1px solid var(--border); color: var(--text-dim); font-family: var(--font-ui);
-      font-size: 13px; padding: 7px 13px; border-radius: 10px; cursor: pointer; text-decoration: none; transition: all .15s; }
+      font-size: 13px; padding: 7px 13px; border-radius: 10px; cursor: pointer; text-decoration: none; transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s, transform .15s; }
     .back:hover { color: var(--text); border-color: var(--border-strong); }
     .head-h { font-size: 20px; font-weight: 700; }
     .sub { font-size: 13.5px; color: var(--text-dim); margin: 10px 0 22px; }
@@ -35,7 +35,7 @@
     .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
     .tab { flex: 0 0 auto; background: none; border: 1px solid transparent; color: var(--text-dim);
       font-family: var(--font-ui); font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 10px;
-      cursor: pointer; transition: all .15s; }
+      cursor: pointer; transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s, transform .15s; }
     .tab:hover { color: var(--text); background: var(--bg-soft); }
     .tab.active { color: #fff; background: linear-gradient(135deg, var(--brand-start), var(--brand-end));
       border-color: rgba(124,92,255,.5); box-shadow: 0 4px 16px rgba(91,140,255,.22); }

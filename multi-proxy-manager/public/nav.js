@@ -165,9 +165,12 @@
     '.sidebar-footer{display:flex;flex-direction:column;gap:8px;padding:14px 16px;' +
       'border-top:1px solid var(--color-border,rgba(127,127,127,.2))}' +
     '.mp-theme-switch{display:flex;gap:4px}' +
-    '.mp-theme-switch button{flex:1;padding:6px 4px;border:1px solid var(--color-border,rgba(127,127,127,.2));' +
+    // 2026-11-28：侧栏 240→192 后「跟随系统」会换行。改为 11px + nowrap + 更短标签，
+    // 三个按钮必须同一行——换行会把侧栏底部撑高两行，比原来更占地方。
+    '.mp-theme-switch button{flex:1;min-width:0;padding:6px 2px;border:1px solid var(--color-border,rgba(127,127,127,.2));' +
       'background:transparent;color:var(--color-text-secondary,#64748b);border-radius:8px;font:inherit;' +
-      'font-size:12px;cursor:pointer;transition:background-color .12s ease,color .12s ease,border-color .12s ease}' +
+      'font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+      'cursor:pointer;transition:background-color .12s ease,color .12s ease,border-color .12s ease}' +
     '.mp-theme-switch button:hover{background:var(--color-bg-hover,rgba(127,127,127,.08))}' +
     '.mp-theme-switch button.active{background:var(--color-bg-hover,rgba(127,127,127,.14));' +
       'color:var(--color-text,#111);border-color:var(--color-primary,#3b82f6);font-weight:500}' +
@@ -175,7 +178,12 @@
     '.btn-logout{padding:6px 12px;border:1px solid var(--color-border,rgba(127,127,127,.2));background:transparent;' +
       'color:var(--color-text-secondary,#64748b);border-radius:8px;font:inherit;font-size:12px;cursor:pointer}' +
     '.btn-logout:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));color:var(--color-text,#111)}' +
-    '.version-info{font-size:11px;color:var(--color-text-tertiary,#94a3b8)}';
+    '.version-info{font-size:11px;color:var(--color-text-tertiary,#94a3b8)}' +
+    // 2026-11-28：侧栏 192px 后代理名单行显示。名字占满剩余宽度并省略，badge 不被压缩且与名字留 6px。
+    // 放在这里而不是某个页面的 <style>：proxy-config / logs 等独立页不加载 dashboard 的内嵌样式，
+    // 只写一处会漏半个站（实测 proxy-config 的 ON 被挤成一个字母）。
+    '#sidebarNav .proxy-nav-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '#sidebarNav .proxy-nav-item .nav-badge{flex:none;margin-left:6px}';
 
   function injectNavStyles() {
     if (typeof document === 'undefined') return;
@@ -280,8 +288,10 @@
     // 单一主题切换器（浅色 / 深色 / 跟随系统）—— 全站唯一的主题入口，
     // 其余页面的暗色按钮 / 设置里的主题卡已移除（收口 #3）。
     var theme = '<div class="mp-theme-switch" role="group" aria-label="主题">';
-    [['light', '浅色'], ['dark', '深色'], ['auto', '跟随系统']].forEach(function (p) {
-      theme += '<button type="button" data-theme-opt="' + p[0] + '">' + p[1] + '</button>';
+    // 标签缩短：192px 侧栏放不下「跟随系统」四个字。title 保留完整语义。
+    [['light', '浅色'], ['dark', '深色'], ['auto', '自动']].forEach(function (p) {
+      theme += '<button type="button" data-theme-opt="' + p[0] +
+        '" title="' + (p[0] === 'auto' ? '跟随系统' : p[1]) + '">' + p[1] + '</button>';
     });
     theme += '</div>';
     // 版本 + 登出。法务入口收口到「设置 → 法务」（#2 评估：侧栏不再重复放法务链接）。

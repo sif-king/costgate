@@ -120,20 +120,17 @@ describe('Dashboard Page', () => {
     beforeAll(() => { html = readHtml('dashboard.html'); });
 
     it('should have proxy status stat card', () => {
-      // block1 HIG 重构:代理统计卡从 .stat-card accent-blue 改为 .hig-stat-card blue,
-      // 旧 proxyStatusDetail 元素按新设计删除(统计行已并入 .hig-card 列表)。
-      // count/label 能力仍在,断言跟到新真源(见 dashboard.html .hig-stat-card blue block)。
+      // 11-28 首屏降噪（dashboard.html 注释：统计并进对应表格标题行，值一个不少，卡一张不留）：
+      // 旧 .hig-stat-card blue 卡已删，代理统计能力跟到新真源＝「代理状态」卡标题行的 .cstat 芯片。
       expect(html).toContain('id="proxyStatusCount"');
-      expect(html).toContain('class="hig-stat-card blue"');
-      expect(html).toContain('class="hig-stat-value"');
+      expect(html).toContain('class="cstat"');
     });
 
     it('should have installed count stat card', () => {
-      // block1 HIG:已安装卡从 .stat-card accent-green 改为 .hig-stat-card green,
-      // 旧 installedDetail 元素按新设计删除。count 能力仍在(见 .hig-stat-card green block)。
-      expect(html).toContain('id="installedCount"');
-      expect(html).toContain('class="hig-stat-card green"');
-      expect(html).toContain('class="hig-stat-value"');
+      // 11-28 首屏降噪：独立 installedCount 卡已删（其值恒等于 proxyStatusCount 的分母，
+      // 见 views/overview.js:84 running+'/' + total）。能力不丢：已安装总数仍在该芯片里可见。
+      expect(html).toContain('id="proxyStatusCount"');
+      expect(html).toContain('运行中');
     });
 
     it('should have version info card', () => {

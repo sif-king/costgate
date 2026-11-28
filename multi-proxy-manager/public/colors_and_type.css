@@ -73,7 +73,9 @@
   --color-success-deep: var(--ok-soft-fg);
 
   /* ===== Layout ===== */
-  --sidebar-width: 240px;
+  /* 2026-11-28：与 tokens.css 的 --sidebar-w 同步收窄 240 → 208。
+     两个变量名不同、各自被不同页面引用，改一处会漏一半页面。 */
+  --sidebar-width: 208px;
   --main-padding: 32px;
 }
 

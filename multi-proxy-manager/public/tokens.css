@@ -71,7 +71,9 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
   --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
   --main-pad: 32px;
-  --sidebar-w: 240px;
+  /* 2026-11-28：240 → 208。侧栏最长标签「上下文构成」5 字 @13px + 图标 + 内边距 = 139px，
+     240 有 100px 纯浪费。 */
+  --sidebar-w: 208px;
 
   /* === Radius === */
   --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;

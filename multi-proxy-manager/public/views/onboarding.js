@@ -149,7 +149,6 @@
             '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="20 6 9 17 4 12"/></svg>' +
           '</div>' +
           '<div class="empty-text">已跑通 ' + reqCount + ' 笔请求 · 能力已在生效</div>' +
-          '<div class="empty-hint">每一笔都记着是哪个工具花的；用本机模型不花钱，账本就在你自己电脑上。</div>' +
           '<button class="btn btn-outline btn-sm" type="button" style="margin-top:8px;" data-onboard-cost>查看账本 →</button>' +
         '</div>';
       if (dismiss) dismiss.style.display = 'none';

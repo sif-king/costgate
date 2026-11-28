@@ -75,12 +75,13 @@
     var total = proxies.length;
 
     var statusEl = document.getElementById('proxyStatusCount');
-    var installedEl = document.getElementById('installedCount');
+    // 2026-11-28：installedCount 原先单独一张卡，值恒等于下面 statusEl 的分母
+    // （installedCount = proxies.length，proxyStatusCount = running + '/' + total）。
+    // 同一个数显示两遍，卡已随「单数据卡就地化」删除，这里一并去掉赋值。
     var sessionEl = document.getElementById('sessionCount');
     var alertEl = document.getElementById('alertCount');
 
     if (statusEl) statusEl.textContent = total > 0 ? running + '/' + total : '0/0';
-    if (installedEl) installedEl.textContent = total;
     if (sessionEl) sessionEl.textContent = document.querySelectorAll('.session-item').length;
     if (alertEl) {
       // alertEvents 已随告警页抽进 views/alerts.js（2.3b 第二片），概览从这里读副本。
@@ -162,6 +163,12 @@
     }).join('');
   }
 
+  // 侧栏窄（192px）后 "Codex Proxy" 这类名字会被截成 "Codex P..."。这些本来都是代理，
+  // " Proxy" 后缀不带信息，去掉后 8 个字符基本能放下；完整名仍在 data-tooltip。
+  function shortProxyName(n) {
+    return String(n == null ? '' : n).replace(/ Proxy$/, '');
+  }
+
   function renderProxyNavItems(proxies) {
     if (proxies) pendingProxyNavEntries = proxies;
     var container = document.getElementById('proxyNavItems');
@@ -175,7 +182,9 @@
       var badgeText = status.running ? 'ON' : 'OFF';
       return '<a href="proxy-config.html?proxy=' + name + '" class="nav-item proxy-nav-item" data-proxy="' + esc(name) + '" data-tooltip="' + esc(config.name) + '" tabindex="0">' +
         '<span class="nav-icon">' + config.icon + '</span>' +
-        config.name +
+        // 2026-11-28：名字必须包一层带 ellipsis 的 span。裸文本节点在 flex 里会被
+        // 当成匿名项、宽度不够就换行——侧栏 240→192 后 9 个代理全变成三行。
+        '<span class="proxy-nav-name">' + shortProxyName(config.name) + '</span>' +
         '<span class="nav-badge ' + badgeClass + '">' + badgeText + '</span>' +
         '</a>';
     }).join('');

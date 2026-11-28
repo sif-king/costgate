@@ -273,10 +273,7 @@
              (String(actual).charAt(0) === '-' ? 'color:#ef4444;' : '') + '">' + wtEsc(actual) + '</div>' +
            '<div style="font-size:12px;color:var(--muted-foreground);">上周实际花费 · ' + reqs + ' 次请求</div>' +
          '</div>' +
-         '<div style="font-size:12px;color:var(--muted-foreground);line-height:1.7;margin:10px 0 12px;">' +
-           '按 agent / 模型归因、模型重写省了多少、零花费占比 —— 明细与口径在「成本」页。' +
-         '</div>' +
-         '<button class="btn btn-outline btn-sm" type="button" onclick="switchPage(\'cost\')">看成本明细</button>';
+         '<button class="btn btn-outline btn-sm" type="button" style="margin-top:12px;" onclick="switchPage(\'cost\')">看成本明细</button>';
      })
      .catch(function() {
        body.innerHTML = '<div class="empty-state"><div class="empty-text">无法获取账本（manager 未运行或未登录）</div></div>';

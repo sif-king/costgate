@@ -168,7 +168,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   position: relative;
   overflow: hidden;
-  transition: all var(--transition-normal);
+  transition: color var(--transition-normal), background-color var(--transition-normal), border-color var(--transition-normal), box-shadow var(--transition-normal), transform var(--transition-normal);
 }
 
 .hig-stat-card::before {
@@ -230,8 +230,13 @@
 }
 #sidebarNav .nav-label:first-child { border-top: none; margin-top: 4px; padding-top: 8px; }
 #sidebarNav .nav-item.proxy-nav-item { padding: 5px 12px; font-size: 12px; color: var(--color-text-secondary); }
-#sidebarNav .nav-item.proxy-nav-item .nav-badge {
-  margin-left: auto; font-size: 10px; font-weight: 600;
+/* 代理名单行省略：192px 侧栏下 "Codex Proxy" 放不下时会换成三行（名字/Proxy/ON）。
+   名字占满剩余宽度并 ellipsis，badge 固定不被压缩。完整名字在 data-tooltip 里。 */
+#sidebarNav .nav-item.proxy-nav-item .proxy-nav-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#sidebarNav .nav-item.proxy-nav-item .nav-badge { flex: none;
+  margin-left: 6px; font-size: 10px; font-weight: 600;
   padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--color-border); color: var(--color-text-tertiary); background: transparent;
 }
@@ -321,7 +326,7 @@
   margin-bottom: 10px;
   background: var(--color-bg-secondary);
   border: 1px solid transparent;
-  transition: all var(--transition-fast);
+  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
 .alert-item:hover {
@@ -386,7 +391,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--hig-card-radius);
   padding: 20px;
-  transition: all var(--transition-normal);
+  transition: color var(--transition-normal), background-color var(--transition-normal), border-color var(--transition-normal), box-shadow var(--transition-normal), transform var(--transition-normal);
   position: relative;
 }
 
@@ -548,6 +553,124 @@
   transition-duration: 0.01ms !important;
  }
 }
+
+/* ============================================
+   概览页密度重排（2026-11-28）
+   原状：10 个全宽卡片纵向堆叠，最要紧的「代理状态」被压到第 6 屏以下。
+   改法：页头收进自动刷新、KPI 压成一行、主区改两列、说明性卡片折进 details。
+   只调布局，不改任何 id 与渲染逻辑。
+   ============================================ */
+.ov-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.ov-head .page-subtitle { margin-bottom: 0; }
+.ov-head .auto-refresh-panel {
+  margin: 0; padding: 0; background: transparent; border: 0; height: auto;
+}
+
+.ov-kpi .hig-stat-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+}
+.ov-kpi .hig-stat-icon { flex: none; }
+.ov-kpi .hig-stat-value { font-size: 22px; margin-bottom: 2px; letter-spacing: -0.5px; }
+.ov-kpi .hig-stat-label { font-size: 11px; }
+.ov-kpi .hig-stat-card:hover { transform: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04); }
+
+/* 表头内联统计：把「单数据卡」的数值并进它所属表格的标题行。
+   原来 4 张卡各占 220px 宽只装一个数字；并进来后同一行还能读，纵向省一整条。 */
+.cstat {
+  margin-left: 10px; font-size: 12px; font-weight: 400;
+  color: var(--color-text-secondary); font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.cstat b { font-weight: 600; color: var(--color-text); }
+
+/* 数据带：替代「4 张各装一个数字的卡」。一条连续横条，格间只用 1px 线分隔——
+   卡片的圆角、外边距、内边距全不需要，4 个值在一行内读完。 */
+.ov-strip {
+  display: flex; align-items: stretch;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface); overflow: hidden; margin-bottom: 16px;
+}
+.ov-strip-item {
+  flex: 1; min-width: 0;
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 9px 16px;
+}
+.ov-strip-item + .ov-strip-item { border-left: 1px solid var(--color-border); }
+.ov-strip-item b {
+  font-size: 19px; font-weight: 650; letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums; color: var(--color-text);
+}
+.ov-strip-item span {
+  font-size: 11px; color: var(--color-text-secondary); white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .ov-strip { flex-wrap: wrap; }
+  .ov-strip-item { flex: 1 1 50%; }
+  .ov-strip-item:nth-child(3) { border-left: 0; border-top: 1px solid var(--color-border); }
+  .ov-strip-item:nth-child(4) { border-top: 1px solid var(--color-border); }
+}
+
+.ov-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px; align-items: start; margin-top: 16px;
+}
+.ov-grid2 > .hig-card { margin-bottom: 0 !important; }
+@media (max-width: 900px) { .ov-grid2 { grid-template-columns: 1fr; } }
+
+.ov-more {
+  margin-top: 16px; padding: 0 18px;
+  background: var(--color-bg); border: 1px solid var(--color-border);
+  border-radius: var(--hig-card-radius);
+}
+.ov-more > summary {
+  cursor: pointer; padding: 13px 0; list-style: none;
+  font-size: 13px; font-weight: 600; color: var(--color-text);
+}
+.ov-more > summary::-webkit-details-marker { display: none; }
+.ov-more > summary::before {
+  content: '▸'; display: inline-block; width: 16px;
+  color: var(--color-text-tertiary);
+}
+.ov-more[open] > summary::before { content: '▾'; }
+.ov-more-body { padding-bottom: 4px; }
+.ov-more-body .hig-card { margin-bottom: 16px; }
+
+/* 代理状态组件此前全站无布局样式（.proxy-card / .proxy-info / .proxy-actions
+   在任何 CSS 里都没有定义），于是渲染成 4 个裸 block：图标一行、名称一行、
+   状态一行、按钮一行，通栏宽度只用了不到 1/4。这里是补样式，不是改设计。
+   全部作用域锁在 #proxyStatusList，不影响 proxy-config 等页的同名 class。 */
+#proxyStatusList { display: flex; flex-direction: column; }
+#proxyStatusList .proxy-card {
+  display: flex; align-items: center; gap: 14px;
+  padding: 9px 2px; border-bottom: 1px solid var(--color-border);
+}
+#proxyStatusList .proxy-card:last-child { border-bottom: 0; }
+#proxyStatusList .proxy-icon {
+  flex: none; width: 30px; height: 30px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-bg-secondary); color: var(--color-text-secondary);
+  font-size: 13px;
+}
+#proxyStatusList .proxy-info {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+#proxyStatusList .proxy-name-row { display: flex; align-items: center; gap: 8px; }
+#proxyStatusList .proxy-name { font-size: 13px; font-weight: 600; color: var(--color-text); }
+#proxyStatusList .proxy-port-badge,
+#proxyStatusList .proxy-version-badge {
+  font-size: 11px; color: var(--color-text-tertiary); font-variant-numeric: tabular-nums;
+}
+#proxyStatusList .proxy-meta {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  font-size: 12px; color: var(--color-text-secondary);
+}
+#proxyStatusList .proxy-actions { flex: none; display: flex; gap: 8px; }
 </style>
 <body>
 
@@ -637,7 +760,6 @@
   <div class="page active" id="page-today">
     <div class="page-header">
       <h1 class="page-title">今天</h1>
-      <p class="page-subtitle">今天发了多少请求、花了多少钱、动过哪些文件——都记在你自己的电脑上，一笔一行，随时能查。</p>
     </div>
 
     <div class="filter-bar">
@@ -654,34 +776,25 @@
       <span id="todayBannerText"></span>
     </div>
 
-    <div class="hig-stat-grid">
-      <div class="hig-stat-card blue">
-        <div class="hig-stat-icon blue">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-        </div>
-        <div class="hig-stat-value" id="todayRequests"><span class="loading-spinner"></span></div>
-        <div class="hig-stat-label">请求次数</div>
+    <!-- 2026-11-28：原来是 4 张并列的单数据卡。这 4 个值不同源、不重复，必须留，但不必各占一张卡：
+         改成一条连续的数据带，每格只放「数值 + 口径」，格与格之间用 1px 分隔线。
+         省掉的不是文字，是 4 个卡片的边框/圆角/内边距/间隙。 -->
+    <div class="ov-strip">
+      <div class="ov-strip-item">
+        <b id="todayRequests"><span class="loading-spinner"></span></b>
+        <span>请求次数</span>
       </div>
-      <div class="hig-stat-card green">
-        <div class="hig-stat-icon green">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-        </div>
-        <div class="hig-stat-value" id="todayTokens"><span class="loading-spinner"></span></div>
-        <div class="hig-stat-label">tokens（入+出）</div>
+      <div class="ov-strip-item">
+        <b id="todayTokens"><span class="loading-spinner"></span></b>
+        <span>tokens（入+出）</span>
       </div>
-      <div class="hig-stat-card orange">
-        <div class="hig-stat-icon orange">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        </div>
-        <div class="hig-stat-value" id="todayFiles"><span class="loading-spinner"></span></div>
-        <div class="hig-stat-label">文件改动</div>
+      <div class="ov-strip-item">
+        <b id="todayFiles"><span class="loading-spinner"></span></b>
+        <span>文件改动</span>
       </div>
-      <div class="hig-stat-card red">
-        <div class="hig-stat-icon red">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        </div>
-        <div class="hig-stat-value" id="todayUnattributed">0</div>
-        <div class="hig-stat-label">未归因文件</div>
+      <div class="ov-strip-item">
+        <b id="todayUnattributed">0</b>
+        <span>未归因文件</span>
       </div>
     </div>
 
@@ -690,7 +803,7 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">按 agent 分</div>
-          <div class="hig-card-subtitle" id="todayAgentSub">谁跑得多、谁动得多</div>
+          <div class="hig-card-subtitle" id="todayAgentSub"></div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -722,7 +835,6 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">要注意</div>
-          <div class="hig-card-subtitle">这些不该被静默吞掉</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -733,34 +845,11 @@
 
   <!-- ==================== Dashboard Page ==================== -->
   <div class="page" id="page-dashboard">
-    <div class="page-header">
-      <h1 class="page-title">概览</h1>
-      <p class="page-subtitle">管理所有代理服务的运行状态与控制</p>
-    </div>
-
-    <!-- 快速开始 · 下一步（C2 首屏 onboarding，2026-11-10）
-         存在的理由：新面板打开就是「九行红字 + 一堆统计卡」，第一次进来的人不知道下一步点哪。
-         本卡只回答一个问题——我现在到第几步、下一步做什么——信号全部来自真实运行态（/api/readyz
-         + /api/cost/watchtower），不写死、不猜。三态与门控条同源、必须各说各话：
-           ① 读失败绝不渲染成「空/隐藏」：/api/readyz 挂了就明说「读不到」+ 重试，
-             因为「读不到」和「没有代理」长得一样，混了就是又一个假证明（读失败 ≠ 没有）。
-           ② 全没跑时明说「这不是故障」：复用健康页同款判据，否则首屏红字被读成「整机坏了」。
-           ③ 不带「自证清白」注脚：只说下一步做什么，不解释自己为什么对。
-         视觉复用 .hig-card 壳（与账本主权 / 统一接入同族），不引入新样式体系。 -->
-    <div class="hig-card" id="onboardingCard" style="margin-bottom:20px;">
-      <div class="hig-card-header">
-        <div>
-          <div class="hig-card-title">快速开始 · 下一步</div>
-          <div class="hig-card-subtitle" id="onboardingSubtitle">按真实运行状态，告诉你现在该做哪一步</div>
-        </div>
-        <button class="btn btn-ghost btn-sm" id="onboardingDismiss" type="button">不再提示</button>
+    <div class="page-header ov-head">
+      <div>
+        <h1 class="page-title">概览</h1>
       </div>
-      <div class="hig-card-body" id="onboardingBody">
-        <div class="empty-state"><div class="empty-text">正在读取运行状态…</div></div>
-      </div>
-    </div>
-
-    <!-- Auto-refresh Control Panel -->
+              <!-- Auto-refresh Control Panel -->
     <div class="auto-refresh-panel" id="autoRefreshPanel">
       <label class="auto-refresh-label" for="autoRefreshToggle">自动刷新</label>
       <label class="toggle-switch">
@@ -778,40 +867,52 @@
       </select>
       </span>
     </div>
+    </div>
 
-    <!-- Stat Cards Row -->
-    <div class="hig-stat-grid">
-      <div class="hig-stat-card blue">
-        <div class="hig-stat-icon blue">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+<!-- 2026-11-28：这里原有 4 张单数据卡（代理服务 8/9 · 已安装代理 9 · 运行中任务 0 · 活跃告警 0）。
+     问题有三层：① 一张卡只装一个数字，卡宽 220px 里有效内容不到 60px；② 数据与下方表格重复
+     （「已安装代理」就是「代理服务」的分母，「运行中任务」下面整张卡都在列）；③ 4 张卡占掉
+     首屏 60px，把真正的表推下去。改法：统计并进对应表格的标题行，值一个不少，卡一张不留。 -->
+
+<!-- Proxy Status Cards -->
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">代理状态
+            <span class="cstat"><b id="proxyStatusCount">-</b> 运行中 · <b id="alertCount">0</b> 告警</span>
+          </div>
         </div>
-        <div class="hig-stat-value" id="proxyStatusCount">
-          <span class="loading-spinner"></span>
-        </div>
-        <div class="hig-stat-label">代理服务</div>
       </div>
-      <div class="hig-stat-card green">
-        <div class="hig-stat-icon green">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <div class="hig-card-body">
+        <div class="proxy-list" id="proxyStatusList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
+            <div class="empty-text">正在加载代理服务状态...</div>
+          </div>
         </div>
-        <div class="hig-stat-value" id="installedCount">
-          <span class="loading-spinner"></span>
-        </div>
-        <div class="hig-stat-label">已安装代理</div>
       </div>
-      <div class="hig-stat-card orange">
-        <div class="hig-stat-icon orange">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </div>
+
+    <div class="ov-grid2">
+<!-- 快速开始 · 下一步（C2 首屏 onboarding，2026-11-10）
+         存在的理由：新面板打开就是「九行红字 + 一堆统计卡」，第一次进来的人不知道下一步点哪。
+         本卡只回答一个问题——我现在到第几步、下一步做什么——信号全部来自真实运行态（/api/readyz
+         + /api/cost/watchtower），不写死、不猜。三态与门控条同源、必须各说各话：
+           ① 读失败绝不渲染成「空/隐藏」：/api/readyz 挂了就明说「读不到」+ 重试，
+             因为「读不到」和「没有代理」长得一样，混了就是又一个假证明（读失败 ≠ 没有）。
+           ② 全没跑时明说「这不是故障」：复用健康页同款判据，否则首屏红字被读成「整机坏了」。
+           ③ 不带「自证清白」注脚：只说下一步做什么，不解释自己为什么对。
+         视觉复用 .hig-card 壳（与账本主权 / 统一接入同族），不引入新样式体系。 -->
+    <div class="hig-card" id="onboardingCard" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">快速开始 · 下一步</div>
+          <div class="hig-card-subtitle" id="onboardingSubtitle"></div>
         </div>
-        <div class="hig-stat-value" id="sessionCount">0</div>
-        <div class="hig-stat-label">运行中任务</div>
+        <button class="btn btn-ghost btn-sm" id="onboardingDismiss" type="button">不再提示</button>
       </div>
-      <div class="hig-stat-card red">
-        <div class="hig-stat-icon red">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </div>
-        <div class="hig-stat-value" id="alertCount">0</div>
-        <div class="hig-stat-label">活跃告警</div>
+      <div class="hig-card-body" id="onboardingBody">
+        <div class="empty-state"><div class="empty-text">正在读取运行状态…</div></div>
       </div>
     </div>
 
@@ -820,7 +921,7 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">上周花了多少</div>
-          <div class="hig-card-subtitle">这里只报总数；按工具和模型拆开的明细在「成本」页</div>
+          <div class="hig-card-subtitle">明细（按工具 / 模型拆）在「成本」页</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="loadCostSovereignty()">刷新</button>
       </div>
@@ -831,14 +932,55 @@
       </div>
     </div>
 
-    <!-- 统一接入 Hero（2026-10-21）：单端点 18880 作为推荐接入 URL，隐藏 per-agent 端口心智。
+    <!-- Running Sessions Card -->
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">运行中任务
+            <span class="cstat"><b id="sessionCount">0</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="sessionsList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+            <div class="empty-text">暂无运行中任务</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<!-- Provider Health Card -->
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">Provider 健康</div>
+          <div class="hig-card-subtitle" id="phSubtitle">只观察、不改行为</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="phList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+            <div class="empty-text">暂无隔离 Provider</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <details class="ov-more">
+      <summary>接入方式与版本信息</summary>
+      <div class="ov-more-body">
+<!-- 统一接入 Hero（2026-10-21）：单端点 18880 作为推荐接入 URL，隐藏 per-agent 端口心智。
          下面 code 里的文本只是首屏占位：真源在 views/onboarding.js 的 UNIFIED_URL，
          load() 会把它同步过来（复制目标与界面显示必须是同一个值，见第八片）。 -->
     <div class="hig-card" id="unifiedIngressCard" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">统一接入 · 单端点</div>
-          <div class="hig-card-subtitle">推荐所有 agent 指向这一个 URL，网关按协议自动分发到对应后端；各 agent 专属端口仍然可用</div>
+          <div class="hig-card-subtitle">所有 agent 指这一个地址；各代理专属端口仍可用</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -863,7 +1005,6 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">版本信息</div>
-          <div class="hig-card-subtitle">系统版本和组件信息</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -888,106 +1029,25 @@
       </div>
     </div>
 
-    <!-- Proxy Status Cards -->
-    <div class="hig-card" style="margin-bottom:20px;">
-      <div class="hig-card-header">
-        <div>
-          <div class="hig-card-title">代理状态</div>
-          <div class="hig-card-subtitle">管理各代理服务的运行状态</div>
-        </div>
-      </div>
-      <div class="hig-card-body">
-        <div class="proxy-list" id="proxyStatusList">
-          <div class="empty-state">
-            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
-            <div class="empty-text">正在加载代理服务状态...</div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Running Sessions Card -->
-    <div class="hig-card" style="margin-bottom:20px;">
-      <div class="hig-card-header">
-        <div>
-          <div class="hig-card-title">运行中任务</div>
-          <div class="hig-card-subtitle">L2 编排引擎 Session 状态（自动刷新）</div>
-        </div>
-      </div>
-      <div class="hig-card-body">
-        <div id="sessionsList">
-          <div class="empty-state">
-            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
-            <div class="empty-text">暂无运行中任务</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Provider Health Card -->
-    <div class="hig-card">
-      <div class="hig-card-header">
-        <div>
-          <div class="hig-card-title">Provider 健康</div>
-          <div class="hig-card-subtitle" id="phSubtitle">故障自动标记与跨 Proxy 感知（observe 模式）</div>
-        </div>
-      </div>
-      <div class="hig-card-body">
-        <div id="phList">
-          <div class="empty-state">
-            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
-            <div class="empty-text">暂无隔离 Provider</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </details>
   </div>
 
   <!-- ==================== Health Page ==================== -->
   <div class="page" id="page-health">
     <div class="page-header">
       <h1 class="page-title">健康状态</h1>
-      <p class="page-subtitle">代理与服务健康监控 · 归一化契约: ok / degraded / down</p>
     </div>
 
-    <!-- Health Stats -->
-    <div class="hig-stat-grid">
-      <div class="hig-stat-card green">
-        <div class="hig-stat-icon green">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="20 6 9 17 4 12"/></svg>
-        </div>
-        <div class="hig-stat-value" id="healthOkCount">-</div>
-        <div class="hig-stat-label">健康</div>
-      </div>
-      <div class="hig-stat-card orange">
-        <div class="hig-stat-icon orange">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </div>
-        <div class="hig-stat-value" id="healthDegradedCount">-</div>
-        <div class="hig-stat-label">降级</div>
-      </div>
-      <div class="hig-stat-card red">
-        <div class="hig-stat-icon red">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-        </div>
-        <div class="hig-stat-value" id="healthDownCount">-</div>
-        <div class="hig-stat-label">故障</div>
-      </div>
-      <div class="hig-stat-card blue">
-        <div class="hig-stat-icon blue">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        </div>
-        <div class="hig-stat-value" id="healthHistoryCount">-</div>
-        <div class="hig-stat-label">历史记录</div>
-      </div>
-    </div>
-
+    <!-- 2026-11-28：原 4 张单数据卡（健康/降级/故障/历史记录）。前 3 个就是下面「代理健康状态」
+         表的分类计数，第 4 个属于「健康历史」。全部并入各自表头，卡删掉。 -->
     <!-- Proxy Health Table -->
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">代理健康状态</div>
-          <div class="hig-card-subtitle">实时健康检查 · 归一化状态 (ok / degraded / down)</div>
+          <div class="hig-card-title">代理健康状态
+            <span class="cstat">健康 <b id="healthOkCount">-</b> · 降级 <b id="healthDegradedCount">-</b> · 故障 <b id="healthDownCount">-</b></span>
+          </div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="loadHealthPage()">
           <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -1015,7 +1075,7 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">Provider 健康</div>
-          <div class="hig-card-subtitle" id="healthPagePhSubtitle">故障自动标记与跨 Proxy 感知</div>
+          <div class="hig-card-subtitle" id="healthPagePhSubtitle">只观察、不改行为</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -1032,8 +1092,9 @@
     <div class="hig-card">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">健康历史</div>
-          <div class="hig-card-subtitle">最近 N 条健康记录回溯</div>
+          <div class="hig-card-title">健康历史
+            <span class="cstat"><b id="healthHistoryCount">-</b> 条记录</span>
+          </div>
         </div>
         <select class="form-select" id="healthHistoryLimit" onchange="loadHealthHistory()">
           <option value="20">20 条</option>
@@ -1056,7 +1117,7 @@
   <div class="page" id="page-alerts">
     <div class="page-header">
       <h1 class="page-title">告警中心</h1>
-      <p class="page-subtitle">实时告警事件 · 三路信号源 (provider-health / error-patterns / cost)</p>
+      <p class="page-subtitle">来源三路：provider 健康 · 错误模式 · 成本</p>
     </div>
 
     <!-- Filter Bar -->
@@ -1082,36 +1143,15 @@
     </div>
 
     <!-- Alert Stats -->
-    <div class="hig-stat-grid" style="grid-template-columns: repeat(3, 1fr);">
-      <div class="hig-stat-card red">
-        <div class="hig-stat-icon red">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </div>
-        <div class="hig-stat-value" id="alertCriticalCount">0</div>
-        <div class="hig-stat-label">严重</div>
-      </div>
-      <div class="hig-stat-card orange">
-        <div class="hig-stat-icon orange">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </div>
-        <div class="hig-stat-value" id="alertWarningCount">0</div>
-        <div class="hig-stat-label">警告</div>
-      </div>
-      <div class="hig-stat-card blue">
-        <div class="hig-stat-icon blue">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        </div>
-        <div class="hig-stat-value" id="alertInfoCount">0</div>
-        <div class="hig-stat-label">信息</div>
-      </div>
-    </div>
-
+    <!-- 2026-11-28：原 3 张单数据卡（严重/警告/信息），就是下面「告警事件」列表的分类计数。
+         并入列表标题行，卡删掉。 -->
     <!-- Alert Events List -->
     <div class="hig-card">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">告警事件</div>
-          <div class="hig-card-subtitle" id="alertCountSubtitle">共 0 条告警</div>
+          <div class="hig-card-title">告警事件
+            <span class="cstat"><span id="alertCountSubtitle">共 0 条告警</span> · 严重 <b id="alertCriticalCount">0</b> · 警告 <b id="alertWarningCount">0</b> · 信息 <b id="alertInfoCount">0</b></span>
+          </div>
         </div>
         <div id="alertGateStatus" style="font-size:12px;color:var(--color-text-tertiary);">
           <span class="status-badge offline">门控关闭</span>
@@ -1133,7 +1173,6 @@
     <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;">
       <div>
         <h1 class="page-title">Agent 清单</h1>
-        <p class="page-subtitle">管理 Agent Profile · 能力标签注册与查询</p>
       </div>
       <button class="btn btn-primary" onclick="showAddAgentModal()">
         <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1155,34 +1194,16 @@
         <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         刷新
       </button>
-    </div>
-
-    <!-- Registry Stats -->
-    <div class="hig-stat-grid" style="grid-template-columns: repeat(4, 1fr);">
-      <div class="hig-stat-card blue">
-        <div class="hig-stat-icon blue">
-          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        </div>
-        <div class="hig-stat-value" id="registryTotalCount">0</div>
-        <div class="hig-stat-label">总计 Agent</div>
-      </div>
-      <div class="hig-stat-card green">
-        <div class="hig-stat-icon green">C</div>
-        <div class="hig-stat-value" id="registryCodexCount">0</div>
-        <div class="hig-stat-label">Codex</div>
-      </div>
-      <div class="hig-stat-card orange">
-        <div class="hig-stat-icon orange">H</div>
-        <div class="hig-stat-value" id="registryHermesCount">0</div>
-        <div class="hig-stat-label">Hermes</div>
-      </div>
-      <div class="hig-stat-card red">
-        <div class="hig-stat-icon red">Cu</div>
-        <div class="hig-stat-value" id="registryCursorCount">0</div>
-        <div class="hig-stat-label">Cursor</div>
+      <div class="cstat" style="margin-left:auto;white-space:nowrap;flex:none;">
+        共 <b id="registryTotalCount">0</b> ·
+        Codex <b id="registryCodexCount">0</b> ·
+        Hermes <b id="registryHermesCount">0</b> ·
+        Cursor <b id="registryCursorCount">0</b>
       </div>
     </div>
 
+    <!-- 2026-11-28：原 4 张单数据卡（总计/Codex/Hermes/Cursor），全是下面 Agent 网格的分类计数。
+         并入筛选条右侧，卡删掉。 -->
     <!-- Registry Grid -->
     <div class="registry-grid" id="registryGrid">
       <div class="empty-state" style="grid-column:1/-1;">
@@ -1207,17 +1228,16 @@
   <div class="page" id="page-cost">
     <div class="page-header">
       <h1 class="page-title">成本</h1>
-      <p class="page-subtitle">各 provider 实时余额 · 当前周期预算判级 · 本月累计（模拟值）</p>
+      <p class="page-subtitle">余额与预算为实时；本月累计为模拟值</p>
     </div>
     <details style="margin-bottom:16px;padding:8px 14px;border-radius:8px;font-size:12px;line-height:1.6;background:var(--color-bg-secondary);border:1px solid var(--color-border);color:var(--muted-foreground);">
       <summary style="cursor:pointer;">这些数字是怎么来的？</summary>
-      <div style="margin-top:8px;">这一页回答「钱花在哪了」：哪个工具、哪个模型，你自己能查、能导、能对账。记录只存在本机——每笔花销都<b>标明了是哪个工具花的</b>，用本机模型<b>不花钱</b>，账本文件就在你电脑上，随时能翻出来核对。</div>
+      <div style="margin-top:8px;">只记本机。每笔<b>标明是哪个工具花的</b>；用本机模型<b>不花钱</b>；账本文件在你电脑上，可导出核对。</div>
     </details>
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">各 Provider 余额</div>
-          <div class="hig-card-subtitle">GET /api/balances</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="loadCostPage()">
           <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -1237,7 +1257,6 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">当前周期预算判级</div>
-          <div class="hig-card-subtitle">GET /api/budget · 未配置 = 零行为变更</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -1258,7 +1277,6 @@
       <div class="hig-card-header">
         <div>
           <div class="hig-card-title">上周账单</div>
-          <div class="hig-card-subtitle">GET /api/cost/watchtower · 只读，不改任何行为</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="loadWatchtower()">
           <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -1289,7 +1307,7 @@
     </style>
     <div class="page-header">
       <h1 class="page-title">路由预演 · L2 路由能力可视化</h1>
-      <p class="page-subtitle">L2 编排引擎在 shadow 姿态下「会怎么路由」——纯决策计算，不触下游、不联网、零副作用</p>
+      <p class="page-subtitle">只算不跑：不发请求、不联网</p>
     </div>
     <div class="shadow-summary" id="shadowSummary" style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 16px;">
       <span class="badge" id="shadowPolicy">策略：—</span>
@@ -1299,7 +1317,7 @@
     <div id="shadowAlert" class="banner" style="display:none;"></div>
     <div class="shadow-grid" id="shadowGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
     <p class="page-subtitle" style="margin-top:18px;font-size:12px;color:var(--color-text-tertiary);">
-      说明：这是 L2 在「观察态」下的路由决策预演（同源 l2/observe-shadow-run.js）。生产默认 shadow 恒开——编排层只算决策、不发请求，翻 reject 之前据此确认每个能力标签都有 adapter 承接。
+      观察态下的路由预演：只算决策、不发请求。切到 reject 之前，用它确认每个能力标签都有 adapter 承接。
     </p>
   </div>
 
@@ -1846,7 +1864,7 @@
       var badgeText = status && status.running ? 'ON' : 'OFF';
       return '<a href="proxy-config.html?proxy=' + name + '" class="nav-item proxy-nav-item" data-proxy="' + esc(name) + '" data-tooltip="' + esc(config.name) + '" tabindex="0">' +
         '<span class="nav-icon">' + config.icon + '</span>' +
-        esc(config.name) +
+        '<span class="proxy-nav-name">' + esc(String(config.name || '').replace(/ Proxy$/, '')) + '</span>' +
         '<span class="nav-badge ' + badgeClass + '">' + badgeText + '</span>' +
         '</a>';
     }).join('');
