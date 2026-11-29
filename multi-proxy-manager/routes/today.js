@@ -43,7 +43,12 @@ function relPath(p) {
 
 // 当天的文件改动明细（最近 N 条，倒序）。聚合数字在 report.files 里，
 // 但「谁动了我的文件」这个问题的答案是一个个具体路径，只给汇总等于没答。
-function recentFileEvents(dir, day, limit = 30) {
+//
+// 这里给的是**原始事件流**，不是最终显示条数：账本按「每次保存记一条」写入，同一个文件
+// 连续编辑十几轮就会占满窗口，30 条原始记录可能只对应 2 个文件。按文件聚合是展示层的
+// 事（public/views/today.js 的 mergeFileRows），所以这里要把窗口开够，让它合并后还有料。
+const RECENT_FILES_RAW_LIMIT = 400;
+function recentFileEvents(dir, day, limit = RECENT_FILES_RAW_LIMIT) {
   return fsObs.readLedger({ dir, day })
     .slice(-limit)
     .reverse()

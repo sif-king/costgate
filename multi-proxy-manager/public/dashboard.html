@@ -574,6 +574,13 @@
   padding: 0 2px; margin-bottom: 10px; font-size: 12px; gap: 6px;
 }
 .today-banner .offline-banner-icon svg { width: 13px; height: 13px; opacity: .5; }
+/* 提示条里的「怎么接入 →」：同一行右端，不是第二条说明。 */
+.today-banner-link {
+  margin-left: auto; flex: none; background: none; border: 0; padding: 0;
+  font: inherit; font-size: 12px; color: var(--color-accent, #2563eb);
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.today-banner-link:hover { text-decoration: underline; }
 
 /* 列表行（今天页「按 agent 分」）：一行一实体，行间一条线，不各自成卡。
    参考 magpie 的 .list/.row：整块一张卡，行本身没有圆角和底色。 */
@@ -583,6 +590,28 @@
 }
 .today-row:first-child { border-top: 0; }
 .today-row:hover { background: var(--color-bg-secondary); }
+
+/* 文件改动行（今天页「文件账」）：两行结构。主行只有文件名——它才是这个页面的答案；
+   时间/agent/目录降为副行元数据。原来四列挤一行，路径尾部省略掉的就是文件名本身。 */
+.today-row--file { display: block; padding: 7px 4px; }
+.tf-main { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 1.3; }
+/* 不用等宽字体：中文文件名（00-索引.md）在等宽下字距被拉开，读起来比正文更难。 */
+.tf-name {
+  font-size: 13px; color: var(--color-text-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tf-tag {
+  flex: none; font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 4px;
+  border: 1px solid currentColor;
+}
+.tf-tag--del { color: var(--color-danger, #d33); }
+.tf-tag--new { color: var(--color-success, #16a34a); }
+.tf-meta {
+  display: flex; align-items: center; gap: 6px; margin-top: 1px;
+  font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); min-width: 0;
+}
+.tf-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-sep { flex: none; opacity: .5; }
 
 .ov-kpi .hig-stat-card {
   display: flex; align-items: center; gap: 12px;
@@ -790,6 +819,9 @@
     <div class="offline-banner today-banner hidden" id="todayBanner" role="status">
       <span class="offline-banner-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
       <span id="todayBannerText"></span>
+      <!-- 接入方法不写在提示语里：端口是会变的值，写死在这里用户照着配就可能配错。
+           点进去到概览页的接入区，那里显示的是运行时真实地址。 -->
+      <button class="today-banner-link hidden" id="todayBannerLink" type="button">怎么接入 →</button>
     </div>
 
     <!-- 2026-11-28：原来是 4 张并列的单数据卡。这 4 个值不同源、不重复，必须留，但不必各占一张卡：

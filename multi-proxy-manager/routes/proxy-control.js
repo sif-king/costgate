@@ -51,66 +51,106 @@ router.get('/conflicts', requireAuth, (_req, res) => {
 // M1: 拉取每个 proxy 的 /health（已升级为分级 + checks + reasons），归一化为
 // { status:'ok'|'degraded'|'down', checks, reasons, overall, latencyMs }，
 // 合并 manager 侧故障信号（fault / 未运行），并持久化到 health-history.jsonl。
-router.get('/status', async (_req, res) => {
-  const PROXY_CONFIGS = pm.getProxyConfigs();
-  const status = {};
+//
+// 性能约束（2026-11-29）：面板**每个页面**都调这个接口，内部要给 9 个代理各发一次 /health。
+// 原来是 for + await 串行，单次约 0.6s；开两个标签页、或 e2e 四 worker 并发时，
+// 十几个请求排队能排到 20s+，把同一台机器上的 /api/proxy-configs 一起拖死 ——
+// 用户看到的现象是「切页后侧栏代理组整组消失」。三处改动，语义不变：
+//   ① 并行探测（Promise.all）：0.6s → ~0.15s；
+//   ② 结果缓存 2s：健康是秒级信息，2 秒内复用无损；
+//   ③ in-flight 合并：缓存过期时若已有请求在跑，后来者等同一个 Promise，不重复探测。
+// 启停/重启会改变 running，所以那三个路由在响应结束时必须 invalidateStatusCache()。
+const STATUS_TTL_MS = 2000;
+let statusCacheAt = 0;
+let statusCacheValue = null;
+let statusInflight = null;
 
-  for (const [name, config] of Object.entries(PROXY_CONFIGS)) {
-    const running = pm.isProcessRunning(name);
-    const recovery = pm.getCrashRecovery(name);
-    const fault = recovery.consecutiveFailures >= 5;
+function invalidateStatusCache() {
+  statusCacheAt = 0;
+  statusCacheValue = null;
+}
 
-    let raw = null;
-    let latencyMs = undefined;
-    if (running && !fault) {
-      const t0 = Date.now();
-      try {
-        raw = await pm.fetchProxyApi(name, '/health');
-       } catch { /* ignore — 拉取失败按 down 处理 */ }
-      latencyMs = Date.now() - t0;
-      } else {
-       // 进程未运行或已熔断：不拉取，避免无谓等待
-      raw = null;
-      }
+async function probeOne(name, config) {
+  const running = pm.isProcessRunning(name);
+  const recovery = pm.getCrashRecovery(name);
+  const fault = recovery.consecutiveFailures >= 5;
 
-    const normalized = normalizeProxyHealth(name, raw, { faultSignal: fault });
+  let raw = null;
+  let latencyMs;
+  if (running && !fault) {
+    const t0 = Date.now();
+    try {
+      raw = await pm.fetchProxyApi(name, '/health');
+    } catch { /* ignore — 拉取失败按 down 处理 */ }
+    latencyMs = Date.now() - t0;
+  }
 
-    status[name] = {
-      running,
-      port: config.port,
-      name: config.name,
-      fault,
-      // 保留顶层 fault（既有契约），health 升级为归一化结构
-      health: {
-        status: normalized.status,
-        overall: normalized.overall,
-        checks: normalized.checks,
-        reasons: normalized.reasons,
-        latencyMs,
-       },
-      rawHealth: raw,
-      // Q3 P1-B：cursor 实采成本（/admin-api/cost 只读；未运行/无数据 = null，不产假值）
-      actualCost: (name === 'cursor') ? await fetchCursorActualCost(running && !fault) : null,
-       };
+  const normalized = normalizeProxyHealth(name, raw, { faultSignal: fault });
 
-    // 持久化（best-effort，写入失败不影响响应）
-    persistHealthHistory({
-      ts: new Date().toISOString(),
-      proxy: name,
+  // 持久化（best-effort，写入失败不影响响应）
+  persistHealthHistory({
+    ts: new Date().toISOString(),
+    proxy: name,
+    status: normalized.status,
+    overall: normalized.overall,
+    checks: normalized.checks,
+    reasons: normalized.reasons,
+    fault,
+    latencyMs,
+  });
+
+  return [name, {
+    running,
+    port: config.port,
+    name: config.name,
+    fault,
+    // 保留顶层 fault（既有契约），health 升级为归一化结构
+    health: {
       status: normalized.status,
       overall: normalized.overall,
       checks: normalized.checks,
       reasons: normalized.reasons,
-      fault,
       latencyMs,
-     });
-   }
+    },
+    rawHealth: raw,
+    // Q3 P1-B：cursor 实采成本（/admin-api/cost 只读；未运行/无数据 = null，不产假值）
+    actualCost: (name === 'cursor') ? await fetchCursorActualCost(running && !fault) : null,
+  }];
+}
 
-  res.json(status);
+async function buildStatus() {
+  const configs = pm.getProxyConfigs();
+  const pairs = await Promise.all(Object.entries(configs).map(([n, c]) => probeOne(n, c)));
+  return Object.fromEntries(pairs);
+}
+
+router.get('/status', async (_req, res) => {
+  if (statusCacheValue && Date.now() - statusCacheAt < STATUS_TTL_MS) {
+    return res.json(statusCacheValue);
+  }
+
+  if (!statusInflight) {
+    statusInflight = buildStatus()
+      .then((value) => {
+        statusCacheValue = value;
+        statusCacheAt = Date.now();
+        return value;
+      })
+      .finally(() => { statusInflight = null; });
+  }
+
+  try {
+    res.json(await statusInflight);
+  } catch (e) {
+    res.status(500).json({ error: 'status unavailable: ' + ((e && e.message) || e) });
+  }
 });
 
 // 启动代理
 router.post('/start/:name', requireAuth, async (req, res) => {
+  // 状态已变：响应结束后清缓存，别让 2 秒 TTL 把新状态盖回旧的（否则点了重启，
+  // 面板 2 秒内仍显示「未运行」）。
+  res.on('finish', invalidateStatusCache);
   const { name } = req.params;
   const config = pm.getProxyConfigs()[name];
 
@@ -174,6 +214,9 @@ router.post('/start/:name', requireAuth, async (req, res) => {
 
 // 停止代理
 router.post('/stop/:name', requireAuth, async (req, res) => {
+  // 状态已变：响应结束后清缓存，别让 2 秒 TTL 把新状态盖回旧的（否则点了重启，
+  // 面板 2 秒内仍显示「未运行」）。
+  res.on('finish', invalidateStatusCache);
   const { name } = req.params;
   const config = pm.getProxyConfigs()[name];
 
@@ -199,6 +242,9 @@ router.post('/stop/:name', requireAuth, async (req, res) => {
 
 // 重启代理
 router.post('/restart/:name', requireAuth, async (req, res) => {
+  // 状态已变：响应结束后清缓存，别让 2 秒 TTL 把新状态盖回旧的（否则点了重启，
+  // 面板 2 秒内仍显示「未运行」）。
+  res.on('finish', invalidateStatusCache);
   const { name } = req.params;
   const config = pm.getProxyConfigs()[name];
 

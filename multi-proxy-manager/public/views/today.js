@@ -43,16 +43,21 @@ function todayHm(ts) {
   var p = function (x) { return String(x).padStart(2, '0'); };
   return p(d.getHours()) + ':' + p(d.getMinutes());
 }
-function showTodayBanner(text) {
+function showTodayBanner(text, withLink) {
   var b = document.getElementById('todayBanner');
   var t = document.getElementById('todayBannerText');
   if (!b || !t) return;
   t.textContent = text;
+  var link = document.getElementById('todayBannerLink');
+  if (link) link.classList.toggle('hidden', !withLink);
   b.classList.remove('hidden');
 }
 function hideTodayBanner() {
   var b = document.getElementById('todayBanner');
   if (b) b.classList.add('hidden');
+  // 链接跟着条走：条藏了链接还留着，下次条以别的理由出现时会带出一个不该有点的入口。
+  var link = document.getElementById('todayBannerLink');
+  if (link) link.classList.add('hidden');
 }
 
 // 日期下拉：只列账本里真有的日子，不造空日期（造了会让人以为"那天跑了但没记"）
@@ -96,12 +101,12 @@ function renderTodayReport(data) {
     r = data.fallback.lastDay;
     showTodayBanner(data.note + '（下面显示的是 ' + r.day + '）');
   } else if (data.mode === 'empty') {
-    showTodayBanner('账本里还没有任何记录。把 agent 的 base_url 指到 costgate 的端口跑一次，或者跑一次 costgate watch 开始记文件改动。');
+    showTodayBanner('账本里还没有任何记录。', true);
   } else if ((r.usage || {}).requests === 0 && r.hasData) {
     // 有文件改动、但一次请求都没记到 —— 这多半是 agent 还没指向本机端口，
     // 不是"今天没干活"。不说清楚的话，那个 0 会被读成"没在记账"。
-    showTodayBanner('今天还没有 agent 请求经过 costgate（文件改动已记 ' + todayNum(r.files.total)
-      + ' 条）。把 agent 的 base_url 指向 127.0.0.1:18880，请求就会开始进账本。');
+    // 接入地址（端口）由概览页的接入区按运行时值显示，这里不写死。
+    showTodayBanner('今天没有 agent 请求经过 costgate · 文件改动已记 ' + todayNum(r.files.total) + ' 条', true);
   } else {
     hideTodayBanner();
   }
@@ -176,15 +181,19 @@ function renderTodayReport(data) {
   }
 
   // —— 文件账明细：给具体路径。只给汇总等于没回答「谁动了我的文件」 ——
+  // 先按文件聚合再截断：后端给的是原始事件流（同一文件连续编辑会重复十几条），
+  // 直接截 30 条会把「最近 30 次保存」当成「最近 30 个文件」。
+  var allMerged = mergeFileRows(r.recentFiles || []);
+  var merged = allMerged.slice(0, 30);
   var fsub = document.getElementById('todayFileSub');
   if (fsub) {
-    fsub.textContent = (r.recentFiles && r.recentFiles.length)
-      ? '按时间倒序，最近 ' + r.recentFiles.length + ' 条'
-      : '这一天没有文件改动记录';
+    if (!allMerged.length) fsub.textContent = '这一天没有文件改动记录';
+    else if (allMerged.length > 30) fsub.textContent = '按时间倒序 · 显示最近 30 个（共 ' + allMerged.length + ' 个）';
+    else fsub.textContent = '按时间倒序 · ' + allMerged.length + ' 个文件';
   }
   var flist = document.getElementById('todayFileList');
   if (flist) {
-    flist.innerHTML = renderFileRows(r.recentFiles || []);
+    flist.innerHTML = renderFileRows(merged, { merge: false });
   }
 
   // —— 要注意 ——
@@ -211,20 +220,85 @@ function renderTodayReport(data) {
 // 文件改动行。事件名、置信档都照实写 —— 置信 unknown 不等于"没记到"，是"记到了但归因不了"。
 // 路径显示相对 home（后端给的 rel），绝对路径一排排铺满屏幕时，
 // 真正有信息量的「哪一段变了」反而被截断掉。
-function renderFileRows(rows) {
+// 目录只留末三段 + 「…/」前缀：首段（Documents）对所有人都一样，没有信息量。
+// 为什么是三段不是两段：路径模式是「AI项目/<项目>/<子路径>」，只留末两段会把项目名
+// 切掉（multi-proxy-manager/public/views → public/views，就不知道是哪个项目了）。
+function shortenDir(dir) {
+  var parts = String(dir || '').split('/').filter(Boolean);
+  if (parts.length <= 3) return dir;
+  return '…/' + parts.slice(-3).join('/');
+}
+
+// 同一文件在短时间内的多次保存合并成一条。账本按「每次保存记一条」写入（这是对的，
+// 它是事件流），但这个页要回答的是「改了哪些文件」，逐条铺开会让 30 条里只有 5 个文件，
+// 反而看不出改了什么。规则保守：同路径 + 同事件 + 30 分钟内才合并，并显示次数与时间跨度，
+// 不吞信息——用户仍能看出「12:10–12:17 之间改了 4 次」。
+var MERGE_WINDOW_MS = 30 * 60 * 1000;
+function tsMs(ts) {
+  var t = new Date(ts).getTime();
+  return isNaN(t) ? 0 : t;   // 后端给的是 ISO 字符串，不能直接减
+}
+// 按「文件 + 事件 + agent」聚合，不要求相邻。理由：真实编辑是 today.js → dashboard.html →
+// today.js 交替进行的，只合并相邻会让同一个文件在列表里出现三五次，看起来像没合并。
+// 间隔超过 30 分钟才断成新的一条，免得把「上午改过一次、下午又改」压成一条失真的记录。
+function mergeFileRows(rows) {
+  var asc = rows.slice().sort(function (a, b) { return tsMs(a.ts) - tsMs(b.ts); });
+  var lastByKey = {};
+  var groups = [];
+  asc.forEach(function (r) {
+    var key = (r.path || r.rel || '') + '|' + r.event + '|' + (r.agent || '');
+    var prev = lastByKey[key];
+    if (prev && tsMs(r.ts) - tsMs(prev._newestTs) <= MERGE_WINDOW_MS) {
+      prev._count += 1;
+      prev._newestTs = r.ts;
+      prev.ts = r.ts;               // 代表行用最新那条的元信息（时间/事件以最新为准）
+      prev.confidence = r.confidence;
+      return;
+    }
+    var copy = {};
+    for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) copy[k] = r[k];
+    copy._count = 1; copy._oldestTs = r.ts; copy._newestTs = r.ts;
+    lastByKey[key] = copy;
+    groups.push(copy);
+  });
+  groups.sort(function (a, b) { return tsMs(b._newestTs) - tsMs(a._newestTs); });
+  return groups;
+}
+
+function renderFileRows(rows, opts) {
   if (!rows.length) return '<div class="empty-state"><div class="empty-text">没有文件改动记录</div></div>';
+  if (!opts || opts.merge !== false) rows = mergeFileRows(rows);
   return rows.map(function (r) {
-    var ev = r.event === 'delete' ? '删除' : (r.event === 'create' ? '新建' : '修改');
     var who = (r.agent === 'unknown' || !r.agent) ? '未归因' : r.agent;
-    var color = r.event === 'delete' ? 'var(--color-danger, #d33)' : 'var(--color-text-secondary)';
-    var shown = r.rel || r.path;
-    // 2026-11-28：与「按 agent 分」同一手法——一行一条、行间一条线。
-    // 原来每条是灰底圆角卡，30 条里光间隙就吃掉 300px，一屏少看 5 条。
-    return '<div class="today-row" style="gap:12px;">'
-      + '<div style="font-size:12px;color:var(--color-text-tertiary);width:44px;flex:none;">' + esc(todayHm(r.ts)) + '</div>'
-      + '<div style="font-size:12px;width:34px;flex:none;color:' + color + ';">' + esc(ev) + '</div>'
-      + '<div style="font-size:12px;width:88px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(r.agent || 'unknown') + '">' + esc(who) + '</div>'
-      + '<div style="flex:1;min-width:0;font-size:12px;font-family:var(--font-mono, ui-monospace, monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(r.path || shown) + '">' + esc(shown) + '</div>'
+    var shown = r.rel || r.path || '';
+    var slash = shown.lastIndexOf('/');
+    var dir = slash >= 0 ? shown.slice(0, slash) : '';
+    var base = slash >= 0 ? shown.slice(slash + 1) : shown;
+
+    // 2026-11-29：原先是「时间 44px + 动作 34px + agent 88px + 路径 flex」四列挤一行，
+    // 结果路径尾部被 ellipsis 掉——而那正是文件名。这个页要回答「agent 改了哪些文件」，
+    // 却看不见文件名本身。改成两行：文件名独占主行，其余降为元数据副行。
+    // 「修改」是绝大多数，不占字；只把「删除/新建」当异常标出来。
+    var tag = r.event === 'delete' ? '<span class="tf-tag tf-tag--del">删除</span>'
+      : (r.event === 'create' ? '<span class="tf-tag tf-tag--new">新建</span>' : '');
+
+    var timeText = todayHm(r.ts);
+    if (r._count > 1) {
+      var a = todayHm(r._oldestTs), b = timeText;
+      timeText = (a === b ? a : a + '–' + b);
+    }
+    // 副行统一拼装：元素之间只放一个分隔符，避免「目录 · · 时间」这种叠加。
+    var parts = [];
+    if (dir) parts.push('<span class="tf-dir">' + esc(shortenDir(dir)) + '</span>');
+    parts.push('<span>' + esc(timeText) + '</span>');
+    if (r._count > 1) parts.push('<span class="tf-count">' + r._count + ' 次</span>');
+    parts.push('<span>' + esc(who) + '</span>');
+
+    return '<div class="today-row today-row--file">'
+      + '<div class="tf-main" title="' + esc(r.path || shown) + '">'
+      + '<span class="tf-name">' + esc(base) + '</span>' + tag
+      + '</div>'
+      + '<div class="tf-meta">' + parts.join('<span class="tf-sep">·</span>') + '</div>'
       + '</div>';
   }).join('');
 }
@@ -244,7 +318,7 @@ async function lookupWho() {
       return;
     }
     box.innerHTML = '<div style="font-size:12px;color:var(--color-text-tertiary);margin-bottom:8px;">'
-      + esc(q) + ' · 共 ' + d.rows.length + ' 条</div>' + renderFileRows(d.rows);
+      + esc(q) + ' · 共 ' + d.rows.length + ' 条</div>' + renderFileRows(d.rows, { merge: false });
   } catch (e) {
     box.innerHTML = '<div class="empty-state"><div class="empty-text">查询失败：' + esc(e.message || String(e)) + '</div></div>';
   }
@@ -257,4 +331,15 @@ async function lookupWho() {
   // 「内联 handler 的全局暴露」段与守卫 tests/node/panel-inline-handlers.test.js。
   global.loadTodayPage = loadTodayPage;
   global.lookupWho = lookupWho;
+
+  // 提示条里的「怎么接入 →」：跳到概览页的接入区，那里显示运行时真实地址。
+  // 用委托而不是给按钮绑：本文件在 <head> 就加载了，那时 #todayBannerLink 还没解析出来。
+  // 也不直接调 switchPage()：那是页面层的作用域，切 tab 按钮才是稳定入口。
+  document.addEventListener('click', function (e) {
+    if (!e.target || e.target.id !== 'todayBannerLink') return;
+    var tab = document.querySelector('#viewTabs [data-page="dashboard"]');
+    if (tab) tab.click();
+    var card = document.getElementById('onboardingCard');
+    if (card) card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
