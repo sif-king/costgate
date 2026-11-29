@@ -325,6 +325,20 @@ const GATES = [
     source: 'routes/im-inbound.js:38',
     impact: '关闭时不触下游（不写 agent 文件、不真执行）。',
   },
+  {
+    // 2026-11-29 补登记：PROXY_SERVICE_INVOKE 从 10 月 P? 起就在 routes/service-invoke.js
+    // 主路径上判，但一直没进本表 ⇒ 「服务」页有一套自己的门控说法，状态条看不见它。
+    // 与 sandbox-egress / routing-policy 漏登记同一条教训：状态条漏一层，和它说谎等价。
+    id: 'service-invoke',
+    env: 'PROXY_SERVICE_INVOKE',
+    label: '独立服务调用',
+    group: '账本主权',
+    nature: '骨架',
+    why: '出网即记账：search / fetch / ocr / asr / tts 是真出网动作，必须显式授权。',
+    kind: 'opt-in',
+    source: 'routes/service-invoke.js:27',
+    impact: '关闭时 POST 调用一律 403，零出网零记账；服务清单仍可只读查看。review 类（ocr/asr/tts）还需服务端开 PROXY_SERVICE_REVIEW=1。',
+  },
 ];
 
 // 求值一个门控。跨进程的（observable:false）返回 null——本进程读不到就说读不到。

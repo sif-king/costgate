@@ -13,6 +13,7 @@
   <script src="./theme.js"></script>
   <script src="./mp-kernel.js"></script>
   <script src="./mp-auth.js"></script>
+  <script src="./gate-view.js"></script>
   <link rel="stylesheet" href="./unify.css">
 </head>
 <style>
@@ -63,11 +64,7 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600; }
 .badge-success { background: var(--color-success-alpha); color: var(--color-success); }
 .badge-info { background: var(--color-info-alpha); color: var(--color-info); }
-.gate-closed { text-align: center; padding: 60px 24px; }
-.gate-closed .gate-icon { font-size: 40px; margin-bottom: 16px; color: var(--color-text-tertiary); }
-.gate-closed .gate-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
-.gate-closed .gate-body { font-size: 13px; color: var(--color-text-tertiary); max-width: 520px; margin: 0 auto 20px; line-height: 1.7; }
-.gate-closed code { background: var(--color-bg-secondary); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+/* 门控关闭态样式在 gate-view.js 里（全站一份，别在这页再定义一份） */
 .empty-state { text-align: center; padding: 40px; color: var(--color-text-tertiary); }
 .kb-stat { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
 .kb-stat-item { font-size: 13px; color: var(--color-text-tertiary); }
@@ -114,16 +111,8 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
        <p class="page-subtitle">各 agent 宿主已装 skill 的只读盘点 + 每条的 token 估算账本（不读改、不写盘）</p>
      </div>
 
-     <!-- 门控关时：显示开启提示 -->
-     <div class="gate-closed hidden" id="gateClosedView">
-       <div class="gate-icon" data-mp-icon="status.lock"></div>
-       <div class="gate-title">技能扫描功能未开启</div>
-       <div class="gate-body">
-         技能扫描默认关闭（零副作用）。开启后只做<strong>只读盘点</strong>：列出各 agent 已装的 skill、估算每条的 token 账本；不读改配置、不写盘。<br>
-         开启方式见面板「设置」中的功能开关说明。
-       </div>
-       <button class="btn btn-outline" onclick="checkGate()">重新检测</button>
-     </div>
+     <!-- 门控关时：内容由 gate-view.js 按 /api/gates 画（环境变量与开启方式不在页面里手写） -->
+     <div class="gate-closed hidden" id="gateClosedView"></div>
 
      <!-- 读失败：区别于「门控关」——接口本身没返回，不代表功能未开启（门控关明确返回 403） -->
      <div class="gate-closed hidden" id="gateErrorView">
@@ -742,8 +731,22 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
    // 与 logs.html 的 window.setTimeRange / window.applyFilters 同一形状。
    window.checkGate = checkGate;
 
+   // 门控关闭态：环境变量与开启方式全部来自 /api/gates（gate-view.js），
+   // 页面只说「这个能力是什么、为什么默认关」。
+   function paintGateClosed() {
+     if (!window.MPGate) return;
+     window.MPGate.fill(document.getElementById('gateClosedView'), {
+       gateId: 'l2-skillhosts',
+       title: '技能扫描未开启',
+       lead: '技能扫描默认关闭（零副作用）。开启后只做只读盘点：列出各 agent 已装的 skill、估算每条的 token 账本；不读改配置、不写盘。',
+       // 两个接口各答一件事：/api/gates 说开关值，/api/skill-hosts/ledger 说服务不服务。
+       onRetry: function () { checkGate(); paintGateClosed(); }
+     });
+   }
+
    // ===== Init =====
    initDarkMode();
+   paintGateClosed();
    loadBaseline();     // 有基线就先读回来：下次打开页面直接能看到「比上次多涨了多少」
    // 轮询直到 states.js 就绪再跑 checkGate()（与 context.html 同款守卫）：
   // 底部脚本经请求拦截时，单次 setTimeout(0) 可能在 states.js 执行前触发，

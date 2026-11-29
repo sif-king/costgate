@@ -346,27 +346,28 @@
         '<span class="gateway-dot gateway-dot-ok" title="状态读取中"></span>' +
         '<span style="color:var(--color-text-tertiary);font-weight:400;">能力门控状态读取中…</span></div>';
 
-    var req = fetch('/api/gates', { headers: authHeaders(), credentials: 'same-origin' });
+    // 数据来源：同页若已引入 gate-view.js，复用它的缓存——一个页面只发一次 /api/gates，
+    // 也保证状态条与页面里的「关闭态」卡片拿到的是同一份数据，不会各说各话。
+    // 未引入时（如 dashboard）自己拉，行为不变。
+    var loading = (global.MPGate && typeof global.MPGate.data === 'function')
+      ? global.MPGate.data()
+      : fetch('/api/gates', { headers: authHeaders(), credentials: 'same-origin' })
+          .then(function (res) {
+            if (res.status === 401 || res.status === 403) {
+              var err = new Error('HTTP ' + res.status);
+              err.auth = true;
+              throw err;
+            }
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (d) {
+            return { gates: (d && d.gates) || [], summary: (d && d.summary) || {} };
+          });
 
-    req.then(function (res) {
-      // 401/403 = 没登录或没权限，是「身份」问题，不是「门控全关」，
-      // 更不能当成「读取失败」——三种状态必须各说各话。
-      if (res.status === 401 || res.status === 403) {
-        box.setAttribute('data-loaded', 'auth');
-        box.innerHTML =
-          '<div class="gate-bar-head">' +
-            '<span class="gateway-dot gateway-dot-err">能力门控</span>' +
-            '<span class="gate-bar-pill">需登录</span></div>' +
-          '<div class="gate-bar-note">门控状态属于管理数据，登录后可查看。</div>';
-        return null;
-      }
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }).then(function (data) {
-      if (!data) return; // 上面已渲染 401/403
-
-      var list = (data && data.gates) || [];
-      var sum = (data && data.summary) || {};
+    loading.then(function (pack) {
+      var list = (pack && pack.gates) || [];
+      var sum = (pack && pack.summary) || {};
 
       // 整体徽标：开箱默认态（绿灰）/ 灰度中 N 项。
       var pill = sum.stock
@@ -500,6 +501,17 @@
         });
       }
     }).catch(function (e) {
+      // 401/403 = 没登录或没权限，是「身份」问题，不是「门控全关」，
+      // 更不能当成「读取失败」——三种状态必须各说各话。
+      if (e && e.auth) {
+        box.setAttribute('data-loaded', 'auth');
+        box.innerHTML =
+          '<div class="gate-bar-head">' +
+            '<span class="gateway-dot gateway-dot-err">能力门控</span>' +
+            '<span class="gate-bar-pill">需登录</span></div>' +
+          '<div class="gate-bar-note">门控状态属于管理数据，登录后可查看。</div>';
+        return;
+      }
       // 纪律①：读失败就明说读不到 + 给重试。绝不 fallback 成「全部未开启」。
       var key = opts.retryKey || 'gatebar';
       if (global.MPStates && global.MPStates.error && global.MPStates.registerRetry) {

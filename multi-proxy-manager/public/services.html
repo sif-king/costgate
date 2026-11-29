@@ -12,6 +12,7 @@
   <script src="./theme.js"></script>
   <script src="./mp-kernel.js"></script>
   <script src="./mp-auth.js"></script>
+  <script src="./gate-view.js"></script>
   <link rel="stylesheet" href="./unify.css">
 </head>
 <style>
@@ -52,11 +53,7 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 .badge-info { background: var(--color-info-alpha); color: var(--color-info); }
 .badge-warn { background: var(--color-warning-light, #fef3c7); color: var(--color-warning-deep, #92400e); }
 .badge-off { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-tertiary); }
-.gate-closed { text-align: center; padding: 60px 24px; }
-.gate-closed .gate-icon { font-size: 40px; margin-bottom: 16px; color: var(--color-text-tertiary); }
-.gate-closed .gate-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
-.gate-closed .gate-body { font-size: 13px; color: var(--color-text-tertiary); max-width: 540px; margin: 0 auto 20px; line-height: 1.7; }
-.gate-closed code { background: var(--color-bg-secondary); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+/* 门控关闭态样式在 gate-view.js 里（全站一份，别在这页再定义一份） */
 .empty-state { text-align: center; padding: 40px; color: var(--color-text-tertiary); }
 .hidden { display: none !important; }
 /* 服务清单行 */
@@ -102,17 +99,8 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
        <p class="page-subtitle">B 类独立服务调用（search / fetch / ocr / asr / tts）——真出网 + 独立记服务账，与 token 账分开</p>
      </div>
 
-     <!-- 门控关：明确说「没开」，给开启方式 -->
-     <div class="gate-closed hidden" id="gateClosedView">
-       <div class="gate-icon" data-mp-icon="status.lock"></div>
-       <div class="gate-title">独立服务调用未开启</div>
-       <div class="gate-body">
-         这 5 个独立服务默认关着（零出网、零记账、零行为回归）。开启后，本面板可发起真调用并落到「服务账」（与 token 账分开记）。<br>
-         灰度开启：<code>PROXY_SERVICE_INVOKE=1 node server.js</code>；其中 ocr / asr / tts 属 review 类，还需服务端开 <code>PROXY_SERVICE_REVIEW=1</code>（审批由服务端强制，面板不替你做）。<br>
-         服务清单与计费仍照常可查（只读、不涉密）。
-       </div>
-       <button class="btn btn-outline" onclick="checkGate()">重新检测</button>
-     </div>
+     <!-- 门控关：内容由 gate-view.js 按 /api/gates 画（环境变量与开启方式不在页面里手写） -->
+     <div class="gate-closed hidden" id="gateClosedView"></div>
 
      <!-- 读失败：区别于「门控关」——接口本身没返回，不等于没开 -->
      <div class="gate-closed hidden" id="gateErrorView">
@@ -496,8 +484,23 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
    // 内联 onclick 在全局作用域解析函数名：checkGate 必须挂 window（否则按钮渲染得齐全、点了 ReferenceError）
    window.checkGate = checkGate;
 
+   // 门控关闭态：环境变量与开启方式全部来自 /api/gates（gate-view.js）。
+   // 「review 类还要服务端审批」是这一页独有的口径，走 extra 进正文，不写成页面自己的门控说法。
+   function paintGateClosed() {
+     if (!window.MPGate) return;
+     window.MPGate.fill(document.getElementById('gateClosedView'), {
+       gateId: 'service-invoke',
+       title: '独立服务调用未开启',
+       lead: '这 5 个独立服务（search / fetch / ocr / asr / tts）默认关着：零出网、零记账、零行为回归。开启后本面板可发起真调用，并落到「服务账」（与 token 账分开记）。',
+       extra: 'review 类的审批由服务端强制（请求还要带审批头），面板不替你做。',
+       // 两个接口各答一件事：/api/gates 说开关值，/api/services 说清单与服务端 gateOpen。
+       onRetry: function () { checkGate(); paintGateClosed(); }
+     });
+   }
+
    // ===== Init =====
    initDarkMode();
+   paintGateClosed();
    (function waitForStates(attempt) {
      if (window.MPStates) { checkGate(); return; }
      if (attempt > 60) { console.error('[states] 等待 states.js 超时（2s），服务页无法渲染，请刷新重试'); return; }

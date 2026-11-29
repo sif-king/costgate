@@ -13,6 +13,7 @@
   <script src="./theme.js"></script>
   <script src="./mp-kernel.js"></script>
   <script src="./mp-auth.js"></script>
+  <script src="./gate-view.js"></script>
   <link rel="stylesheet" href="./unify.css">
 </head>
 <style>
@@ -56,7 +57,8 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 .session-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
 .session-card-title { font-weight: 600; font-size: 14px; }
 .session-card-meta { font-size: 12px; color: var(--color-text-tertiary); margin-top: 4px; }
-.session-card-body { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 12px; }
+.session-card-body { font-size: 13px; line-height: 1.55; color: var(--color-text-secondary); margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.session-card-meta .sid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; opacity: .85; }
 .session-card-footer { display: flex; gap: 8px; justify-content: flex-end; }
 .steps-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .step-item { display: flex; gap: 8px; padding: 6px 0; font-size: 12px; }
@@ -68,6 +70,10 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 .badge-danger { background: var(--color-danger-alpha); color: var(--color-danger); }
 .badge-info { background: var(--color-info-alpha); color: var(--color-info); }
 .empty-state { text-align: center; padding: 40px; color: var(--color-text-tertiary); }
+.empty-state .empty-title { font-size: 15px; font-weight: 600; color: var(--color-text-secondary); margin-bottom: 8px; }
+.empty-state .empty-sub { font-size: 13px; line-height: 1.75; max-width: 560px; margin: 0 auto; }
+.empty-state .empty-hint { display: block; margin-top: 6px; font-size: 12px; }
+.empty-state .empty-hint code { background: var(--color-bg-secondary); border: 1px solid var(--color-border); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
 @media (max-width: 768px) { .mobile-menu-btn { display: flex; } .sidebar { position: fixed; left: -100%; transition: left 0.3s ease; } .sidebar.open { left: 0; } .sidebar-overlay.show { display: block; } }
 </style>
 <body>
@@ -186,7 +192,7 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
     if (!container) return;
 
     if (sessions.length === 0) {
-      container.innerHTML = '<div class="empty-state">暂无任务</div>';
+      renderEmpty(container);
       return;
     }
 
@@ -198,6 +204,19 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
                        s.status === 'done' ? '已完成' :
                        s.status === 'failed' ? '失败' :
                        s.status === 'aborted' ? '已中止' : s.status || '-';
+
+      // 卡片正文：过去这里是 JSON.stringify(task).substring(0,100)——一段从中间截断的
+      // 原始 JSON，用户读不出任何东西，也不知道为什么断在这儿。task 的真实形状是
+      // { type, prompt, meta }（lib/session-store.js 头注释），所以正文放提示词，
+      // 没有提示词就不放这一行——宁缺不凑。
+      var task = s.task || {};
+      var prompt = typeof task.prompt === 'string' ? task.prompt.replace(/\s+/g, ' ').trim() : '';
+      var titleText = task.title || (prompt ? (prompt.length > 42 ? prompt.slice(0, 42) + '…' : prompt) : '');
+      if (!titleText) titleText = task.type ? '未命名任务（' + task.type + '）' : '未命名任务';
+      var bodyText = (prompt && prompt !== titleText) ? prompt : '';
+      var bodyHtml = bodyText ? '<div class="session-card-body">' + esc(bodyText) + '</div>' : '';
+      var stepN = (s.steps && s.steps.length) ? s.steps.length : 0;
+
       var stepsHtml = (s.steps && s.steps.length > 0)
         ? '<div class="steps-list"><div style="font-size:12px;color:var(--color-text-tertiary);margin-bottom:6px;">最近步骤</div>' +
           s.steps.slice(-3).reverse().map(function(st) {
@@ -217,19 +236,64 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
         actions = '<button class="btn btn-outline btn-sm" onclick="deleteSession(\'' + esc(s.sessionId) + '\')">删除</button>';
       }
 
+      // 元数据一行说全：哪个代理、什么时候、多久前、几步、哪个会话（短 id 够定位，
+      // 完整 id 是 36 字符 UUID，铺开只会把这一行挤断）。
+      var metaBits = [esc(s.proxy), '创建于 ' + formatTime(s.createdAt), timeAgo(s.updatedAt)];
+      if (stepN) metaBits.push(stepN + ' 步');
+      var shortId = String(s.sessionId || '').slice(0, 8);
+
       return '<div class="session-card" data-id="' + esc(s.sessionId) + '">' +
         '<div class="session-card-header">' +
           '<div>' +
-            '<div class="session-card-title">' + esc((s.task || {}).title || '无标题') + '</div>' +
-            '<div class="session-card-meta">' + esc(s.proxy) + ' · 创建于 ' + formatTime(s.createdAt) + ' · ' + timeAgo(s.updatedAt) + '</div>' +
+            '<div class="session-card-title">' + esc(titleText) + '</div>' +
+            '<div class="session-card-meta">' + metaBits.join(' · ') +
+              (shortId ? ' · <span class="sid">' + esc(shortId) + '</span>' : '') + '</div>' +
           '</div>' +
           '<span class="badge ' + statusBadge + '">' + statusText + '</span>' +
         '</div>' +
-        '<div class="session-card-body">' + esc(JSON.stringify(s.task || {}).substring(0, 100)) + '</div>' +
+        bodyHtml +
         stepsHtml +
         '<div class="session-card-footer">' + actions + '</div>' +
       '</div>';
     }).join('');
+  }
+
+  // 空状态必须回答「为什么是空的」。这一页的 session 只能由 L2 编排引擎写入
+  // （POST /api/sessions），所以引擎没开时「暂无任务」是一句谎话——它读起来像
+  // 「一切正常，只是还没跑」。这里把三种情况分开说：引擎关着 / 开着但还没任务 / 读不到。
+  function renderEmpty(container) {
+    container.innerHTML =
+      '<div class="empty-state">' +
+        '<div class="empty-title">还没有任务</div>' +
+        '<div class="empty-sub" id="sessionsEmptyWhy">任务只能由 L2 编排引擎写入（POST /api/sessions）。正在确认引擎开关…</div>' +
+      '</div>';
+    if (!window.MPGate) return;
+    window.MPGate.data().then(function(d) {
+      var g = null;
+      for (var i = 0; i < d.gates.length; i++) {
+        if (d.gates[i].id === 'orchestration') { g = d.gates[i]; break; }
+      }
+      var el = document.getElementById('sessionsEmptyWhy');
+      if (!el) return;                      // 期间有任务写进来、列表已重画
+      if (!g) {
+        el.textContent = '任务只能由 L2 编排引擎写入（POST /api/sessions）。门控清单里没有登记编排引擎这一项——面板与代码脱节，属于面板的 bug。';
+        return;
+      }
+      if (g.unknown || g.on === null) {
+        el.textContent = '任务只能由 L2 编排引擎写入。引擎开关当前读不到，无法判断是「还没有任务」还是「引擎没开」。';
+        return;
+      }
+      if (g.on) {
+        el.textContent = '任务只能由 L2 编排引擎写入；引擎已启用，但还没有任务写进来。';
+        return;
+      }
+      el.innerHTML = '任务只能由 L2 编排引擎写入，而引擎现在是<strong>关着的</strong>，所以这里不会有任务。' +
+        '<div class="empty-hint"><a href="/settings#gates=orchestration">到「设置 · 能力开关」看这一项 →</a></div>' +
+        '<div class="empty-hint">开启：<code>' + esc((g.toggleCmd || g.env + '=1') + ' npm start') + '</code>，改完重启 manager。</div>';
+    }).catch(function() {
+      var el = document.getElementById('sessionsEmptyWhy');
+      if (el) el.textContent = '任务只能由 L2 编排引擎写入。引擎开关读不到（不等于没开）——manager 恢复后刷新本页。';
+    });
   }
 
   // ===== Actions =====

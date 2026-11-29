@@ -25,6 +25,12 @@ for (const [route, label] of [['/knowledge', '知识库'], ['/skills', '技能']
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
 
+    // 计数真实发生的 /api/gates 请求：用来证明按钮不是装饰
+    let gateCalls = 0;
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/gates') gateCalls += 1;
+    });
+
     await seedAuth(page);
     await page.goto(route, { waitUntil: 'domcontentloaded' });
     await expect(page, '不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
@@ -35,13 +41,21 @@ for (const [route, label] of [['/knowledge', '知识库'], ['/skills', '技能']
       { timeout: 15000, message: 'checkGate 必须挂到 window（内联 onclick 在全局作用域解析）' }
     ).toBe('function');
 
-    // ② 真点按钮：静态 HTML 里的 onclick 必须真的调到函数
-    const btn = page.locator('button[onclick="checkGate()"]').first();
-    await expect(btn, `「重新检测」按钮应渲染出来`).toBeAttached({ timeout: 15000 });
-    if (await btn.isVisible()) {
-      await btn.click();
-      await page.waitForTimeout(400);
-    }
+    // ② 真点按钮。2026-11-29 起关闭态卡片由 gate-view.js 画，按钮不再靠内联
+    // onclick（那正是这条用例当初抓到的问题：内联 handler 在全局作用域解析，
+    // 看不见 IIFE 里的函数）。现在按钮是 addEventListener 绑定，所以判据从
+    // 「有没有 onclick 属性」改成「点下去有没有真的重新请求」——后者才是用户
+    // 需要的那件事：按钮不许是装饰。
+    const btn = page.locator('#gateClosedView [data-gate-retry]');
+    await expect(btn, '「重新检测」按钮应渲染出来').toBeVisible({ timeout: 15000 });
+    await expect(btn).toHaveText('重新检测');
+
+    const before = gateCalls;
+    await btn.click();
+    await expect.poll(() => gateCalls, {
+      timeout: 8000,
+      message: '点了「重新检测」必须真的再请求一次 /api/gates（假按钮就是没反应）',
+    }).toBeGreaterThan(before);
 
     expect(errors, `点击「重新检测」不应有致命 JS 异常: ${errors.join(' | ')}`).toEqual([]);
   });
