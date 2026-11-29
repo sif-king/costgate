@@ -225,17 +225,8 @@
    导致 dashboard 的分组区比其余 9 页高 1px（border-top）、首项位置差 4px；
    代理项字号也只在这里是 12px，proxy-config 页是 13px。
    通用样式一律去 nav.js 改，本文件不再定义侧栏。 ── */
-/* 代理名单行省略：192px 侧栏下 "Codex Proxy" 放不下时会换成三行（名字/Proxy/ON）。
-   名字占满剩余宽度并 ellipsis，badge 固定不被压缩。完整名字在 data-tooltip 里。 */
-#sidebarNav .nav-item.proxy-nav-item .proxy-nav-name {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-#sidebarNav .nav-item.proxy-nav-item .nav-badge { flex: none;
-  margin-left: 6px; font-size: 10px; font-weight: 600;
-  padding: 1px 7px; border-radius: 999px;
-  border: 1px solid var(--color-border); color: var(--color-text-tertiary); background: transparent;
-}
-#sidebarNav .nav-item.proxy-nav-item .nav-badge.running { color: var(--color-success); border-color: var(--color-success); }
+/* 代理名单行的省略/徽章样式已收进 nav.js 的 NAV_CSS（2026-11-29）：
+   原来只写在本页，别的页渲染出来的徽章是裸 span（无边框无圆角）。侧栏的东西一律去 nav.js 改。 */
 
 /* ── 卡片文字溢出：hero 卡 JS 注入的长文（账本主权 details）撑出卡边界 ── */
 .hig-card-body, .hig-card-body * { overflow-wrap: break-word; }
@@ -712,7 +703,7 @@
   <nav class="sidebar-nav" id="sidebarNav"></nav>
   <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
 </aside>
-<script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'dashboard',proxyNav:true,proxyCollapsed: true});}</script>
+<script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'dashboard'});}</script>
 
 <!-- Main Content -->
 <div class="loading-bar" id="loadingBar"></div>
@@ -1753,8 +1744,8 @@
   // ===== 概览取数（实现在 views/overview.js，2.3b 第七片）=====
   // 三个入口都是薄包装：函数声明会 hoist，init() 里在定义之前就调用的地方照旧可用，
   // 调用点零改动。模块自己那三个真身由 MPViews.overview 暴露。
-  // 状态持有者也在模块里：本页 renderDynamicProxyNav 只经 MPViews.overview.status()
-  // 读勋章，不再持 proxyStatus 副本。
+  // 状态持有者在模块里；侧栏徽章由 MPViews.overview.render() 交给 nav.js 的
+  // MPNavProxyStatus()，本页既不持 proxyStatus 副本、也不拼 #proxyNavItems。
   function loadStatus() {
     return window.MPViews.overview.loadStatus();
   }
@@ -1888,45 +1879,9 @@
     window.__statusInterval = setInterval(refreshTick, state.interval * 1000);
   }
 
-  // ===== Dynamic Proxy Nav =====
-  function loadInstalledProxies() {
-    return fetch('/api/installed')
-      .then(function(res) {
-        if (!res.ok) throw new Error();
-        return res.json();
-      })
-      .then(function(names) {
-        if (names && names.length > 0) return names;
-        throw new Error();
-      })
-      .catch(function() {
-        return MPShared.proxyConfigNames();
-      });
-  }
-
-  function renderDynamicProxyNav(proxyNames) {
-    var container = document.getElementById('proxyNavItems');
-    if (!container) return;
-    var label = document.getElementById('proxySectionLabel');
-    if (label) label.style.display = proxyNames.length > 0 ? '' : 'none';
-
-    if (proxyNames.length === 0) {
-      container.innerHTML = '<div class="nav-item" style="color:var(--color-text-tertiary);font-size:12px;padding:4px 12px;">暂无代理</div>';
-      return;
-    }
-
-    container.innerHTML = proxyNames.map(function(name) {
-      var config = MPShared.get(name) || { name: name, icon: '' };
-      var status = window.MPViews.overview.status(name);
-      var badgeClass = status && status.running ? 'running' : 'stopped';
-      var badgeText = status && status.running ? 'ON' : 'OFF';
-      return '<a href="proxy-config.html?proxy=' + name + '" class="nav-item proxy-nav-item" data-proxy="' + esc(name) + '" data-tooltip="' + esc(config.name) + '" tabindex="0">' +
-        '<span class="nav-icon">' + config.icon + '</span>' +
-        '<span class="proxy-nav-name">' + esc(String(config.name || '').replace(/ Proxy$/, '')) + '</span>' +
-        '<span class="nav-badge ' + badgeClass + '">' + badgeText + '</span>' +
-        '</a>';
-    }).join('');
-  }
+  // 侧栏的代理名单已收进 nav.js（2026-11-29）。本页原先那份 renderDynamicProxyNav
+  // 与 loadInstalledProxies 一并删除：同一份名单曾有四份实现同写 #proxyNavItems，
+  // 后跑的覆盖先跑的，于是「总览」带 ON/OFF、「日志」不带，切页就变样。
 
   // ===== Cross-tab status sync via BroadcastChannel =====
   try {
@@ -2010,10 +1965,6 @@
     checkAuth().then(function(authOk) {
       if (!authOk) return;
       return fetchProxyConfigs().then(function() {
-
-      loadInstalledProxies().then(function(installedNames) {
-        renderDynamicProxyNav(installedNames);
-      });
 
       // 自动刷新的间隔与开关由 applyRefreshInterval 统一从存储里读出来再拨控件
       // （这里不再单独把 select.value 设一遍 —— 那就是第二份「谁说了算」）。

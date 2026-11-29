@@ -19,7 +19,7 @@
 // 判据（纯静态，剥掉注释再判，避免被一句注释满足或误伤）：
 //   ① 页面不许声明 proxyStatus / versionCache，也不许再按下标读它们；
 //   ② 持有者必须真在 views/overview.js 里声明并暴露（删了就是两边都没有：卡片永远空态，不报错）；
-//   ③ 页面三个薄包装必须还在，且侧栏勋章只经 MPViews.overview.status() 读；
+//   ③ 页面三个薄包装必须还在，且侧栏代理名单不归本页（只归 nav.js 的 paintProxyItems）；
 //   ④ 动态生成的 onclick="toggleProxy(...)" 必须由模块挂到 window（D-017）。
 
 const fs = require('fs');
@@ -65,7 +65,7 @@ test('状态只有一份：页面不再声明 proxyStatus / versionCache', () =>
 
 test('状态只有一份：页面不再按下标读 proxyStatus（那会 ReferenceError）', () => {
   assert.doesNotMatch(pageCode, /\bproxyStatus\s*\[/,
-    '页面已无 proxyStatus，裸读即 ReferenceError —— 侧栏勋章请走 MPViews.overview.status(name)');
+    '页面已无 proxyStatus，裸读即 ReferenceError —— 清单与徽章都走 views/overview.js → MPNavProxyStatus()');
 });
 
 test('持有者必须真在 views/overview.js：两个状态 + MPViews.overview + window.toggleProxy', () => {
@@ -78,12 +78,16 @@ test('持有者必须真在 views/overview.js：两个状态 + MPViews.overview 
     'views/overview.js 少了：' + missing.join('、') + '（少了状态声明 = 卡片永远空态且不报错；少了挂载 = 点按钮毫无反应）');
 });
 
-test('页面三个薄包装必须还在，侧栏勋章只经视图读状态', () => {
+test('页面三个薄包装必须还在，侧栏名单不归本页', () => {
   const missing = [];
   for (const fn of ['loadStatus', 'loadVersion', 'checkProxyConflicts']) {
     if (!new RegExp('function\\s+' + fn + '\\s*\\(').test(pageCode)) missing.push('function ' + fn + '(');
   }
-  if (!/MPViews\.overview\.status\s*\(/.test(pageCode)) missing.push('MPViews.overview.status(');
   assert.deepStrictEqual(missing, [],
     'dashboard.html 少了：' + missing.join('、') + '—— init()/自动刷新/跨页同步按名字调用它们，删掉就是「面板不刷新」而页面照常渲染');
+  // 2026-11-29 收口：侧栏代理名单改为 nav.js 独有（此前 dashboard/logs/proxy-config/views
+  // 四份实现同写 #proxyNavItems）。页面连容器名都不该出现，否则迟早又长回一套。
+  assert.doesNotMatch(pageCode, /proxyNavItems|renderDynamicProxyNav/,
+    'dashboard.html 又开始碰侧栏代理人名单了 —— 名单只归 nav.js（paintProxyItems）；'
+    + '状态交接走 views/overview.js 里的 MPNavProxyStatus()');
 });

@@ -97,3 +97,46 @@ test('nav.js 的 NAV_CSS 必须是 #sidebarNav 作用域，且侧栏属性写全
   assert.match(src, /letter-spacing:\.08em/, 'NAV_CSS 的 .nav-label 丢了 letter-spacing:.08em');
   assert.match(src, /line-height:1\.2;border-top/, 'NAV_CSS 的 .nav-label 丢了 line-height:1.2');
 });
+
+// ===== 代理名单：内容侧单一真源（2026-11-29）=====
+// 样式收口之后还剩另一半：**条目本身**也不止一处生成。回源数出来是四份：
+//   views/overview.js（带 ON/OFF 徽章 + 短名）／dashboard.html（同名函数，init 里也调）／
+//   logs.html（无徽章 + 全名，且容器根本不存在 ⇒ 一直是死代码）／proxy-config.html（带当前项 active）。
+// 四份同写 #proxyNavItems，谁最后跑谁赢 ⇒ 同一份名单在「总览」有徽章、「日志」没有、
+// 「代理配置」还多一个高亮。而且组只有 2 页渲染：切页时列表从 10 项变成 19 项，
+// 下面所有菜单整体位移 42px（收起）到 366px（展开）。
+function stripJsHtmlComments(s) {
+  return s
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}
+
+test('代理名单只能由 nav.js 生成（页面/视图不许自己拼 proxy-nav-item）', () => {
+  const targets = [];
+  for (const f of fs.readdirSync(PUBLIC).filter((x) => x.endsWith('.html'))) {
+    targets.push({ name: f, file: path.join(PUBLIC, f) });
+  }
+  const viewsDir = path.join(PUBLIC, 'views');
+  for (const f of fs.readdirSync(viewsDir).filter((x) => x.endsWith('.js'))) {
+    targets.push({ name: 'views/' + f, file: path.join(viewsDir, f) });
+  }
+  assert.ok(targets.length >= 12, '扫描范围异常（html + views 数量太少）');
+
+  const bad = [];
+  // 只认「构造」：HTML 片段里写 class="... proxy-nav-item"。读 class 是合法的
+  // （logs 的侧栏点击处理里就有 classList.contains('proxy-nav-item')，那是判断不是生成）。
+  const BUILD = /class="[^"]*\bproxy-nav-item\b/;
+  for (const t of targets) {
+    const code = stripJsHtmlComments(fs.readFileSync(t.file, 'utf8'));
+    if (BUILD.test(code)) {
+      bad.push(`${t.name} 自己拼了 .proxy-nav-item 的锚点 —— 名单只许 nav.js 的 paintProxyItems() 生成。`
+        + `先例：四份实现同写 #proxyNavItems，导致总览有徽章/日志没徽章/代理配置多高亮`);
+    }
+  }
+  assert.deepStrictEqual(bad, [], bad.join('\n'));
+
+  const nav = fs.readFileSync(path.join(PUBLIC, 'nav.js'), 'utf8');
+  assert.ok(nav.includes('proxy-nav-item'), 'nav.js 里没有 proxy-nav-item —— 名单的渲染是不是被删了？');
+  assert.ok(nav.includes('MPNavProxyStatus'), 'nav.js 缺 MPNavProxyStatus —— 页面刷新状态后徽章就不会更新');
+});

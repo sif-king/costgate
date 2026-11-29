@@ -51,7 +51,7 @@ const GUARDS = [
     file: 'tests/node/panel-overview-ownership.test.js',
     // 关键字带转义反斜杠：只可能出现在**判据正则**里，写一句注释或 message 满足不了
     // （D-018 / D-021④ 的同族教训：只查文本的登记表会被散文骗过）。
-    must: ['var\\s+proxyStatus', 'MPViews\\.overview\\.status', 'global\\.toggleProxy'],
+    must: ['var\\s+proxyStatus', 'MPNavProxyStatus', 'global\\.toggleProxy'],
     why: '概览状态归属（搬走的是持有者：页面不许再长第二份 proxyStatus/versionCache，薄包装不许被当死码删）',
   },
   {
@@ -130,8 +130,8 @@ const GUARDS = [
   },
   {
     file: 'tests/node/panel-sidebar-single-source.test.js',
-    must: ['stripCssComments', 'FORBIDDEN', '#sidebarNav .nav-label{'],
-    why: '侧栏单一真源（只许 nav.js 的 NAV_CSS 用 #sidebarNav 作用域）；页面内联再定义 .nav-item/.nav-label 会让同一份菜单跨页漂移，先例：floor 蓝底+219px、logs 10px 字距、sessions/skills/knowledge 14px',
+    must: ['stripCssComments', 'FORBIDDEN', '#sidebarNav .nav-label{', 'proxy-nav-item', 'MPNavProxyStatus'],
+    why: '侧栏单一真源（样式只许 nav.js 的 NAV_CSS 用 #sidebarNav 作用域；代理名单只许 nav.js 生成）；页面内联再定义 .nav-item/.nav-label 会让同一份菜单跨页漂移，先例：floor 蓝底+219px、logs 10px 字距、sessions/skills/knowledge 14px；名单四份实现同写 #proxyNavItems 导致总览有徽章/日志没徽章/代理配置多高亮',
   },
 ];
 

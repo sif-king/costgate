@@ -60,10 +60,6 @@
   // 加一瞬强调，没变的不动；reduced-motion 直接不闪。
   var prevStatusSnapshot = null;
 
-  // 与 proxy-config 同一处时序竞争：/api/status 可能先于 nav.js 建好 #proxyNavItems
-  // 返回，早到那次若直接 return，9 个代理就时有时无。改为暂存 + 等容器就绪事件补画。
-  var pendingProxyNavEntries = null;
-
   // 2026-11-15 壳第二片：原 hideDemoBanner() 局部副本整体删除——#demoBanner
   // 元素早就不在 DOM（全仓 grep 仅三处对不存在的元素空打），两处调用点一并去掉。
   // 真正读成功时要收的是 offlineBanner，由 S.hideOfflineBanner() 负责，就在这两处调用里。
@@ -90,7 +86,9 @@
     }
 
     renderProxyCards(proxies, versionData);
-    renderProxyNavItems(proxies);
+    // 侧栏代理徽章：渲染只有 nav.js 一处（2026-11-29 收口四份重复实现）。
+    // 这里只把刚拿到的状态交过去，不自己拼 DOM —— 否则又是「同一份名单两个写法」。
+    if (global.MPNavProxyStatus) global.MPNavProxyStatus(proxyStatus);
   }
 
   function renderProxyCards(proxies, versionData) {
@@ -164,37 +162,6 @@
       '</div>';
     }).join('');
   }
-
-  // 侧栏窄（192px）后 "Codex Proxy" 这类名字会被截成 "Codex P..."。这些本来都是代理，
-  // " Proxy" 后缀不带信息，去掉后 8 个字符基本能放下；完整名仍在 data-tooltip。
-  function shortProxyName(n) {
-    return String(n == null ? '' : n).replace(/ Proxy$/, '');
-  }
-
-  function renderProxyNavItems(proxies) {
-    if (proxies) pendingProxyNavEntries = proxies;
-    var container = document.getElementById('proxyNavItems');
-    if (!container) return;
-    var entries = pendingProxyNavEntries || [];
-    container.innerHTML = entries.map(function(entry) {
-      var name = entry[0];
-      var status = entry[1];
-      var config = SH.get(name) || { name: name, icon: '' };
-      var badgeClass = status.running ? 'running' : 'stopped';
-      var badgeText = status.running ? 'ON' : 'OFF';
-      return '<a href="proxy-config.html?proxy=' + name + '" class="nav-item proxy-nav-item" data-proxy="' + esc(name) + '" data-tooltip="' + esc(config.name) + '" tabindex="0">' +
-        '<span class="nav-icon">' + config.icon + '</span>' +
-        // 2026-11-28：名字必须包一层带 ellipsis 的 span。裸文本节点在 flex 里会被
-        // 当成匿名项、宽度不够就换行——侧栏 240→192 后 9 个代理全变成三行。
-        '<span class="proxy-nav-name">' + shortProxyName(config.name) + '</span>' +
-        '<span class="nav-badge ' + badgeClass + '">' + badgeText + '</span>' +
-        '</a>';
-    }).join('');
-  }
-
-  document.addEventListener('mp-nav-rendered', function () {
-    if (pendingProxyNavEntries) renderProxyNavItems(pendingProxyNavEntries);
-  });
 
   // ===== 版本明细卡 =====
   // 只管概览页那张版本明细卡。**侧栏那个 #sidebarVersion 不归这里**——侧栏由 nav.js 的

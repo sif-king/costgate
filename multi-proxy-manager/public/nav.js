@@ -114,8 +114,30 @@
   }
 
   // 代理列表折叠头：右箭头 + 数量。数量由 MutationObserver 从列表里数出来，
-  // 这样三个页面各自的填充逻辑都不用改。
+  // 这样填充逻辑怎么换都不用改这里。
   var CHEVRON = '<svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 6 15 12 9 18"/></svg>';
+
+  // 🔴 代理组必须**每一页都在**（2026-11-29）。
+  // 原先是 dashboard / proxy-config 传 proxyNav:true 才有这组，其余 8 页没有 ——
+  // 实测切页时侧栏列表长度直接变：8 页 10 项、「总览」多 42px（组收起仍占位）、
+  // 「代理配置」多 366px（9 个代理全展开）。同一份菜单在不同页长得不一样，
+  // 就是老板说的「一点击不同菜单，菜单列表样式就变了」。
+  // 现在：组永远渲染、默认收起、展开状态记在 localStorage 里全站共用。
+  var PROXY_COLLAPSE_KEY = 'navProxyCollapsed';
+
+  function readProxyCollapsed() {
+    try {
+      var v = global.localStorage && global.localStorage.getItem(PROXY_COLLAPSE_KEY);
+      if (v === '0') return false;   // 只有明确记过「展开」才展开
+    } catch (e) { /* 隐私模式读不到存储：按默认收起走，不因为读不到就改变布局 */ }
+    return true;
+  }
+
+  function writeProxyCollapsed(collapsed) {
+    try {
+      if (global.localStorage) global.localStorage.setItem(PROXY_COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch (e) { /* 存不了就只在本次会话有效 */ }
+  }
 
   function proxyGroup(collapsed) {
     return '<div class="nav-group" data-collapsed="' + (collapsed ? '1' : '0') + '">' +
@@ -141,7 +163,7 @@
     // floor/sessions/skills/knowledge 是 12px，同一份菜单在两类页面之间整体上下错 4px。
     '#sidebarNav{padding:16px 12px}' +
     '#sidebarNav .nav-group-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:9px 12px;' +
-      'background:none;border:0;font:inherit;font-size:13px;color:var(--color-text-secondary,' +
+      'background:none;border:0;font:inherit;font-size:13px;line-height:1;color:var(--color-text-secondary,' +
       '#64748b);cursor:pointer;border-radius:8px;text-align:left}' +
     '#sidebarNav .nav-group-toggle:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));' +
       'color:var(--color-text,#111)}' +
@@ -159,7 +181,12 @@
     // proxy-config 页的同一份名单是 13px，切页时看着像「粗细变了」。
     '#sidebarNav .nav-item.proxy-nav-item{font-size:12px;padding-top:5px;padding-bottom:5px}' +
     // 基础项统一样式；active 只换底色 + 字重（不加边框/改 padding），避免点不同项时文字乱跳。
-    '#sidebarNav .nav-item{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;' +
+    // 🔴 flex:0 0 auto 是必需的（2026-11-29 实测）：侧栏是 flex 列，行是它的子项，
+    // 默认 flex-shrink:1 —— 内容比可视区高时，浏览器**压扁每一行**去凑高度，而不是
+    // 让侧栏滚动。1280×720 的窗口下 /sessions 每行从 36px 被压到 33px（整列少 57px），
+    // 而 /dashboard 因为总高度更大出现滚动条、行保持 36px ⇒ 同一份菜单在两个页面
+    // 高矮不同。行高必须是不变量，超出就滚动。
+    '#sidebarNav .nav-item{display:flex;flex:0 0 auto;align-items:center;gap:10px;height:36px;padding:0 12px;' +
       'margin:0;box-sizing:border-box;border-radius:8px;text-decoration:none;' +
       'font-size:13px;line-height:1;color:var(--color-text-secondary,#64748b);' +
       'background:transparent;transition:background-color .12s ease,color .12s ease}' +
@@ -200,7 +227,21 @@
     // 放在这里而不是某个页面的 <style>：proxy-config / logs 等独立页不加载 dashboard 的内嵌样式，
     // 只写一处会漏半个站（实测 proxy-config 的 ON 被挤成一个字母）。
     '#sidebarNav .proxy-nav-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '#sidebarNav .proxy-nav-item .nav-badge{flex:none;margin-left:6px}';
+    // 徽章样式原先只写在 dashboard.html 里 —— 别的页即便渲染出徽章也是裸 span（无边框无圆角）。
+    // 2026-11-29 收口到这份：徽章是侧栏的一部分，样式跟着导航走。
+    // min-width + 居中是给「状态未知」的占位符留位置：不占位的话，0.6 秒后徽章补上来
+    // 会把名字挤窄一截，看着像行在动。
+    '#sidebarNav .proxy-nav-item .nav-badge{flex:none;margin-left:6px;font-size:10px;font-weight:600;' +
+      'padding:1px 6px;border-radius:999px;border:1px solid var(--color-border,rgba(127,127,127,.3));' +
+      'color:var(--color-text-tertiary,#94a3b8);background:transparent;min-width:32px;' +
+      'text-align:center;box-sizing:border-box;' +
+      // 「—」「ON」「OFF」三种文案宽度不同，不定宽就会在状态到达时把名字挤窄 2px（实测 69→67）。
+      // 定宽后三态同宽，徽章只是换字，行不位移。
+      'font-variant-numeric:tabular-nums}' +
+    '#sidebarNav .proxy-nav-item .nav-badge.running{color:var(--color-success,#16a34a);' +
+      'border-color:var(--color-success,#16a34a)}' +
+    // 状态还没到 / 读不到：不画假 OFF，画一个压暗的占位，位置先占住
+    '#sidebarNav .proxy-nav-item .nav-badge.unknown{opacity:.5}';
 
   function injectNavStyles() {
     if (typeof document === 'undefined') return;
@@ -239,7 +280,8 @@
         navHtml += linkItem(it, current);
         // 代理列表挂在「代理配置」下面：它导航到的就是这一页的子状态，
         // 放到末尾会和「设置」抢位置，读起来像另一个分组的开头。
-        if (it.id === 'proxy' && opts.proxyNav) navHtml += proxyGroup(opts.proxyCollapsed === true);
+        // 默认全站渲染（见 proxyGroup 上方注释）；只有显式传 proxyNav:false 才不出。
+        if (it.id === 'proxy' && opts.proxyNav !== false) navHtml += proxyGroup(readProxyCollapsed());
       });
     });
     navHtml += linkItem(SETTINGS_ITEM, current);
@@ -249,7 +291,13 @@
       buildFooter();
 
     var navEl = sidebar.querySelector('#sidebarNav');
-    if (opts.proxyNav) wireProxyGroup(sidebar);
+    if (opts.proxyNav !== false) {
+      wireProxyGroup(sidebar);
+      // 数据与渲染都归这里（2026-11-29）：此前 dashboard / proxy-config / logs / views/overview
+      // 各有一份实现，四份同时往 #proxyNavItems 写，后跑的覆盖先跑的 —— 于是同一份名单
+      // 在不同页有徽章/没徽章、全名/短名各不相同。现在页面一律不许再写这个容器。
+      loadProxyNav(current);
+    }
     fillSidebarVersion();
 
     // 主题三态切换器：全站唯一主题入口，点击直接走 MPTheme.set
@@ -281,6 +329,9 @@
         group.setAttribute('data-collapsed', collapsed ? '0' : '1');
         toggle.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
         body.hidden = !collapsed;
+        // 展开状态全站共用：在「日志」页展开了，切到「设置」还是展开的。
+        // 不记这一步的话，每次换页布局都会跳回来，正是「菜单样式老在变」的那一半。
+        writeProxyCollapsed(!collapsed);
       });
     }
 
@@ -295,6 +346,111 @@
       body.dataset.observed = '1';
       new MutationObserver(sync).observe(body, { childList: true });
     }
+  }
+
+  // ===== 代理名单：全站唯一实现（2026-11-29 收口）=====
+  // 收口前有四份实现同时往 #proxyNavItems 写：views/overview.js（带徽章 + 短名）、
+  // dashboard.html（同名函数，也被 init 调用过）、logs.html（无徽章 + 全名，容器根本不存在
+  // ⇒ 死代码）、proxy-config.html（带当前项高亮）。谁最后跑谁赢，于是同一份名单在
+  // 「总览」有 ON/OFF、「日志」没有，「代理配置」还多一个 active —— 这就是侧栏看着
+  // 每页不一样的内容侧根因。
+  //
+  // 现在只认两个只读来源，都不写死任何代理名（名单会随安装/配置变）：
+  //   /api/proxy-configs → 有哪些代理、展示叫什么、顺序
+  //   /api/status        → 运行中/未运行；读不到就不画徽章（不画一个假的 OFF）
+  var proxyEntries = null; // [{ name, label, icon, running: true|false|null }]
+
+  function proxyIcon(name) {
+    var m = (global.MPIcons && global.MPIcons.proxies) || {};
+    return (m[name] && m[name].icon) || '';
+  }
+
+  // 侧栏窄（192px）后 "Codex Proxy" 会被截成 "Codex P..."。这些本来都是代理，
+  // " Proxy" 后缀不带信息；完整名仍在 data-tooltip 里。
+  function shortProxyLabel(s) {
+    return String(s == null ? '' : s).replace(/ Proxy$/, '');
+  }
+
+  function currentProxyFromUrl() {
+    try {
+      if ((global.location.pathname || '').indexOf('proxy-config') === -1) return '';
+      return new URLSearchParams(global.location.search).get('proxy') || '';
+    } catch (e) { return ''; }
+  }
+
+  function paintProxyItems() {
+    var body = document.getElementById('proxyNavItems');
+    var toggle = document.getElementById('proxySectionLabel');
+    if (!body) return;
+    var list = proxyEntries || [];
+    if (!list.length) {
+      if (toggle) toggle.style.display = 'none';
+      body.innerHTML = '';
+      return;
+    }
+    if (toggle) toggle.style.display = '';
+    var at = currentProxyFromUrl();
+    body.innerHTML = list.map(function (e) {
+      var active = !!at && at === e.name;
+      // 状态未知也要占住徽章位（画压暗的「—」），否则徽章晚到会把名字挤窄，行在动
+      var badge = e.running === null
+        ? '<span class="nav-badge unknown" title="状态未取到">—</span>'
+        : '<span class="nav-badge ' + (e.running ? 'running' : 'stopped') + '">' +
+          (e.running ? 'ON' : 'OFF') + '</span>';
+      return '<a href="/proxy-config?proxy=' + encodeURIComponent(e.name) + '"' +
+        ' class="nav-item proxy-nav-item' + (active ? ' active' : '') + '"' +
+        ' data-proxy="' + esc(e.name) + '" data-tooltip="' + esc(e.label) + '" tabindex="0"' +
+        (active ? ' aria-current="page"' : '') + '>' +
+        '<span class="nav-icon">' + e.icon + '</span>' +
+        '<span class="proxy-nav-name">' + esc(e.label) + '</span>' + badge +
+        '</a>';
+    }).join('');
+  }
+
+  function loadProxyNav() {
+    var body = document.getElementById('proxyNavItems');
+    if (!body || typeof global.fetch !== 'function') return;
+    function askStatus() {
+      return global.fetch('/api/status')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    }
+    global.fetch('/api/proxy-configs')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (cfg) {
+        var names = Object.keys(cfg || {});
+        proxyEntries = names.map(function (n) {
+          var c = cfg[n] || {};
+          return { name: n, label: shortProxyLabel(c.name || n), icon: proxyIcon(n), running: null };
+        });
+        paintProxyItems();
+        // 徽章后到：名单先出（侧栏不被 /api/status 拖慢），状态回来再补一次。
+        return askStatus()
+          .then(applyProxyStatus)
+          // 一次失败先重试一次：面板侧栏不该因为一次网关抖动就把整列徽章留在「—」，
+          // 而侧栏又是唯一在每页都显示状态的地方（读不到和「没在跑」必须分得开）。
+          .catch(function () {
+            return new Promise(function (res) { setTimeout(res, 1200); })
+              .then(askStatus).then(applyProxyStatus)
+              // 两次都读不到 = 保留名单、徽章留在「—」。不画假 OFF。
+              .catch(function () {});
+          });
+      })
+      .catch(function () {
+        // 名单读不到：整组不展示（不画空组占位，也不编造代理名）
+        proxyEntries = null;
+        paintProxyItems();
+      });
+  }
+
+  // 页面自己刷新 /api/status 之后（总览 10 秒一轮、代理配置点刷新），把新状态交给侧栏，
+  // 只重画徽章、不再发请求。这样「状态从哪来」仍然只有页面一处，渲染仍只有这里一处。
+  function applyProxyStatus(st) {
+    if (!proxyEntries || !st) return;
+    proxyEntries.forEach(function (e) {
+      var s = st[e.name];
+      e.running = s && typeof s.running === 'boolean' ? s.running : null;
+    });
+    paintProxyItems();
   }
 
   function buildBrand() {
@@ -382,6 +538,8 @@
 
   global.renderNav = renderNav;
   global.syncThemeSwitch = syncThemeSwitch;
+  // 侧栏代理徽章的更新入口：页面刷新完 /api/status 后调它，不要自己重画 #proxyNavItems。
+  global.MPNavProxyStatus = applyProxyStatus;
   // dashboard 用它渲染页内 tab：子视图清单只有这一份，页面不再自己抄一遍
   global.MPSpaViews = SPA_VIEWS;
 })(window);

@@ -726,12 +726,6 @@ body {
 (function() {
   'use strict';
 
-  // ===== Configuration =====
-  // 2026-10-27 收口 PROXY_CONFIGS 多副本：不再硬编码，改为启动时从服务端
-  // GET /api/proxy-configs 拉取（buildProxyConfigs() 为唯一真源）；icon/iconClass 由
-  // icons.js 的 window.MPIcons.proxies[name] 解析。见 fetchProxyConfigs()。
-  var PROXY_CONFIGS = {};
-
   // ===== State =====
   var autoRefreshInterval = null;
   var allLogs = [];
@@ -1321,80 +1315,18 @@ body {
     }
   }
 
-  // ===== Dynamic Proxy Nav =====
-  function renderDynamicProxyNav(proxyNames) {
-    var container = document.getElementById('proxyNavItems');
-    if (!container) return;
-    var label = document.getElementById('proxySectionLabel');
-    if (label) label.style.display = proxyNames.length > 0 ? '' : 'none';
-
-    if (proxyNames.length === 0) {
-      container.innerHTML = '<div class="nav-item" style="color:var(--color-text-tertiary);font-size:12px;padding:4px 12px;">暂无代理</div>';
-      return;
-    }
-
-    container.innerHTML = proxyNames.map(function(name) {
-      var config = PROXY_CONFIGS[name] || { name: name, icon: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>' };
-      return '<a href="proxy-config.html?proxy=' + name + '" class="nav-item proxy-nav-item" data-proxy="' + esc(name) + '" data-tooltip="' + esc(config.name) + '" tabindex="0">' +
-        '<span class="ico nav-icon">' + config.icon + '</span>' +
-        esc(config.name) +
-        '</a>';
-    }).join('');
-  }
-
-  // 2026-10-27 收口 PROXY_CONFIGS 多副本：从服务端单一真源拉取，替代硬编码副本。
-  // 服务端 GET /api/proxy-configs 返回状态字段（name/port/defaultVersion），
-  // 图标由 icons.js（决策 E 全站单一图标源）的 window.MPIcons.proxies[name] 解析。
-  function fetchProxyConfigs() {
-    return fetch('/api/proxy-configs')
-      .then(function (res) { return res.json(); })
-      .then(function (serverCfg) {
-        PROXY_CONFIGS = {};
-        var proxyIcons = (window.MPIcons && window.MPIcons.proxies) || {};
-        for (var name in serverCfg) {
-          if (!serverCfg.hasOwnProperty(name)) continue;
-          var s = serverCfg[name];
-          var pi = proxyIcons[name] || {};
-          PROXY_CONFIGS[name] = {
-            name: s.name,
-            port: s.port,
-            defaultVersion: s.defaultVersion,
-            icon: pi.icon || '',
-            iconClass: pi.iconClass || name
-          };
-        }
-      })
-      .catch(function () { /* 拉取失败不阻塞 */ });
-  }
-
   // ===== Initialize =====
   function init() {
     initDarkMode();
-    fetchProxyConfigs().then(function() {
-    // 版本号已收口到 nav.js 的 fillSidebarVersion()（2026-11-14）：
-    // 侧栏 #sidebarVersion 由 renderNav 重建，页面填进去的值会被下一次渲染冲掉，
-    // 所以取数与填充归 nav.js 一处。这里原来那段 fetch + versionCache 只写不读，一并删掉。
-
-    // Load dynamic proxy nav
-    fetch('/api/installed')
-      .then(function(res) {
-        if (!res.ok) throw new Error();
-        return res.json();
-      })
-      .then(function(names) {
-        if (names && names.length > 0) renderDynamicProxyNav(names);
-        else throw new Error();
-      })
-      .catch(function() {
-        renderDynamicProxyNav(Object.keys(PROXY_CONFIGS));
-      });
+    // 版本号归 nav.js 的 fillSidebarVersion()（2026-11-14）；侧栏代理名单也归 nav.js
+    // （2026-11-29）。本页原先那套 PROXY_CONFIGS + fetchProxyConfigs + renderDynamicProxyNav
+    // 只服务于侧栏，容器从来没被 nav.js 建出来过（本页不传 proxyNav）⇒ 一直是死代码，删。
 
     // Load logs
     loadLogs();
 
     // Load M3 常见问题面板
     loadErrorPatterns();
-    });
    }
 
   // 轮询直到 states.js 就绪再跑 init()（与 context.html 同款守卫）：

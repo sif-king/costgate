@@ -1053,19 +1053,6 @@
       'workbuddy-shim': 'WorkBuddy Shim',
     };
 
-    // 图标与 dashboard PROXY_CONFIGS 逐一对齐（单一 SVG 图标语言，避免两套并存）
-    var proxyIconMap = {
-      codex: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>',
-      hermes: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
-      cursor: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
-      claude: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h16M6 4h12l-2 16H8L6 4z"/><circle cx="12" cy="9" r="1"/></svg>',
-      dsh: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>',
-      opencode: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-      generic: '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>',
-      'opencode-free': '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l7 4v8l-7 4-7-4V6l7-4z"/><polyline points="9 12 11.5 14.5 16 9"/></svg>',
-      'workbuddy-shim': '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    };
-
     var proxyColorMap = {
       // B: 使用令牌层定义的代理色，避免硬编码（颜色令牌化）
       // codex/hermes 有专属代理色令牌；其余回落主色令牌（不新增硬编码）
@@ -1118,57 +1105,11 @@
     // 面板可配置 = 有管理 API 前缀（cursor 走 /admin-api，其余 /api；无前缀的 2 个不支持）
     function proxySupportsPanel(name) { return !!proxyPrefix(name); }
 
-    // ===== 代理侧栏列表（与 dashboard 同源）=====
-    // 来源与 dashboard 的 loadInstalledProxies() 完全一致：先 /api/installed，取不到再回落本地映射的 key。
-    // 这样两边永远不会再出现「dashboard 9 个、proxy-config 3 个」的不一致。
-    var allProxyStatus = {};   // /api/status 全量状态（各代理 running），供徽标使用
-    var installedProxyNames = [];
-
-    function loadInstalledProxies() {
-      return fetch('/api/installed')
-        .then(function (res) { if (!res.ok) throw new Error(); return res.json(); })
-        .then(function (names) { if (names && names.length > 0) return names; throw new Error(); })
-        .catch(function () { return Object.keys(proxyDisplayNameMap); });
-    }
-
-    // 时序竞争修复：renderNav 在文档末尾执行，而 /api/installed 可能先返回。
-    // 早到的那次渲染不能丢 —— 先存起来，等 nav.js 派发 mp-nav-rendered 再补渲染。
-    var pendingProxyNames = null;
-
-    function renderDynamicProxyNav(proxyNames) {
-      if (proxyNames) pendingProxyNames = proxyNames;
-      var container = document.getElementById('proxyNavItems');
-      if (!container) return;   // 容器还没建好：等 mp-nav-rendered 事件来叫我们再画
-      var names = pendingProxyNames || [];
-      installedProxyNames = names;
-      var label = document.getElementById('proxySectionLabel');
-      if (label) label.style.display = names.length > 0 ? '' : 'none';
-
-      if (names.length === 0) {
-        container.innerHTML = '<div class="nav-item" style="color:var(--color-text-tertiary);font-size:12px;padding:4px 12px;">暂无代理</div>';
-        return;
-      }
-
-      container.innerHTML = names.map(function (name) {
-        var st = allProxyStatus[name];
-        var running = !!(st && st.running);
-        var isCurrent = (name === currentProxyName);
-        return '<a href="proxy-config.html?proxy=' + encodeURIComponent(name) + '" class="nav-item proxy-nav-item' +
-          (isCurrent ? ' active' : '') + '" data-proxy="' + esc(name) + '"' +
-          ' data-tooltip="' + esc(proxyDisplayNameMap[name] || name) + '" tabindex="0"' +
-          (isCurrent ? ' aria-current="page"' : '') + '>' +
-          '<span class="nav-icon">' + (proxyIconMap[name] || '') + '</span>' +
-          '<span class="proxy-nav-name">' + esc((proxyDisplayNameMap[name] || name).replace(/ Proxy$/, '')) + '</span>' +
-          '<span class="nav-badge ' + (running ? 'running' : 'stopped') + '">' + (running ? 'ON' : 'OFF') + '</span>' +
-          '</a>';
-      }).join('');
-    }
-
-    // nav.js 在文档末尾才建好 #proxyNavItems。若 /api/installed 先回来了，
-    // 那次渲染只是暂存 —— 这里等容器就绪的事件一到就补画，避免代理列表时有时无。
-    document.addEventListener('mp-nav-rendered', function () {
-      if (pendingProxyNames) renderDynamicProxyNav(pendingProxyNames);
-    });
+    // 侧栏的代理名单已收进 nav.js（2026-11-29）：本页原来这套
+    // loadInstalledProxies / renderDynamicProxyNav / allProxyStatus / pendingProxyNames
+    // 与 dashboard、logs、views/overview 四份实现同写 #proxyNavItems，谁最后跑谁赢，
+    // 于是同一份名单在不同页有徽章/没徽章、有 active/没 active。
+    // 现在本页只读自己的 /api/status 供页面内容用，侧栏徽章交给 MPNavProxyStatus()。
 
     // 已落地 Responses API 协议翻译（l2/responses-translate.js + 各 proxy handleTranslatedResponses）
     // 的代理集合。hermes 是 Python、cursor 是 TS 构建产物，翻译层未同步过去——不露死开关。
@@ -1218,8 +1159,6 @@
       // 两者成功路径内部已自行重绘（空则空态、有则列表）；读失败由各自 catch 呈现。
       loadProviders();
       loadModelsData();
-      // 代理侧栏列表（9 个，与 dashboard 同源）：异步，等 renderNav 建好 #proxyNavItems 后再填
-      loadInstalledProxies().then(renderDynamicProxyNav);
     }
 
     // ==================== P4: Dynamic Tabs ====================
@@ -1442,10 +1381,8 @@
         if (res.ok) {
           hideOfflineBanner();
           var data = await res.json();
-          // 存全量状态（各代理 running），供侧栏 9 个代理的 ON/OFF 徽标使用；
-          // 徽标刷新一次即可，避免为 9 个代理各发一次请求。
-          allProxyStatus = data || {};
-          if (installedProxyNames.length) renderDynamicProxyNav(installedProxyNames);
+          // 侧栏 9 个代理的 ON/OFF 徽标：把刚取到的状态交给 nav.js 重画，不自己拼 DOM。
+          if (window.MPNavProxyStatus) window.MPNavProxyStatus(data);
           if (data[currentProxyName]) {
             var st = data[currentProxyName];
             isRunning = st.running;
@@ -2549,10 +2486,9 @@
 <script src="./states.js"></script>
 <script src="./gatebar.js"></script>
   <script>
-    // proxyNav:true —— 渲染 #proxyNavItems 动态代理容器。
-    // 必须开：统一导航（renderNav）会接管 #sidebarNav，此前 proxy-config 自带的 3 个代理链接
-    // 会被覆盖；开了 proxyNav 后由 renderDynamicProxyNav() 回填 9 个代理（与 dashboard 同源）。
-    if(window.renderNav){renderNav(document.getElementById('sidebarNav'),{current:'proxy-config',proxyNav:true});}
+    // 统一导航接管 #sidebarNav；代理名单容器与填充都在 nav.js 里（2026-11-29 收口），
+    // 本页不再自己回填。#proxy=xxx 由 nav.js 读 URL 标 active（原来只有本页标得出来）。
+    if(window.renderNav){renderNav(document.getElementById('sidebarNav'),{current:'proxy-config'});}
   </script>
 </body>
 </html>
