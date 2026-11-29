@@ -99,7 +99,7 @@
          if (budUnconfigured) {
            budInfo.innerHTML = MPStates.empty({
              title: '未配置预算 · 零行为变更',
-             hint: '建本机预算文件（hardCap > 0）后刷新即可看到判级；该文件只负责显示，是否真拦截由预算开关控制（默认关）。'
+             hint: '建本机预算文件（hardCap > 0）后刷新即可看到判级。这里只判级、不拦截请求——拦截要另开预算门控并接进转发链路，当前默认关。'
            });
          } else {
            budInfo.innerHTML = MPStates.error({

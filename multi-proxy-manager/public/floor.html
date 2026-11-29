@@ -18,11 +18,13 @@
   /* 一屏 floor：一格 = 一个上游。纯 CSS/SVG 够，不引渲染引擎。 */
   body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
   .layout { display: flex; min-height: 100vh; }
-  .sidebar { width: 220px; flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  /* 2026-11-28：宽度写死 220px 是这里独有的，其余 9 页走 var(--sidebar-width) 的 208px，
+     来回点菜单会看到侧栏忽宽忽窄。统一成变量，真源 tokens/colors_and_type。 */
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  /* 2026-11-28：删掉 .sidebar-nav a / a:hover / a.active 三条。
+     它们是「点进实时盘面时菜单变蓝底、宽度 219px」的真凶（`.sidebar-nav a.active`
+     特异性 0,2,1 压过了 nav.js 的 .nav-item.active）。样式统一在 nav.js，本页不再定义。 */
   .sidebar-nav { padding: 12px; }
-  .sidebar-nav a { display: block; padding: 8px 12px; border-radius: 8px; color: var(--color-text); text-decoration: none; font-size: 13px; margin-bottom: 2px; }
-  .sidebar-nav a:hover { background: var(--color-bg-secondary, #eef0f3); }
-  .sidebar-nav a.active { background: var(--color-primary); color: #fff; font-weight: 600; }
   .main { flex: 1; padding: 24px 28px; min-width: 0; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
   .head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }

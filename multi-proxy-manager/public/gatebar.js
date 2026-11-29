@@ -44,8 +44,9 @@
 
   var STYLE_ID = 'mp-gatebar-style';
   var CSS =
-    '.mp-gatebar{border:1px solid var(--color-border);border-radius:10px;padding:12px 14px;' +
-    'margin-bottom:14px;background:var(--color-bg-secondary)}' +
+    // 2026-11-28：说明行移进折叠区后，首屏只剩一行头，padding 随之收紧（12 → 8）。
+    '.mp-gatebar{border:1px solid var(--color-border);border-radius:10px;padding:8px 12px;' +
+    'margin-bottom:12px;background:var(--color-bg-secondary)}' +
     '.mp-gatebar .gate-bar-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;' +
     'font-size:13px;font-weight:600;color:var(--color-text)}' +
     '.mp-gatebar .gateway-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}' +
@@ -77,7 +78,9 @@
     '.mp-gatebar .gate-chip.gate-chip-unknown{border-style:dashed}' +
     '.mp-gatebar .gate-chip.gate-chip-shadow{border-color:var(--color-warning);color:var(--color-warning-deep,#92400e);' +
     'background:var(--color-warning-light,#fef3c7)}' +
-    '.mp-gatebar .gate-chip-lead .lsub{font-size:10px;color:var(--color-text-tertiary)}' +
+    // 2026-11-28：10px → 11px。chip 副文是给人读的运行证据（"真入账 1108 笔"），
+    // 不是角标；10px 在 2x 屏上仍偏小。只升一级，chip 宽度留有余量。
+    '.mp-gatebar .gate-chip-lead .lsub{font-size:11px;color:var(--color-text-tertiary)}' +
     '.mp-gatebar .gate-bar-toggle{font-size:12px;color:var(--color-primary);cursor:pointer;' +
     'background:none;border:none;padding:0;text-decoration:underline;margin-left:auto}' +
     // 🔴 table-layout:fixed 是必需的：默认 auto 布局下「运行痕迹」列会被最长的
@@ -371,12 +374,12 @@
         : '<span class="gate-bar-pill">灰度中 ' + esc(sum.optInOn != null ? sum.optInOn : sum.on) +
             '/' + esc(sum.optInTotal) + '</span>';
 
-      // 默认折叠态的一句人话。纪律不能丢：未开启 ≠ 没做（折叠只藏视觉，不删这句口径）。
+      // 这句现在在折叠区里（2026-11-28 移入），所以不再说「点右边看明细」——
+      // 读者已在明细里，要回答的是「这些没开的项该不该慌」。
       var note = sum.stock
-        // 2026-11-28：口径一个不删（未开启 ≠ 没做 是这块存在的理由），只砍掉解释性的后半句——
-        // 「日常使用不用管」「想查某项开没开、怎么开」都是读者看一眼按钮就懂的事。
-        ? '默认关着是正常的，<b>未开启 ≠ 没做</b>。点右边看明细。'
-        : '已开启 ' + esc(sum.on) + ' / ' + esc(sum.total) + '；其余默认关着，不是缺失。点右边看明细。';
+        // 口径一个不删（未开启 ≠ 没做 是这块存在的理由），只砍解释性长句。
+        ? '门控默认关着，<b>未开启 ≠ 没做</b>。每一项下面列了环境变量、当前状态和运行痕迹。'
+        : '已开启 ' + esc(sum.on) + ' / ' + esc(sum.total) + '；其余默认关着，不是缺失。';
 
       // 全部技术 chip（折叠区；影子=琥珀、开=绿、关=灰、未知=虚线）。
       var chips = list.map(function (g) {
@@ -451,12 +454,14 @@
           pill +
           '<button class="gate-bar-toggle" type="button" data-gate-toggle>' + esc(toggleText) + '</button>' +
         '</div>' +
-        '<div class="gate-bar-note">' + note + '</div>' +
         // 折叠区：DOM 始终存在，display 由 data-expanded + CSS 控制。未开启项不会被过滤掉。
         // 首屏降噪（2026-11-25）：16 格技术矩阵从首屏移进折叠区。格阵仍在 DOM 里、
         // 数量与明细表行数仍一一对应（E2E 的「一格一项」守卫照旧成立），只是默认不展示，
         // 普通用户首屏只看到 3 个用户语言姿态 + 一句「日常不用管」。
         '<div class="mp-gatebar-expand">' +
+          // 2026-11-28：这句原来常驻首屏，占掉一整个行高（约 25px），而它要回答的是
+          // 「看到后面这些没开的项该不该慌」——只有展开了才需要回答，所以跟着明细进来。
+          '<div class="gate-bar-note">' + note + '</div>' +
           gateMatrix(list) +
           gmLegend() +
           '<div class="gate-bar-list">' + chips + '</div>' +

@@ -52,13 +52,32 @@ function countRequests(page, pattern) {
 // 为什么必须有这一闸：init 里 loadStatus 排在 checkAuth → fetchProxyConfigs 之后，
 // 慢一点就会晚到几百毫秒。若在它之前开始计数，「关掉之后有没有偷跑」会把这次正常首屏
 // 加载算进去 —— 那是**假红**（本仓栽过的两类假绿的反面，一样要防）。
-// 判据用统计卡是否还在转圈：它由 loadStatus 的渲染结果决定，不靠固定 sleep。
-async function waitFirstPaint(page) {
-  await page.waitForFunction(() => {
-    const el = document.getElementById('proxyStatusCount');
-    if (!el) return false;
-    return !el.querySelector('.loading-spinner') && el.textContent.trim() !== '';
-  }, null, { timeout: 30000 });
+//
+// 🔴 只看 DOM 是不够的（2026-11-29 实测）：dashboard.html 里 `#proxyStatusCount` 的
+// 初始 HTML 就是一个「-」，非空、也不带 spinner。页面一 DOMContentLoaded 它就算
+// 「画完了」，而 init 的 loadStatus 还没发出去 —— 实测晚 298ms。于是基线取到 0 次，
+// 那次正常首屏请求被记成「关掉后偷跑 1 次」，这条用例随机假红（单跑三次红一次）。
+// 现在判据是两件事同时成立：① 至少真的发出过一次 /api/status；② 连续 1.2s 没有新的
+// —— 既等到首屏落地，也不给「略晚一点的第二次首屏取数」留窗口。
+// 1.2s 远小于 5 秒档，真偷跑（定时器被重建）照样会被 6.5s 窗口抓到，守卫没有变松。
+async function waitFirstPaint(page, statusCalls, quietMs = 1200) {
+  const deadline = Date.now() + 30000;
+  let lastCount = -1;
+  let lastChange = Date.now();
+  while (Date.now() < deadline) {
+    const painted = await page.evaluate(() => {
+      const el = document.getElementById('proxyStatusCount');
+      if (!el) return false;
+      return !el.querySelector('.loading-spinner') && el.textContent.trim() !== '';
+    });
+    if (statusCalls.length !== lastCount) {
+      lastCount = statusCalls.length;
+      lastChange = Date.now();
+    }
+    if (painted && statusCalls.length >= 1 && Date.now() - lastChange >= quietMs) return;
+    await page.waitForTimeout(100);
+  }
+  throw new Error('30 秒内首屏 /api/status 既没落地、也没安静下来（可能是请求风暴或页面没起来）');
 }
 
 test('自动刷新要跨 tab 活着：去别的页再回来，数字仍按间隔刷新（开关亮着就必须真在刷）', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
@@ -116,7 +135,7 @@ test('自动刷新「关掉」要记住：拨开关关掉后刷新页面，仍�
   // 控件在「概览」页里，先切过去。
   await page.click('#viewTabs .section-tab[data-page="dashboard"]');
   await expect(page.locator('#page-dashboard')).toHaveClass(/active/, { timeout: 15000 });
-  await waitFirstPaint(page);
+  await waitFirstPaint(page, statusCalls);
 
   const toggle = page.locator('#autoRefreshToggle');
   await expect(toggle, '默认应是开着的').toBeChecked({ timeout: 15000 });
@@ -143,7 +162,7 @@ test('自动刷新「关掉」要记住：拨开关关掉后刷新页面，仍�
 
   // 判据落在**行为**上而不是内部变量上：就算探针被别的东西改名/遮住，这条也照样有效。
   // 基线必须等到「刷新后首屏自己那次取数」落地才算数（否则会把正常首屏算成偷跑）。
-  await waitFirstPaint(page);
+  await waitFirstPaint(page, statusCalls);
   const baseline = statusCalls.length;
   await page.waitForTimeout(6500);
   const extra = statusCalls.length - baseline;

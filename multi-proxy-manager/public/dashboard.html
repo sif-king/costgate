@@ -220,16 +220,11 @@
 .toggle-switch input:checked + .toggle-slider { background: var(--color-success); }
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
 
-/* ── 侧栏分组：三段视觉块（页面 nav / 仪表盘视图 / 代理服务），治「菜单好几套」── */
-#sidebarNav .nav-label {
-  font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--color-text-tertiary);
-  padding: 16px 12px 4px;
-  border-top: 1px solid var(--color-border);
-  margin-top: 8px;
-}
-#sidebarNav .nav-label:first-child { border-top: none; margin-top: 4px; padding-top: 8px; }
-#sidebarNav .nav-item.proxy-nav-item { padding: 5px 12px; font-size: 12px; color: var(--color-text-secondary); }
+/* ── 侧栏样式已全部收进 nav.js 的 NAV_CSS（ID 作用域）。
+   2026-11-28 实测：这条原来写在这里，靠 `#sidebarNav .nav-label` 压过 nav.js，
+   导致 dashboard 的分组区比其余 9 页高 1px（border-top）、首项位置差 4px；
+   代理项字号也只在这里是 12px，proxy-config 页是 13px。
+   通用样式一律去 nav.js 改，本文件不再定义侧栏。 ── */
 /* 代理名单行省略：192px 侧栏下 "Codex Proxy" 放不下时会换成三行（名字/Proxy/ON）。
    名字占满剩余宽度并 ellipsis，badge 固定不被压缩。完整名字在 data-tooltip 里。 */
 #sidebarNav .nav-item.proxy-nav-item .proxy-nav-name {
@@ -569,6 +564,35 @@
   margin: 0; padding: 0; background: transparent; border: 0; height: auto;
 }
 
+/* 「今天」页头与筛选条合并成一行（2026-11-28）。原来两行各自带外边距，
+   顶部空掉约 100px 才见到第一个数字。 */
+.today-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.today-tools { display: flex; align-items: center; gap: 8px; }
+.today-mode { font-size: 12px; color: var(--color-text-tertiary); }
+/* 标题字号不在这里改：dashboard 七个页内视图统一 24px（--fs-3xl），
+   只把「今天」压成 20px 会变成同一页里两套标题。省下的 4px 不值这条不一致。 */
+
+/* 「今天还没有请求」这类说明用一行灰字，不用警告条：
+   警告色只留给真出问题（读失败、服务离线），否则一条提示就把告警的份量用完了。 */
+.today-banner {
+  background: transparent; border: 0;
+  color: var(--color-text-tertiary);
+  padding: 0 2px; margin-bottom: 10px; font-size: 12px; gap: 6px;
+}
+.today-banner .offline-banner-icon svg { width: 13px; height: 13px; opacity: .5; }
+
+/* 列表行（今天页「按 agent 分」）：一行一实体，行间一条线，不各自成卡。
+   参考 magpie 的 .list/.row：整块一张卡，行本身没有圆角和底色。 */
+.today-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 4px; border-top: 1px solid var(--color-border);
+}
+.today-row:first-child { border-top: 0; }
+.today-row:hover { background: var(--color-bg-secondary); }
+
 .ov-kpi .hig-stat-card {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 14px;
@@ -758,20 +782,21 @@
        排序原则：用量在费用前面。本地全走免费池时 cost 恒为 0，
        把 0 元放头版等于骗人，先给请求数与 tokens。 -->
   <div class="page active" id="page-today">
-    <div class="page-header">
+    <!-- 2026-11-28：原来「标题」和「日期/刷新」各占一行，中间夹两处外边距，
+         空出约 100px 只放一个 24px 的字。合并成一行：标题在左，控件在右。 -->
+    <div class="page-header today-head">
       <h1 class="page-title">今天</h1>
-    </div>
-
-    <div class="filter-bar">
-      <select class="form-select" id="todayDayPicker" aria-label="选择日期" onchange="loadTodayPage(this.value)">
-        <option value="">今天</option>
-      </select>
-      <button class="btn btn-outline btn-sm" type="button" onclick="loadTodayPage(document.getElementById('todayDayPicker').value)">刷新</button>
-      <span id="todayModeHint" style="font-size:12px;color:var(--color-text-tertiary);"></span>
+      <div class="today-tools">
+        <span id="todayModeHint" class="today-mode"></span>
+        <select class="form-select" id="todayDayPicker" aria-label="选择日期" onchange="loadTodayPage(this.value)">
+          <option value="">今天</option>
+        </select>
+        <button class="btn btn-outline btn-sm" type="button" onclick="loadTodayPage(document.getElementById('todayDayPicker').value)">刷新</button>
+      </div>
     </div>
 
     <!-- 读失败 / 今天为空时的说明条。读失败绝不渲染成"今天没花钱"——那是最危险的一种假绿 -->
-    <div class="offline-banner hidden" id="todayBanner" role="status" style="margin-bottom:16px;">
+    <div class="offline-banner today-banner hidden" id="todayBanner" role="status">
       <span class="offline-banner-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
       <span id="todayBannerText"></span>
     </div>
@@ -955,8 +980,8 @@
     <div class="hig-card">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">Provider 健康</div>
-          <div class="hig-card-subtitle" id="phSubtitle">只观察、不改行为</div>
+          <div class="hig-card-title">Provider 失败记录</div>
+          <div class="hig-card-subtitle" id="phSubtitle">建议隔离 · 不改行为；不是网关熔断状态</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -1070,12 +1095,38 @@
       </div>
     </div>
 
+    <!-- Circuit Breaker（2026-11-28）：
+         数据源是 /api/status 里每个代理 rawHealth.circuit（18790 等代理 /health 的字段）。
+         与下面「Provider 失败记录」不同源：后者是 manager 自己的失败计数（建议隔离），
+         这里是代理进程里真正的 per-provider 熔断器。两者不可互相替代，所以分卡展示。
+         不新增后端端点：/api/status 已带全量 rawHealth，重复造端点只会多一个真源。 -->
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">网关熔断器
+            <span class="cstat" id="circuitSummary">读取中</span>
+          </div>
+          <div class="hig-card-subtitle">代理进程内的真实熔断状态；与下方「Provider 失败记录」不是同一套</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="health-row health-row-header">
+          <span class="health-provider">代理</span>
+          <span style="flex:1;font-size:11px;color:var(--color-text-tertiary);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">熔断器</span>
+          <span style="min-width:120px;font-size:11px;color:var(--color-text-tertiary);font-weight:600;text-align:right;">状态 / 统计</span>
+        </div>
+        <div id="healthCircuitList">
+          <div class="empty-state"><div class="empty-text">正在读取熔断状态...</div></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Provider Health -->
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">Provider 健康</div>
-          <div class="hig-card-subtitle" id="healthPagePhSubtitle">只观察、不改行为</div>
+          <div class="hig-card-title">Provider 失败记录</div>
+          <div class="hig-card-subtitle" id="healthPagePhSubtitle">建议隔离 · 不改行为；不是网关熔断状态</div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -1228,7 +1279,7 @@
   <div class="page" id="page-cost">
     <div class="page-header">
       <h1 class="page-title">成本</h1>
-      <p class="page-subtitle">余额与预算为实时；本月累计为模拟值</p>
+      <p class="page-subtitle">余额为实时查询；预算为判级快照，只显示不拦截请求</p>
     </div>
     <details style="margin-bottom:16px;padding:8px 14px;border-radius:8px;font-size:12px;line-height:1.6;background:var(--color-bg-secondary);border:1px solid var(--color-border);color:var(--muted-foreground);">
       <summary style="cursor:pointer;">这些数字是怎么来的？</summary>
@@ -1256,7 +1307,7 @@
     <div class="hig-card">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">当前周期预算判级</div>
+          <div class="hig-card-title">当前周期预算判级 <span class="hig-card-subtitle" style="margin-left:6px;">只判级 · 不拦截请求</span></div>
         </div>
       </div>
       <div class="hig-card-body">
@@ -1316,6 +1367,13 @@
     </div>
     <div id="shadowAlert" class="banner" style="display:none;"></div>
     <div class="shadow-grid" id="shadowGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+    <!-- 2026-11-28：模型白名单（routing-policy）只读状态。数据源 /api/status 的
+         rawHealth.routingPolicy，不新建端点。上面是「能力地图预演」，这里是「白名单机制开没开」，
+         两者不同层；门控默认关=不生效，必须写明，不能让人以为配了文件就拦得住。 -->
+    <details id="routingPolicyWrap" style="margin-top:16px;font-size:12.5px;">
+      <summary style="cursor:pointer;color:var(--color-text-secondary);">模型白名单（routing-policy）当前状态</summary>
+      <div id="routingPolicyList" style="margin-top:8px;color:var(--color-text-tertiary);">展开时读取...</div>
+    </details>
     <p class="page-subtitle" style="margin-top:18px;font-size:12px;color:var(--color-text-tertiary);">
       观察态下的路由预演：只算决策、不发请求。切到 reject 之前，用它确认每个能力标签都有 adapter 承接。
     </p>

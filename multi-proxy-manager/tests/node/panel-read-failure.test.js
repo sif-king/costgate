@@ -394,7 +394,7 @@ test('总览 loadStatus：读失败 → 不喂 mock 三代理', async () => {
   api.loadStatus();
   await settle();
   // proxyStatus 应保持为空，且面板任何位置都不该出现 mock 的 pid / uptime
-  const allHtml = ['proxyStatusCount', 'installedCount', 'versionInfo', 'sidebarVersion']
+  const allHtml = ['proxyStatusCount', 'versionInfo', 'sidebarVersion']
     .map(id => getEl(id).innerHTML || getEl(id).textContent || '').join(' ');
   if (!(allHtml.indexOf('12345') === -1)) throw new Error('不该出现 mock pid');
   if (!(allHtml.indexOf('2h 34m') === -1)) throw new Error('不该出现 mock uptime');

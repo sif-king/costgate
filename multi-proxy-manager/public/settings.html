@@ -126,9 +126,20 @@
          <div class="row">
            <div class="row-main">
              <div class="row-title">检查更新</div>
-             <div class="row-desc">更新源尚未接入，当前为占位：点击只提示「更新源待发布」，不会联网检查。</div>
+             <div class="row-desc">应用内没有自动更新；点击打开发布页，对照下方当前版本号自行判断要不要升级。</div>
            </div>
            <button class="btn btn-ghost" id="chkUpdate" type="button">检查更新</button>
+         </div>
+       </div>
+       <div class="card">
+         <h3 class="card-h">开机自启</h3>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">登录后自动启动管理器</div>
+             <div class="row-desc">写入 ~/Library/LaunchAgents 的 plist；状态由该文件是否存在决定。开启/关闭由 install.sh 执行，读不到时显示「读取失败」而不是「未开启」。</div>
+             <div class="row-desc" id="autostartState" style="margin-top:4px;">读取中...</div>
+           </div>
+           <button class="btn btn-ghost" id="autostartBtn" type="button">刷新状态</button>
          </div>
        </div>
        <div class="card">
@@ -245,6 +256,41 @@
            toast('当前版本 ' + (v || '未知') + '。已打开 GitHub 发布页，可对比最新版。', 'info');
            window.open('https://github.com/sif-king/costgate/releases', '_blank', 'noopener');
          });
+       }
+       // ===== 开机自启（2026-11-28）=====
+       // GET /api/autostart 是「plist 文件在不在」的只读事实；POST 才执行 install.sh。
+       // 读不到写「读取失败」，绝不写「未开启」——那会把读失败伪装成用户已做的选择。
+       // 这是写 launchd 的操作，按钮由人点，agent 不代为触发。
+       var asBtn = document.getElementById('autostartBtn');
+       var asState = document.getElementById('autostartState');
+       var asEnabled = null;
+       var asToken = (sessionStorage.getItem('auth_token') || localStorage.getItem('auth_token') || '');
+       function renderAutostart(){
+         if (!asState || !asBtn) return;
+         if (asEnabled === null) { asState.textContent = '读取失败 · 无法判断 plist 是否存在'; asBtn.textContent = '重试读取'; return; }
+         asState.textContent = asEnabled ? '已开启 · plist 存在' : '未开启 · plist 不存在';
+         asBtn.textContent = asEnabled ? '关闭自启' : '开启自启';
+       }
+       function loadAutostart(){
+         if (!asState) return;
+         asState.textContent = '读取中...';
+         fetch('/api/autostart')
+           .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+           .then(function(d){ asEnabled = !!(d && d.enabled); renderAutostart(); })
+           .catch(function(e){ asEnabled = null; asState.textContent = '读取失败：' + ((e && e.message) || '未知'); if (asBtn) asBtn.textContent = '重试读取'; });
+       }
+       if (asBtn) {
+         asBtn.addEventListener('click', function(){
+           if (asEnabled === null) { loadAutostart(); return; }
+           asBtn.disabled = true;
+           var next = !asEnabled;
+           fetch('/api/autostart', { method:'POST', headers:{ 'Content-Type':'application/json', 'x-auth-token': asToken }, body: JSON.stringify({ enable: next }) })
+             .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+             .then(function(d){ if(d && d.success === false) throw new Error((d && d.error) || '操作失败'); toast(next ? '已开启开机自启' : '已关闭开机自启', 'info'); loadAutostart(); })
+             .catch(function(e){ toast('自启设置失败：' + ((e && e.message) || '未知'), 'error'); })
+             .finally(function(){ asBtn.disabled = false; });
+         });
+         loadAutostart();
        }
      // 撤销首启授权：接 /api/consent/revoke，回首启同意门
        var rev = document.getElementById('revConsent');

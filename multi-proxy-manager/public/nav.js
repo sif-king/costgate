@@ -130,37 +130,54 @@
   // 导航专用样式：从这里注入而不是每个页面各写一份。
   // 十个页面都引用 nav.js，样式跟着导航走才不会两边漂移（历史教训：侧栏样式曾散落在
   // shared-styles / dashboard 内联 / proxy-config 内联三处）。
+  // 🔴 选择器一律带 `#sidebarNav` 前缀（特异性 1,x,x），不是洁癖：
+  // 2026-11-28 实测，光靠 `.nav-item`(0,1,0) 压不住各页残留的内联写法——
+  // floor.html 的 `.sidebar-nav a.active`(0,2,1) 直接赢，于是同一份菜单在
+  // 「实时盘面」页变成蓝底白字、宽度 219px，其余页是灰底 207px；
+  // 又有页面字号来自 nav.js、字距来自内联（11px 配 0.8px 绝对值），混血。
+  // 提到 ID 级后与页面样式顺序无关，必然生效，页面里那些重复定义删不删都不影响。
   var NAV_CSS = '' +
-    '.nav-group-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:9px 12px;' +
+    // 容器内边距也必须定死：原先 dashboard/logs/settings 等是 16px 12px，
+    // floor/sessions/skills/knowledge 是 12px，同一份菜单在两类页面之间整体上下错 4px。
+    '#sidebarNav{padding:16px 12px}' +
+    '#sidebarNav .nav-group-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:9px 12px;' +
       'background:none;border:0;font:inherit;font-size:13px;color:var(--color-text-secondary,' +
       '#64748b);cursor:pointer;border-radius:8px;text-align:left}' +
-    '.nav-group-toggle:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));' +
+    '#sidebarNav .nav-group-toggle:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));' +
       'color:var(--color-text,#111)}' +
-    '.nav-group-toggle .nav-chevron{width:14px;height:14px;flex:0 0 14px;fill:none;' +
+    '#sidebarNav .nav-group-toggle .nav-chevron{width:14px;height:14px;flex:0 0 14px;fill:none;' +
       'stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;' +
       'transition:transform .16s ease}' +
-    '.nav-group[data-collapsed="0"] .nav-group-toggle .nav-chevron{transform:rotate(90deg)}' +
-    '.nav-count{margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;' +
+    '#sidebarNav .nav-group[data-collapsed="0"] .nav-group-toggle .nav-chevron{transform:rotate(90deg)}' +
+    '#sidebarNav .nav-count{margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;' +
       'color:var(--color-text-tertiary,#94a3b8);background:var(--color-bg-tertiary,rgba(127,127,127,.12));' +
       'border-radius:9px;padding:1px 7px}' +
-    '.nav-count:empty{display:none}' +
-    '.nav-group-body[hidden]{display:none}' +
-    '.nav-group-body .nav-item{padding-left:26px}' +
-    // 基础项统一样式：nav.js 在所有页面末尾注入，这套会覆盖各页散落的侧栏写法，
-    // 直接消掉「好几套」；active 只换底色 + 字重（不加边框/改 padding），避免点不同项时文字乱跳。
-    '.nav-item{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;' +
-      'box-sizing:border-box;border-radius:8px;text-decoration:none;' +
+    '#sidebarNav .nav-count:empty{display:none}' +
+    '#sidebarNav .nav-group-body[hidden]{display:none}' +
+    '#sidebarNav .nav-group-body .nav-item{padding-left:26px}' +
+    // 代理名单是二级项：字号降一档（12px）、上下留 5px。原先只有 dashboard 的内联样式给了 12px，
+    // proxy-config 页的同一份名单是 13px，切页时看着像「粗细变了」。
+    '#sidebarNav .nav-item.proxy-nav-item{font-size:12px;padding-top:5px;padding-bottom:5px}' +
+    // 基础项统一样式；active 只换底色 + 字重（不加边框/改 padding），避免点不同项时文字乱跳。
+    '#sidebarNav .nav-item{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;' +
+      'margin:0;box-sizing:border-box;border-radius:8px;text-decoration:none;' +
       'font-size:13px;line-height:1;color:var(--color-text-secondary,#64748b);' +
       'background:transparent;transition:background-color .12s ease,color .12s ease}' +
-    '.nav-item .icon-svg{width:18px;height:18px;flex:0 0 18px;stroke:currentColor;' +
+    '#sidebarNav .nav-item .icon-svg{width:18px;height:18px;flex:0 0 18px;stroke:currentColor;' +
       'stroke-width:1.5;fill:none}' +
-    '.nav-item span{white-space:nowrap}' +
-    '.nav-item:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));color:var(--color-text,#111)}' +
-    '.nav-item.active{background:var(--color-bg-hover,rgba(127,127,127,.10));' +
+    '#sidebarNav .nav-item span{white-space:nowrap}' +
+    '#sidebarNav .nav-item:hover{background:var(--color-bg-hover,rgba(127,127,127,.08));color:var(--color-text,#111)}' +
+    '#sidebarNav .nav-item.active{background:var(--color-bg-hover,rgba(127,127,127,.10));' +
       'color:var(--color-text,#111);font-weight:500}' +
-    '.nav-item.active:hover{background:var(--color-bg-hover,rgba(127,127,127,.12))}' +
-    '.nav-label{font-size:11px;font-weight:600;color:var(--color-text-tertiary,#94a3b8);' +
-      'padding:16px 12px 6px;margin:0}' +
+    '#sidebarNav .nav-item.active:hover{background:var(--color-bg-hover,rgba(127,127,127,.12))}' +
+    // 分组标题的字距/大小写必须在这里定死：原先只有 components.css 给 .08em，
+    // 页面内联的绝对值（logs 的 0.8px、skills 的 .05em）能压过它，于是每页一个值。
+    // 上分隔线也统一到这份：原先只有 dashboard 给了 border-top + 8px 外边距，
+    // 于是 dashboard 的分组区比别的页高 1px，第 4 项起整体错位。
+    '#sidebarNav .nav-label{font-size:11px;font-weight:600;color:var(--color-text-tertiary,#94a3b8);' +
+      'letter-spacing:.08em;text-transform:uppercase;padding:16px 12px 6px;margin:8px 0 0;' +
+      'line-height:1.2;border-top:1px solid var(--color-border,rgba(127,127,127,.2))}' +
+    '#sidebarNav .nav-label:first-child{margin-top:0;padding-top:8px;border-top:0}' +
     // 统一页脚（nav.js 全站单源渲染）：主题三态切换器 + 版本 + 登出
     '.sidebar-footer{display:flex;flex-direction:column;gap:8px;padding:14px 16px;' +
       'border-top:1px solid var(--color-border,rgba(127,127,127,.2))}' +

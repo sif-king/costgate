@@ -71,9 +71,48 @@
       '</div>';
   }
 
+  // 模型白名单（routing-policy）只读状态：数据源 /api/status 的 rawHealth.routingPolicy。
+  // 与上面的能力地图不是一回事——这里是「每个代理的白名单机制开没开」。
+  // 门控默认关 = 不生效，必须说清；配了文件但门控关，等于没配。
+  var policyLoaded = false;
+  async function loadRoutingPolicy() {
+    var box = document.getElementById('routingPolicyList');
+    if (!box) return;
+    box.textContent = '读取中...';
+    try {
+      var res = await fetch('/api/status', { headers: authHeaders() });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      var rows = Object.entries(data || {}).filter(function(e) {
+        return e[1] && e[1].rawHealth && e[1].rawHealth.routingPolicy;
+      });
+      if (!rows.length) { box.textContent = '没有代理暴露 routing-policy 状态（读不到 ≠ 没启用）'; return; }
+      var on = rows.filter(function(e) { return !!e[1].rawHealth.routingPolicy.enabled; }).length;
+      // 路径 5 个代理全相同，抽到一行说一次；每行只留代理名 + 状态，别重复刷屏。
+      var file = (rows[0][1].rawHealth.routingPolicy || {}).file || '';
+      box.innerHTML =
+        '<div style="margin-bottom:6px;color:var(--color-text-secondary);">' +
+          on + ' / ' + rows.length + ' 个代理启用白名单；未启用 = 门控关，不生效。' +
+        '</div>' +
+        '<div style="color:var(--color-text-tertiary);margin-bottom:4px;">配置文件：' + esc(file) + '</div>' +
+        '<div>' + rows.map(function(e) {
+          var rp = e[1].rawHealth.routingPolicy;
+          return '<span style="display:inline-block;margin:2px 12px 2px 0;font-family:var(--font-mono);">' +
+            esc(e[0]) + ': ' + (rp.enabled ? '已启用' : '未启用') + '</span>';
+        }).join('') + '</div>';
+    } catch (e) {
+      box.textContent = '读取失败：' + ((e && e.message) || '未知') + '（读不到 ≠ 没启用）';
+    }
+  }
+
   async function load() {
     var grid = document.getElementById('shadowGrid');
     if (!grid) return;
+    // 折叠区首次展开才读策略状态，独立失败不影响主图（能力地图）。
+    var wrap = document.getElementById('routingPolicyWrap');
+    if (wrap) wrap.addEventListener('toggle', function() {
+      if (wrap.open && !policyLoaded) { policyLoaded = true; loadRoutingPolicy(); }
+    });
     try {
       var res = await fetch('/api/l2/shadow-map', { headers: authHeaders() });
       var data = await res.json();

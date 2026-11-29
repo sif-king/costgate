@@ -131,48 +131,10 @@ body {
   gap: 4px;
 }
 
-.nav-label {
-  padding: 8px 12px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
-  user-select: none;
-  gap: 10px;
-  position: relative;
-  text-decoration: none;
-}
-
-.nav-item:hover {
-  background: var(--color-bg-secondary);
-  color: var(--color-text);
-}
-
-.nav-item.active {
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.nav-item .nav-icon {
-  font-size: 16px;
-  width: 20px;
-  text-align: center;
-  flex-shrink: 0;
-}
+/* 侧栏项样式统一由 nav.js 的 NAV_CSS 提供（#sidebarNav 作用域，必压过本地类）。
+   2026-11-28 删掉这里的 .nav-label / .nav-item / .nav-item.active：
+   它们写的是 10px+0.8px 字距、蓝色高亮底，和其余 9 页的 11px+0.88px+灰底打架，
+   实测同一份菜单在本页比其他页高 1px。以后改侧栏请只改 nav.js。 */
 
 /* Sidebar Footer */
 .sidebar-footer {
@@ -747,6 +709,12 @@ body {
       <div class="error-list" id="errorList">
         <div class="panel-empty">加载中...</div>
       </div>
+      <!-- 2026-11-28：接 /api/errors/history（逐条历史）。上面 patterns 是归纳后的模式，
+           这里是原始事件，两者互补。独立折叠，不碰既有 patterns 搜索逻辑。 -->
+      <details id="errorHistoryWrap" style="margin-top:12px;">
+        <summary style="cursor:pointer;font-size:12px;color:var(--color-text-tertiary);">逐条错误历史</summary>
+        <div id="errorHistoryList" style="margin-top:8px;font-size:12px;color:var(--color-text-secondary);">展开时读取...</div>
+      </details>
     </div>
   </div>
   </main>
@@ -1215,6 +1183,42 @@ body {
      }
    };
   }
+
+  // 逐条错误历史：/api/errors/history，只读。折叠区首次展开才加载，
+  // 读不到写「读取失败」并给重试入口，绝不写「暂无历史」（那是两种状态）。
+  var errorHistoryLoaded = false;
+  async function loadErrorHistory() {
+   var box = document.getElementById('errorHistoryList');
+   if (!box) return;
+   box.textContent = '读取中...';
+   try {
+     var res = await fetch('/api/errors/history?limit=50', { headers: getAuthHeader() });
+     if (!res.ok) throw new Error('HTTP ' + res.status);
+     var data = await res.json();
+     var rows = data.history || [];
+     if (!rows.length) { box.textContent = '暂无历史记录'; return; }
+     // 真实字段（error-history.jsonl）：ts / proxy / level / error_type / pattern_id。
+     // 别猜 message/error——字段写错会渲染一排「-」，看着像历史是空的。
+     box.innerHTML = rows.map(function(h){
+       var t = h.ts ? new Date(h.ts).toLocaleString('zh-CN') : '-';
+       return '<div style="padding:6px 0;border-bottom:1px solid var(--color-border-light);display:flex;gap:12px;">' +
+         '<span style="font-family:var(--font-mono);color:var(--color-text-tertiary);white-space:nowrap;">' + esc(t) + '</span>' +
+         '<span style="color:var(--color-text-tertiary);white-space:nowrap;">' + esc(h.proxy || '-') + '</span>' +
+         '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;" title="' + esc(h.error_type || '') + '">' + esc(h.error_type || '-') + '</span>' +
+       '</div>';
+     }).join('');
+   } catch (e) {
+     MPStates.registerRetry('logs:errorHistory', loadErrorHistory);
+     box.innerHTML = MPStates.error({ title:'读取失败', detail:(e && e.message) || '未知错误',
+       hint:'读不到历史不代表期间没有错误。', retryKey:'logs:errorHistory' });
+   }
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    var wrap = document.getElementById('errorHistoryWrap');
+    if (wrap) wrap.addEventListener('toggle', function(){
+      if (wrap.open && !errorHistoryLoaded) { errorHistoryLoaded = true; loadErrorHistory(); }
+    });
+  });
 
   window.onErrorSearchInput = function() {
    clearTimeout(errorSearchDebounce);

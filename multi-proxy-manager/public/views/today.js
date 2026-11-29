@@ -153,8 +153,8 @@ function renderTodayReport(data) {
         var fa = fileBy[name] || { count: 0, creates: 0, modifies: 0, deletes: 0 };
         var isUnknown = (name === 'unknown');
         var models = (ua.topModels || []).join(' · ');
-        var left = '<div style="font-size:13px;font-weight:600;">' + esc(isUnknown ? '未归因' : name) + '</div>'
-          + (models ? '<div style="font-size:12px;color:var(--color-text-tertiary);">' + esc(models) + '</div>' : '');
+        var left = '<div style="font-size:13px;font-weight:500;">' + esc(isUnknown ? '未归因' : name) + '</div>'
+          + (models ? '<div style="font-size:11px;color:var(--color-text-tertiary);margin-top:1px;">' + esc(models) + '</div>' : '');
         var right = [];
         if (ua.requests) right.push(todayNum(ua.requests) + ' 次请求');
         if (ua.requests) right.push(todayTokens((ua.prompt || 0) + (ua.completion || 0)) + ' tokens');
@@ -163,9 +163,12 @@ function renderTodayReport(data) {
           if (fa.deletes) f += '（删 ' + fa.deletes + '）';
           right.push(f);
         }
-        return '<div class="alert-item">'
+        // 2026-11-28：原为 alert-item（灰底 12px 圆角小卡 + 10px 间距），
+        // 一行一个 agent 却各自成卡，读三个 agent 要跨三次圆角。
+        // 改成列表行：行间 1px 线、无底色，右侧数字用等宽数字对齐。
+        return '<div class="today-row">'
           + '<div style="flex:1;min-width:0;overflow:hidden;">' + left + '</div>'
-          + '<div style="font-size:12px;color:var(--color-text-secondary);text-align:right;white-space:nowrap;">'
+          + '<div style="font-size:12px;color:var(--color-text-secondary);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">'
           + esc(right.join(' · ')) + '</div>'
           + '</div>';
       }).join('');
@@ -215,7 +218,9 @@ function renderFileRows(rows) {
     var who = (r.agent === 'unknown' || !r.agent) ? '未归因' : r.agent;
     var color = r.event === 'delete' ? 'var(--color-danger, #d33)' : 'var(--color-text-secondary)';
     var shown = r.rel || r.path;
-    return '<div class="alert-item" style="padding:10px 14px;">'
+    // 2026-11-28：与「按 agent 分」同一手法——一行一条、行间一条线。
+    // 原来每条是灰底圆角卡，30 条里光间隙就吃掉 300px，一屏少看 5 条。
+    return '<div class="today-row" style="gap:12px;">'
       + '<div style="font-size:12px;color:var(--color-text-tertiary);width:44px;flex:none;">' + esc(todayHm(r.ts)) + '</div>'
       + '<div style="font-size:12px;width:34px;flex:none;color:' + color + ';">' + esc(ev) + '</div>'
       + '<div style="font-size:12px;width:88px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(r.agent || 'unknown') + '">' + esc(who) + '</div>'

@@ -157,6 +157,8 @@
         '</div>' +
         '<div class="proxy-actions">' +
           '<button class="btn ' + btnClass + ' btn-sm" id="btn-toggle-' + name + '" onclick="toggleProxy(\'' + name + '\')">' + btnIcon + ' ' + btnText + '</button>' +
+          // 重启只对运行中的代理有意义；未运行时不显示，避免每行都三个按钮。
+          (isRunning ? '<button class="btn btn-outline btn-sm" id="btn-restart-' + name + '" onclick="restartProxy(\'' + name + '\')">重启</button>' : '') +
           '<button class="btn btn-outline btn-sm" onclick="window.location.href=\'proxy-config.html?proxy=' + name + '\'">配置</button>' +
         '</div>' +
       '</div>';
@@ -334,6 +336,32 @@
       .finally(S.hideLoading);
   }
 
+  // ===== 重启（2026-11-28：接后端已有 POST /api/restart/:name）=====
+  // 重启 = 停 + 起，是有副作用的写操作，按钮由人点，agent 不代为触发。
+  // 成功后 re-load 真实状态（不自己把 running 置 true——重启可能失败）。
+  function restart(name) {
+    var btn = document.getElementById('btn-restart-' + name);
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    var original = btn.innerHTML;
+    btn.innerHTML = '<span class="loading-spinner"></span>';
+    fetch('/api/restart/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-auth-token': K.getToken() || '' } })
+      .then(function(res) { return res.json().catch(function() { return {}; }); })
+      .then(function(data) {
+        if (data && data.success) {
+          showToast((SH.get(name) ? SH.get(name).name : name) + ' 已重启', 'success');
+          loadStatus();
+        } else {
+          showToast('重启失败: ' + ((data && data.error) || '未知错误'), 'error');
+          btn.innerHTML = original; btn.disabled = false;
+        }
+      })
+      .catch(function(err) {
+        showToast('重启失败: ' + (err.message || '网络异常'), 'error');
+        btn.innerHTML = original; btn.disabled = false;
+      });
+  }
+
   // ===== 启停 =====
   function toggle(name) {
     var btn = document.getElementById('btn-toggle-' + name);
@@ -373,6 +401,7 @@
   // 概览卡里的 onclick="toggleProxy('name')" 是动态拼进 innerHTML 的，静态 HTML 里
   // 搜不到（panel-inline-handlers 守卫也只看静态属性），所以这一挂必须由生成处负责。
   global.toggleProxy = toggle;
+  global.restartProxy = restart;
 
   global.MPViews = global.MPViews || {};
   global.MPViews.overview = {
@@ -380,6 +409,7 @@
     loadVersion: loadVersion,
     checkProxyConflicts: checkProxyConflicts,
     toggle: toggle,
+    restart: restart,
     // 侧栏代理徽章（页面 renderDynamicProxyNav）唯一允许的读取口：
     // 状态只有一份，持有者在这里。
     status: function (name) { return proxyStatus[name]; },

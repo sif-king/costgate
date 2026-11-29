@@ -172,6 +172,63 @@
         }
       }
 
+      // Render circuit breaker（2026-11-28）
+      // 数据源：/api/status 每个代理的 rawHealth.circuit。不新建端点——/api/status 已带全量。
+      // 三态必须分开：关 / 观察中（只记账不拦）/ 生效（真拦截）。把 observe 画成绿色
+      // 等于替一个不会拦请求的熔断器开证明，正是本页要消除的落差。
+      var circuitList = el('healthCircuitList');
+      if (circuitList) {
+        if (statusFailed) {
+          showReadError('healthCircuitList', '读取失败',
+            statusResult.__readError.message || '未知错误',
+            '熔断状态随 /api/status 一起读不到；这不代表熔断器都关着。', load);
+        } else {
+          var circuitRows = Object.keys(healthStatus).map(function(name) {
+            var s = healthStatus[name] || {};
+            var c = (s.rawHealth && s.rawHealth.circuit) || null;
+            var config = SH.get(name) || { name: name, iconClass: '' };
+            var badgeClass, badgeText, detail;
+            if (!c) {
+              // 代理的 /health 里没有 circuit 字段：老版本或不带熔断的代理，不是「关着」。
+              badgeClass = 'status-badge offline'; badgeText = '未启用';
+              detail = '代理未暴露熔断状态';
+            } else if (c.enabled === false) {
+              // 字段在但 enabled:false —— 熔断器模块没起来（proxy.js:620 的 !upstreamBreaker 分支）。
+              badgeClass = 'status-badge offline'; badgeText = '未启用';
+              detail = '熔断器未启动';
+            } else {
+              var mode = String(c.mode || '').toLowerCase();
+              var totals = c.totals || {};
+              var tracked = typeof totals.tracked === 'number' ? totals.tracked : 0;
+              var open = (totals.open || []).length;
+              if (mode === 'block') {
+                badgeClass = open > 0 ? 'status-badge degraded' : 'status-badge online';
+                badgeText = open > 0 ? '生效 · 有 OPEN' : '生效';
+              } else {
+                // observe / shadow / 未标注 mode 一律当「观察中」：看不出会拦就是不会拦。
+                badgeClass = 'status-badge degraded';
+                badgeText = '观察中 · 不拦截';
+              }
+              detail = '跟踪 ' + tracked + ' · 累计 ' + (totals.outcomes || 0) + ' 次';
+            }
+            return '<div class="health-row">' +
+              '<span class="health-provider">' + esc(config.name || name) + '</span>' +
+              '<span style="flex:1;"><span class="' + badgeClass + '"><span class="dot"></span>' + badgeText + '</span></span>' +
+              '<span style="min-width:120px;text-align:right;font-size:12px;color:var(--color-text-tertiary);font-family:var(--font-mono);">' + esc(detail) + '</span>' +
+            '</div>';
+          });
+          circuitList.innerHTML = circuitRows.join('');
+          var names = Object.keys(healthStatus);
+          var onCount = names.filter(function(name) {
+            var c = (healthStatus[name] || {}).rawHealth || {};
+            return !!(c.circuit && c.circuit.enabled);
+          }).length;
+          if (el('circuitSummary')) {
+            el('circuitSummary').textContent = onCount + ' / ' + names.length + ' 个代理启用';
+          }
+        }
+      }
+
       // Render provider health（渲染与读失败都走公共函数，见 mp-shared.js）
       var phList = el('healthPagePhList');
       if (phList) {

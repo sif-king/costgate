@@ -128,6 +128,11 @@ const GUARDS = [
     must: ["'if (isLoopbackRequest(req))'", 'E2E_DATA_DIR', 'loopbackBypass', 'MP_DATA_DIR='],
     why: '测试不许污染真实数据目录（回环 setup 被拒 + 登录页直跳 + 两份 playwright 配置隔离数据目录/不打 18792）',
   },
+  {
+    file: 'tests/node/panel-sidebar-single-source.test.js',
+    must: ['stripCssComments', 'FORBIDDEN', '#sidebarNav .nav-label{'],
+    why: '侧栏单一真源（只许 nav.js 的 NAV_CSS 用 #sidebarNav 作用域）；页面内联再定义 .nav-item/.nav-label 会让同一份菜单跨页漂移，先例：floor 蓝底+219px、logs 10px 字距、sessions/skills/knowledge 14px',
+  },
 ];
 
 test('关键面板守卫都在树里，且没有被放宽成空壳', () => {

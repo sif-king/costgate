@@ -13,6 +13,8 @@
  *   costgate who <文件片段>                         这个文件被谁改过
  *   costgate check [目录]                           对着一份仓库跑判据
  *   costgate status                                 服务与账本状态
+ *   costgate gates                                  门控姿态与运行证据（只读）
+ *   costgate circuit                                各代理熔断状态（只读）
  *
  * 设计原则：没有子命令时默认 `today`——装上敲一个词就有东西看。
  */
@@ -282,6 +284,55 @@ async function cmdStatus() {
   kv('在跑', up.length ? up.join('  ') : dim('都没有'));
 }
 
+// 只读观测命令（2026-11-28）：把 GUI 里新增的两处观测面镜像到 CLI。
+// 只做读：gates 读 /api/gates，circuit 读 /api/status 里各代理 rawHealth.circuit。
+// 不镜像 start/stop/restart/自启这些写操作——那些要人点，不提供脚本化高危路径。
+async function cmdGates() {
+  head('costgate · 门控姿态');
+  const r = await getJson(18792, '/api/gates');
+  if (r.status !== 200 || !r.body) {
+    line(red('读取失败：manager /api/gates 无响应（HTTP ' + r.status + '）'));
+    line(dim('读不到 ≠ 全关。修好 manager 再看。'));
+    process.exitCode = 1;
+    return;
+  }
+  const sum = r.body.summary || {};
+  kv('总览', `共 ${nf(sum.total)} · 开 ${nf(sum.on)} · 关 ${nf(sum.off)} · 读不到 ${nf(sum.unknown)}`);
+  // 真实字段：id / label / env / on / unknown / evidence（不是 name）。
+  const rows = r.body.gates || [];
+  for (const g of rows) {
+    const ev = g.evidence || {};
+    const hit = ev.available && !ev.unknown && typeof ev.hits === 'number'
+      ? ` · ${nf(ev.hits)} ${ev.unit || '次'}` : '';
+    const state = g.on === true ? green('开') : g.on === false ? dim('关') : yellow('?');
+    line(`${state}  ${g.label || g.id || '?'}${hit}`);
+  }
+}
+
+async function cmdCircuit() {
+  head('costgate · 网关熔断器');
+  const r = await getJson(18792, '/api/status');
+  if (r.status !== 200 || !r.body) {
+    line(red('读取失败：manager /api/status 无响应（HTTP ' + r.status + '）'));
+    line(dim('读不到 ≠ 熔断器都关着。'));
+    process.exitCode = 1;
+    return;
+  }
+  const entries = Object.entries(r.body);
+  for (const [name, s] of entries) {
+    const c = (s && s.rawHealth && s.rawHealth.circuit) || null;
+    if (!c || c.enabled === false) {
+      line(`${dim(name)}  ${dim('未启用')}`);
+      continue;
+    }
+    const mode = String(c.mode || '').toLowerCase();
+    const t = c.totals || {};
+    const tag = mode === 'block' ? green('生效') : yellow('观察中 · 不拦截');
+    const detail = `跟踪 ${nf(t.tracked)} · 累计 ${nf(t.outcomes)} 次`;
+    line(`${name}  ${tag}  ${dim(detail)}`);
+  }
+}
+
 function main() {
   switch (cmd) {
     case 'today':
@@ -294,6 +345,10 @@ function main() {
       return cmdCheck();
     case 'status':
       return cmdStatus();
+    case 'gates':
+      return cmdGates();
+    case 'circuit':
+      return cmdCircuit();
     case 'help':
     case '--help':
     case '-h':
@@ -308,6 +363,8 @@ function main() {
           '  costgate watch            前台观测文件改动',
           '  costgate check [目录]      对一份仓库跑判据',
           '  costgate status           服务与账本状态',
+          '  costgate gates            门控姿态与运行证据（只读）',
+          '  costgate circuit          各代理熔断状态（只读）',
           '',
           dim('  账本目录：' + fsObs.DEFAULT_DIR),
         ].join('\n')

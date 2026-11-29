@@ -76,9 +76,10 @@ test.describe('E2E Group 2: Dashboard Interactions', () => {
     });
 
   test('should show installed proxy count in stat cards', async ({ page }) => {
-    await expect(page.locator('#installedCount')).toBeVisible();
-       // P1: throwaway 实装 2 个; 只断是个数字, 不强卡等于某值。
-    const countText = await page.locator('#installedCount').innerText();
+       // 2026-11-28：独立 installedCount 卡已删（值恒等于 proxyStatusCount 的分母），
+       // 改断保留下来的那个计数不再为空。
+    await expect(page.locator('#proxyStatusCount')).toBeVisible();
+    const countText = await page.locator('#proxyStatusCount').innerText();
     expect(countText).toMatch(/\d+/);
     });
 
