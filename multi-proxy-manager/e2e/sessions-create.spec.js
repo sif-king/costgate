@@ -12,8 +12,10 @@
 //   ① 「＋ 新建任务」入口存在且全链路可用：点入口 → 填代理+任务 → 创建 → POST /api/sessions
 //      返回 201 → 任务真出现在列表。删掉按钮或断开 createSession 就红。
 //   ② 空态去谎：列表空时不再出现「只能由 L2 编排引擎写入」的误导文案（旧版为空找补写的谎话）。
-//   ③ L2「开启后在哪用/怎么验证」有落点：dashboard 影子页「发起一次编排」框存在；门控默认关时
-//      点发起 → 出现带开启命令（PROXY_ORCHESTRATION）的提示，不静默失败。
+//   ③ L2「开启后在哪用/怎么验证」有落点：dashboard 影子页「发起一次编排」框常驻；门控默认关时
+//      呈现一等「去开启」态（#4 显隐联动，不藏模块、不静默失败）——输入框只读、按钮变「去开启」、
+//      runbox 带 orch-gated 虚线框、meta 指路「去设置页开启」；gated 态根本不发起 POST（点了深链
+//      /settings#gates=orchestration 接写 .env + 热同步弹窗），不再走旧的「点发起 → 403 → hint」。
 // 反向可验：任一入口/断言被回退，对应条红。
 const { test, expect } = require('@playwright/test');
 const { seedAuth } = require('./helpers/auth');
@@ -87,7 +89,7 @@ test('任务页空态不再谎称「只能由 L2 编排引擎写入」', { tag: 
   expect(errors, `任务页不应有致命 JS 异常: ${errors.join(' | ')}`).toEqual([]);
 });
 
-test('影子页「发起一次编排」框存在；门控关时点发起给出开启命令（不静默失败）', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
+test('影子页「发起一次编排」框常驻；门控默认关时呈现一等「去开启」态（不藏、不静默失败）', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
 
@@ -99,20 +101,22 @@ test('影子页「发起一次编排」框存在；门控关时点发起给出�
   await page.click('#viewTabs .section-tab[data-page="shadow"]');
   await expect(page.locator('#page-shadow')).toHaveClass(/active/, { timeout: 15000 });
 
-  // 「发起一次编排（shadow）」框必须存在且可见——这是 L2「开启后在哪用」的常驻落点。
+  // 「发起一次编排（shadow）」框必须常驻——这是 L2「开启后在哪用」的落点，门控关时也不藏。
   await expect(page.locator('#orchRunBox'), '影子页必须有「发起一次编排」框').toBeVisible();
-  await expect(page.locator('#orchRunInput'), '必须能输入要拆的任务').toBeVisible();
+  await expect(page.locator('#orchRunInput'), '入口必须存在').toBeVisible();
 
-  // 门控 PROXY_ORCHESTRATION 默认关 → /api/orchestration/run 403，hint 带开启命令。
-  await page.locator('#orchRunInput').fill('e2e-p1 编排样例任务');
-  const runResp = page.waitForResponse((r) => r.url().endsWith('/api/orchestration/run') && r.request().method() === 'POST');
-  await page.locator('#orchRunBtn').click();
-  const resp = await runResp;
-  expect(resp.status(), '门控默认关时 /run 必须 403（不是静默成功）').toBe(403);
-
-  // 前端必须把后端的开启提示原样端出来（含 env 名），不吞掉。
-  await expect(page.locator('#orchRunHint'), '门控关时必须出现可操作的开启提示').toBeVisible();
-  await expect(page.locator('#orchRunHint')).toContainText('PROXY_ORCHESTRATION');
+  // 门控 PROXY_ORCHESTRATION 默认关（e2e 从不置位）→ loadOrchGate 走「关（默认）」分支：
+  // 输入框只读（readOnly）、按钮变「去开启」、runbox 加 orch-gated 虚线框、meta 指路「去设置页开启」。
+  // 这条断言的是「呈现」——不点、不发起 POST（gated 态点了是深链 /settings，不是调度）。
+  // 按钮文案是 loadOrchGate 异步落定的自动等待锚（默认「发起编排」→「去开启」），先等它，
+  // 再断其余三态（只读 / 虚线框 / 指路文案）。
+  await expect(page.locator('#orchRunBtn'), '门控关时按钮必须是「去开启」一等态').toHaveText(/去开启/);
+  await expect(page.locator('#orchRunBox'), 'runbox 必须挂 orch-gated 虚线框态').toHaveClass(/orch-gated/);
+  // 输入框是 JS 属性 readOnly=true（不写 HTML readonly 属性），故读 DOM 属性断言；
+  // 放在按钮文案 auto-wait 之后，此时 loadOrchGate 已落定。
+  const inputReadOnly = await page.locator('#orchRunInput').evaluate((el) => el.readOnly);
+  expect(inputReadOnly, '门控关时输入框必须只读（readOnly 属性）').toBe(true);
+  await expect(page.locator('#orchRunMeta'), '必须明说指路，不静默').toContainText(/去设置页开启/);
 
   expect(errors, `影子页不应有致命 JS 异常: ${errors.join(' | ')}`).toEqual([]);
 });

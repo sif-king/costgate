@@ -109,8 +109,10 @@
     var grid = document.getElementById('shadowGrid');
     if (!grid) return;
     // 发起编排框是本页 L2「在哪用」的常驻入口：进页即显（不靠 DOM 兜底猜）。
+    // #4 门控↔前端模块显隐联动：入口的「可发起 / 去开启」呈现由 /api/gates 的 orchestration 态驱动，
+    // 与 gate-view / gatebar 同源（不藏模块，关了给一等「去开启」态；读不到明说）。
     var runBox = document.getElementById('orchRunBox');
-    if (runBox) runBox.style.display = 'block';
+    if (runBox) { runBox.style.display = 'block'; loadOrchGate(); }
     bindOrchRun();
     // 折叠区首次展开才读策略状态，独立失败不影响主图（能力地图）。
     var wrap = document.getElementById('routingPolicyWrap');
@@ -146,6 +148,56 @@
     }
   }
 
+  // ===== #4 门控↔前端模块显隐联动：编排入口的呈现由 /api/gates 的 orchestration 态驱动 =====
+  // 与 gate-view / gatebar 同源（同一个 /api/gates），不藏模块——
+  //   关（默认，opt-in）→ 一等「去开启」态：runbox 虚线框 + 输入框只读 + 按钮变「去开启」
+  //     （点了深链 /settings#gates=orchestration，正好接上设置页写 .env + 热同步弹窗）；
+  //   开 → 按钮正常「发起编排」（shadowMode 调度）；
+  //   读不到 → 明说读不到（不猜，与 gate-view 四态铁律同口径）。
+  // orchestration 是 manager 持有（gates.js 未标 observable:false），on 恒为 boolean。
+  async function loadOrchGate() {
+    var btn = document.getElementById('orchRunBtn');
+    var runBox = document.getElementById('orchRunBox');
+    var inputEl = document.getElementById('orchRunInput');
+    var meta = document.getElementById('orchRunMeta');
+    if (!btn) return;
+    try {
+      var res = await fetch('/api/gates', { headers: authHeaders() });
+      if (res.status === 401 || res.status === 403) {
+        if (meta) meta.textContent = '门控态需登录，读不到（≠ 没开启）';
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      var g = null;
+      ((data && data.gates) || []).forEach(function (x) { if (x.id === 'orchestration') g = x; });
+      if (!g) { if (meta) meta.textContent = '门控清单未登记 orchestration（面板与登记表脱节，非你的配置问题）'; return; }
+      if (g.unknown || g.on === null) {
+        // 读不到：明说，不猜；按钮保持可发起（点了走 403 兜底提示）。
+        if (meta) meta.textContent = (g.env || 'PROXY_ORCHESTRATION') + ' 由 ' + (g.scope || '其它进程') +
+          ' 持有，读不到当前值——读不到 ≠ 没开启。';
+        return;
+      }
+      if (g.on) {
+        // 开：正常可发起。
+        btn.textContent = '发起编排';
+        delete btn.dataset.orchGated;
+        if (runBox) runBox.classList.remove('orch-gated');
+        if (inputEl) inputEl.readOnly = false;
+        if (meta) meta.textContent = '';
+      } else {
+        // 关（默认）：一等「去开启」态。
+        btn.textContent = '去开启';
+        btn.dataset.orchGated = '1';
+        if (runBox) runBox.classList.add('orch-gated');
+        if (inputEl) inputEl.readOnly = true;
+        if (meta) meta.textContent = '编排引擎默认关闭 · 点此去设置页开启（写 .env + 热同步）';
+      }
+    } catch (e) {
+      if (meta) meta.textContent = '门控态读取失败：' + ((e && e.message) || e) + '（读不到 ≠ 没开启）';
+    }
+  }
+
   // ===== 发起一次编排（shadow）：L2「开启后在哪用」的写操作落点（2026-11-29 P1）=====
   // 上面能力地图是只读预演（route() 纯算、无门控依赖、永远有数据）；这里真跑一次调度。
   // POST /api/orchestration/run，shadowMode 固定 true＝只跑调度逻辑、不触真实 adapter、零出网。
@@ -163,6 +215,13 @@
     var result = document.getElementById('orchRunResult');
     var hint = document.getElementById('orchRunHint');
     var meta = document.getElementById('orchRunMeta');
+    var btn = document.getElementById('orchRunBtn');
+    // #4 去开启态：门控关时按钮变「去开启」——点了深链设置页门控（接写 .env + 热同步弹窗），
+    // 不发起调度（gated 时输入框本就只读，不该提示"先写任务"，要先去开引擎）。
+    if (btn && btn.dataset.orchGated === '1') {
+      location.href = '/settings#gates=orchestration';
+      return;
+    }
     if (!input) { if (meta) meta.textContent = '先写一句要拆的任务'; return; }
     if (meta) meta.textContent = '调度中…';
     if (result) result.style.display = 'none';
