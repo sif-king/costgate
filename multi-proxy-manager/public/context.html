@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./components.css">
   <script src="./theme.js"></script>
   <script src="./mp-kernel.js"></script>
+  <script src="./agent-sessions-view.js"></script>  <!-- #5.9 共享渲染层（各 agent 本地会话，不依赖代理） -->
   <link rel="stylesheet" href="./unify.css">
 </head>
 <style>
@@ -87,6 +88,15 @@
       </div>
     </div>
     <div class="meta" id="meta">正在加载…</div>
+
+    <!-- ③ 各 agent 本地会话（老板 8 问 #5.9 解耦）：本区块读各 agent 真实本地数据源，
+         不依赖「先开代理转发」——所以上面「总览/七类组成」绑 lane 帧、没代理就空时，
+         这里仍能如实呈现各 agent 在干啥。共享 agent-sessions-view.js 渲染 + 同一 API，
+         与任务页（sessions.html）零漂移。absent 的 agent 给诚实「本机无数据」，绝不造。 -->
+    <h3 class="sec" style="margin-top:4px;">各 agent 本地会话（只读 · 无需开代理）</h3>
+    <div class="agent-sessions-grid" id="agentSessions">
+      <div class="as-card-empty">加载中…</div>
+    </div>
 
     <h3 class="sec">总览（估算轨 · 窗口均值）</h3>
     <div class="kpi-grid" id="kpi"></div>
@@ -356,9 +366,33 @@
       '丢帧 ' + nf(0) + ' · 落盘错误见 <code>GET /api/context/stats</code>。';
   }
 
+  // #5.9：各 agent 本地会话（只读、不依赖代理转发）——共享 agent-sessions-view.js 渲染层。
+  // 这是「上下文构成」页解耦代理依赖的关键：上面总览/七类绑 lane 帧，没代理就空；
+  // 本区块读各 agent 真实本地文件，开不开代理都在。与任务页（sessions.html）同一 API、同一渲染，零漂移。
+  // 注意：本页 fetch 走相对路径 ./api（与上面各接口一致）。
+  function loadAgentSessions() {
+    var box = document.getElementById('agentSessions');
+    if (!box) return;
+    fetch('./api/agent-sessions?limitPerAgent=8')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        box.innerHTML = AgentSessionsView.renderAgents((d && d.agents) || [], esc);
+      })
+      .catch(function (e) {
+        box.innerHTML = MPStates.error({
+          title: '读取失败',
+          detail: e.message,
+          hint: '各 agent 本地会话读不到，不代表没有会话。可点重试或刷新。',
+          retryKey: 'agent-sessions:load'
+        });
+        MPStates.registerRetry('agent-sessions:load', loadAgentSessions);
+      });
+  }
+
   function load() {
     // 注册式重试：避免 innerHTML 重绘丢失监听；首次进入在 MPStates 就绪后（见底部守卫）
     MPStates.registerRetry('context:load', load);
+    loadAgentSessions();  // #5.9：各 agent 本地会话（不依赖代理，跟随主轮询刷新）
     // 加载骨架：fetch 回来前先占位，避免「白板」被误读成「没有数据」
     ['kpi', 'stack', 'legend', 'toolsrc-stack', 'toolsrc-legend', 'trend', 'events', 'warnings'].forEach(function (id) {
       var el = document.getElementById(id);

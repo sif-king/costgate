@@ -1034,9 +1034,21 @@
       return null;
     }
 
+    // 默认代理（2026-11-29 P2-1）：不再写死 cursor。
+    // 早期 cursor 是主代理所以默认它；现在 9 个代理平等，写死 cursor 会让「打开代理配置」
+    // 永远落在某一家、看着像「系统默认是 cursor」。优先级：
+    //   ① URL ?proxy=xxx（侧栏点某个 agent 带参进来，最权威）
+    //   ② 上次打开记忆 localStorage.costgate.lastProxy（init 里写入）
+    //   ③ 列表第一个 codex（PROXY_CONFIGS 主代理）
+    // 记忆/回落值都必须落在 proxyDisplayNameMap 里才算有效，否则当没有。
     function getProxyFromUrl() {
       var params = new URLSearchParams(window.location.search);
-      return params.get('proxy') || 'cursor';
+      var fromUrl = params.get('proxy');
+      if (fromUrl && proxyDisplayNameMap[fromUrl]) return fromUrl;
+      var remembered = null;
+      try { remembered = localStorage.getItem('costgate.lastProxy'); } catch (e) {}
+      if (remembered && proxyDisplayNameMap[remembered]) return remembered;
+      return 'codex';
     }
 
     // 2026-10-23 Phase B：与 dashboard 的 PROXY_CONFIGS 同源 —— 同样的 9 个代理、同样的名称与图标。
@@ -1132,6 +1144,13 @@
         };
       } catch {}
       currentProxyName = getProxyFromUrl();
+      // 记住「上次打开的代理」：只有 URL 显式带了 ?proxy=（侧栏点了某个 agent）才写记忆，
+      // 回落的 codex / 记忆读出来的值都不写——写它们等于把"没选"记成"选了"。
+      try {
+        if (new URLSearchParams(window.location.search).get('proxy')) {
+          localStorage.setItem('costgate.lastProxy', currentProxyName);
+        }
+      } catch (e) {}
       // 到这里 currentProxyName 与 PROXY_API_PREFIX 都已就绪，才能真正按能力判定
       historySupported = proxySupportsFullAdmin(currentProxyName);
       displayName = proxyDisplayNameMap[currentProxyName] || currentProxyName;

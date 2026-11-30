@@ -14,6 +14,36 @@
   <script src="./mp-kernel.js"></script>
   <script src="./mp-auth.js"></script>
   <link rel="stylesheet" href="./unify.css">
+  <style>
+    /* 设置页 5 个 tab-panel 必须「切哪个藏其余」：
+       缺这两条时非 active panel 仍是 display:block，5 块全堆叠，
+       点了 tab 只改按钮高亮、内容照旧全铺 ⇒ 用户读成「点了没反应」。
+       （历史缺口：这条 CSS 自 1.1.0 首快照就没写过，见 e2e/settings-tabs.spec.js 守卫） */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    /* 深链落点高亮：从各页「未开启」卡片点进「能力开关」表定位到那一行。
+       原在已删的 plugins section 的 <style> 里，随其删除保留至此（gates 表在用，别误删）。 */
+    tr.gate-row-hit{background:var(--color-primary-alpha)}
+
+    /* 2026-11-30（老板 8 问 #5.4「设置页 tab 太丑、和 costgate 格格不入」）：
+       settings 是全站唯一用「胶囊 tab」（.tabs 背景容器 + .tab 圆角 + active 阴影）的页，
+       其余主范式页（dashboard/proxy-config）全是「下划线 .section-tab」。
+       这里**局部**把 #settingsTabs 对齐到下划线范式——只动视觉、不动 DOM 契约
+       （#settingsTabs/.tab/.tab-panel 保留，e2e/settings-tabs.spec.js 只断言可点与 display）。
+       用 #settingsTabs id 提特异性压过 components.css 的 .tabs/.tab；
+       不动全局 components.css（legal.html 也用 .tabs，没被点名，不顺手改）。 */
+    #settingsTabs { display: flex; gap: 2px; background: none; border: 0;
+                    border-bottom: 1px solid var(--color-border); border-radius: 0;
+                    padding: 0; margin: 0 0 20px; overflow-x: auto; scrollbar-width: none; }
+    #settingsTabs::-webkit-scrollbar { display: none; }
+    #settingsTabs .tab { padding: 10px 16px; font-size: 13px; font-weight: 500;
+                         background: none; border: 0; border-bottom: 2px solid transparent;
+                         border-radius: 0; box-shadow: none; color: var(--color-text-secondary);
+                         white-space: nowrap; transition: color var(--transition-fast), border-color var(--transition-fast); }
+    #settingsTabs .tab:hover { color: var(--color-text); }
+    #settingsTabs .tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary);
+                                font-weight: 600; background: none; box-shadow: none; }
+  </style>
 </head>
 <body>
    <aside class="sidebar" id="sidebar">
@@ -25,7 +55,7 @@
    <main class="content main">
      <header class="page-head">
        <h1 class="page-title">设置</h1>
-       <p class="page-subtitle">外观 · 能力开关 · 免费模型 · 关于 · 更新与备份</p>
+       <p class="page-subtitle">外观 · 能力开关 · 关于 · 更新与备份</p>
      </header>
 
      <div class="tabs" id="settingsTabs">
@@ -33,50 +63,17 @@
        <button class="tab" data-tab="gates">能力开关</button>
        <button class="tab" data-tab="about">关于</button>
        <button class="tab" data-tab="update">更新与备份</button>
-      <button class="tab" data-tab="plugins">免费模型</button>
      </div>
 
-     <!-- 外观 -->
+     <!-- 外观：配色（三态主题）与字体已删——主题入口收口到侧栏页脚三态切换；
+          原「桌面客户端（仅 Mac App）」说明卡挪入「更新与备份」tab（逻辑同族：安装/运行管理） -->
      <section class="tab-panel active" data-panel="appearance">
        <div class="card">
-         <h3 class="card-h">主题</h3>
          <div class="row">
            <div class="row-main">
-             <div class="row-title">界面配色</div>
-             <div class="row-desc">浅色 / 深色 / 跟随系统。桌面 App 的标题栏会自动跟随页面底色（顶部不再出现黑边或白边）。</div>
+             <div class="row-title">主题</div>
+             <div class="row-desc">在左侧栏底部三态切换：浅色 · 深色 · 跟随系统。</div>
            </div>
-           <div id="themePicker" style="display:flex;gap:6px;">
-             <button class="btn btn-ghost" type="button" data-theme-pick="light">浅色</button>
-             <button class="btn btn-ghost" type="button" data-theme-pick="dark">深色</button>
-             <button class="btn btn-ghost" type="button" data-theme-pick="auto">跟随系统</button>
-           </div>
-         </div>
-       </div>
-
-       <div class="card">
-         <h3 class="card-h">桌面客户端（仅 Mac App）</h3>
-         <div class="row">
-           <div class="row-main">
-             <div class="row-title">点关闭按钮（红 X）时</div>
-             <div class="row-desc">在屏幕左上角菜单栏：<b>costgate → 设置</b>，可选「退出应用」或「隐藏到 Dock」，默认退出。这是 macOS 原生菜单，不在本页面内。</div>
-           </div>
-         </div>
-         <div class="row">
-           <div class="row-main">
-             <div class="row-title">开机自动启动</div>
-             <div class="row-desc">同一菜单栏：<b>costgate → 开机自动启动本客户端</b>，勾选即生效。</div>
-           </div>
-         </div>
-       </div>
-
-       <div class="card">
-         <h3 class="card-h">字体</h3>
-         <div class="row">
-           <div class="row-main">
-             <div class="row-title">字体族</div>
-             <div class="row-desc">无外部字体加载（v1.0 已移除 Google Fonts 依赖），使用系统字体栈。</div>
-           </div>
-           <span class="badge badge--info">系统字体</span>
          </div>
        </div>
      </section>
@@ -86,7 +83,7 @@
        <div class="card">
          <h3 class="card-h">能力开关 <span class="badge badge--info" id="gatesStatus">加载中…</span></h3>
          <p class="page-subtitle" style="margin-top:4px">
-           所有「默认关着」的高级能力都在这里，含 <b>L2 编排引擎</b>。面板只读展示当前状态与开启方式——开关写在各模块的 <code>.env</code>，改完重启对应服务生效（不替你改热路径）。
+           所有「默认关着」的高级能力都在这里，含 <b>编排引擎</b>。面板只读展示当前状态与开启方式——开关写在各模块的 <code>.env</code>，改完重启对应服务生效（不替你改热路径）。
          </p>
          <div id="gatesList" style="margin-top:12px;color:var(--color-text-tertiary);">加载中…</div>
        </div>
@@ -165,39 +162,23 @@
            <button class="btn btn-ghost" id="revConsent" type="button">撤销</button>
          </div>
        </div>
+       <div class="card">
+         <h3 class="card-h">桌面客户端（仅 Mac App）</h3>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">点关闭按钮（红 X）时</div>
+             <div class="row-desc">菜单栏 <b>costgate → 设置</b>：「退出应用」或「隐藏到 Dock」，默认退出。</div>
+           </div>
+         </div>
+         <div class="row">
+           <div class="row-main">
+             <div class="row-title">开机自动启动（客户端）</div>
+             <div class="row-desc">菜单栏 <b>costgate → 开机自动启动本客户端</b>，勾选即生效。</div>
+           </div>
+         </div>
+         <p class="row-desc" style="margin-top:8px;color:var(--color-text-tertiary);">以上两项在 Mac 客户端的菜单栏里设置，网页面板无法代控。</p>
+       </div>
      </section>
-    <!-- 插件 -->
-    <section class="tab-panel" data-panel="plugins">
-      <style>
-        #flpInstall{background:#2f6f4f;color:#fff;border:1px solid #2f6f4f}
-        #flpInstall:hover{background:#275f43}
-        #flpInstall:disabled{opacity:.5;cursor:default}
-        .flp-risks{margin:6px 0 0 18px;color:#9a3b2e;font-size:13px;line-height:1.7}
-        .flp-risks li{margin:2px 0}
-        /* 深链落点高亮：从各页「未开启」卡片点过来，要一眼看出是哪一行 */
-        tr.gate-row-hit{background:var(--color-primary-alpha)}
-      </style>
-      <div class="card">
-        <h3 class="card-h">免费模型聚合 <span class="badge" id="flpStatus">检测中…</span></h3>
-        <p class="page-subtitle" style="margin-top:4px">把 OpenRouter / Groq / 硅基流动 / Vercel / OpenCode Zen / Kilo 匿名池 的免费模型聚合成 costgate 统一入口（generic-openai-proxy 18799）。一家 429 自动切下一家。</p>
-        <div class="row">
-          <div class="row-main">
-            <div class="row-title">当前已装免费源</div>
-            <div class="row-desc" id="flpProviders">—</div>
-          </div>
-        </div>
-        <div class="row" style="margin-top:12px">
-          <button class="btn" id="flpInstall" type="button">安装 / 刷新</button>
-          <button class="btn btn-ghost" id="flpUninstall" type="button">卸载</button>
-          <span id="flpBusy" style="display:none" class="badge badge--info">执行中…</span>
-        </div>
-      </div>
-      <div class="card">
-        <h3 class="card-h">风险提示（必读）</h3>
-        <ul class="flp-risks" id="flpRisks"><li>加载中…</li></ul>
-        <p class="row-desc" style="margin-top:8px">默认不安装。是否启用由你决定；介意上述风险的用户可始终保持卸载状态，costgate 主体不受影响（18799 核心、其它 provider 均不动）。</p>
-      </div>
-    </section>
 
    </main>
 
@@ -377,83 +358,16 @@
   <script>if(window.renderNav){renderNav(document.getElementById('sidebarNav'),{current:'settings'});}</script>
   <script>
     (function(){
-      // 实现已收到 mp-kernel.js（全站一套观感）。本页两段 IIFE 各有一份同名 toast，
-      // 都是同一件事，一并收口。
-      function toast(msg, kind){
-        return MPKernel.showToast(msg, kind);
-      }
-      var statusEl = document.getElementById('flpStatus');
-      var provEl = document.getElementById('flpProviders');
-      var risksEl = document.getElementById('flpRisks');
-      var installBtn = document.getElementById('flpInstall');
-      var uninstallBtn = document.getElementById('flpUninstall');
-      var busy = document.getElementById('flpBusy');
-      function setBusy(b){ if(busy) busy.style.display = b ? 'inline-block' : 'none'; if(installBtn) installBtn.disabled = b; if(uninstallBtn) uninstallBtn.disabled = b; }
-      // 2026-10-24：free-llm-plugin 的 install/uninstall 后端挂了 requireAuth，
-      // 这里却从没带过 x-auth-token，也没判 res.ok —— 于是 401/500 的响应体被当正常数据读，
-      // 用户看到的是一句没有原因的「操作失败」。带上 token，并把非 2xx 明确抛成错误。
+      // 实现已收到 mp-kernel.js（全站一套观感）。
+      // authHeaders：本页受保护接口（能力开关 /api/gates 等）统一带 token。
       function authHeaders(extra){
         var t = (sessionStorage.getItem('auth_token') || localStorage.getItem('auth_token') || '');
         return Object.assign({ 'x-auth-token': t }, extra || {});
       }
-      function readJSON(r){
-        if (!r.ok) {
-          return r.json().catch(function(){ return {}; }).then(function(b){
-            var e = new Error((b && (b.error || b.message)) || ('HTTP ' + r.status));
-            e.httpStatus = r.status;
-            throw e;
-          });
-        }
-        return r.json();
-      }
-      function loadFreeLlm(){
-        fetch('/api/free-llm-plugin/status', { headers: authHeaders() })
-          .then(readJSON)
-          .then(function(j){
-          if(!j || j.error){ if(statusEl) statusEl.textContent='状态未知'; return; }
-          if(statusEl){ statusEl.textContent = j.installed ? '已安装' : '未安装'; statusEl.style.background = j.installed ? '#2f6f4f' : '#b8860b'; statusEl.style.color = '#fff'; }
-          if(provEl){ provEl.innerHTML = (j.providers && j.providers.length) ? j.providers.map(function(p){ return p.name + (p.anonymous ? '（匿名）' : ''); }).join('、') : '无（默认不安装）'; }
-          if(risksEl && j.disclaimer && j.disclaimer.length){ risksEl.innerHTML = j.disclaimer.map(function(d){ return '<li>'+d+'</li>'; }).join(''); }
-        }).catch(function(){ if(statusEl) statusEl.textContent='状态未知'; });
-      }
-      function run(action){
-        setBusy(true);
-        fetch('/api/free-llm-plugin/'+action, { method:'POST', headers: authHeaders({ 'Content-Type': 'application/json' }) })
-          .then(readJSON)
-          .then(function(j){
-            var ok = j && j.success;
-            toast((ok ? (action==='install'?'安装/刷新完成':'已卸载') : '操作失败：'+((j&&j.error)||'')) + (j&&j.output?('\n'+j.output.slice(0,320)):''), ok?'info':'error');
-            loadFreeLlm();
-          })
-          .catch(function(e){
-            // 401 不是「操作失败」，是登录态过期。直说，别让用户以为是插件坏了。
-            if (e && e.httpStatus === 401) toast('登录态已失效，请刷新页面重新登录后再操作。', 'error');
-            else toast('操作失败：' + ((e && e.message) || '网络异常'), 'error');
-          })
-          .finally(function(){ setBusy(false); });
-      }
-      if(installBtn) installBtn.addEventListener('click', function(){ run('install'); });
-      if(uninstallBtn) uninstallBtn.addEventListener('click', function(){ run('uninstall'); });
-      loadFreeLlm();
 
-      // ===== 主题选择（复用全站唯一主题入口 MPTheme，避免出现第二套主题状态）=====
-      (function(){
-        var wrap = document.getElementById('themePicker');
-        if (!wrap || !window.MPTheme) return;
-        function sync(){
-          var cur = window.MPTheme.get();
-          wrap.querySelectorAll('[data-theme-pick]').forEach(function(b){
-            b.classList.toggle('btn-primary', b.dataset.themePick === cur);
-          });
-        }
-        wrap.addEventListener('click', function(e){
-          var b = e.target.closest ? e.target.closest('[data-theme-pick]') : null;
-          if (!b) return;
-          window.MPTheme.set(b.dataset.themePick);
-          sync();
-        });
-        sync();
-      })();
+      // ===== 主题入口已收口到侧栏页脚三态切换（2026-11-29）：
+      // 本页原先有第二套 themePicker 按钮（无 active 反馈、与侧栏重复），已删。
+      // 双入口会各说各话（侧栏记 localStorage，这里也记 localStorage，但视觉不同步）。
 
       // ===== 能力开关（/api/gates 只读渲染；含 L2 编排引擎的开启方式）=====
       // 用户反馈「编排引擎找不到哪里配置」：/api/gates 早已返回 toggleCmd，缺的是集中入口。
@@ -481,6 +395,7 @@
               '<th style="text-align:left;padding:8px 10px;">状态</th>' +
               '<th style="text-align:left;padding:8px 10px;">开启方式</th>' +
               '<th style="text-align:left;padding:8px 0;">开启后会发生什么</th>' +
+              '<th style="text-align:left;padding:8px 0;width:64px;"></th>' +
               '</tr></thead><tbody>';
             rows.forEach(function(g){
               html += '<tr id="gate-row-' + esc(g.id) + '" style="border-top:1px solid var(--color-border);vertical-align:top;">' +
@@ -490,11 +405,101 @@
                 '<td style="padding:8px 10px;"><code style="font-size:11px;">' + esc(g.toggleCmd || '') + '</code>' +
                   (g.toggleHint ? '<div style="font-size:11px;color:var(--color-text-tertiary);">' + esc(g.toggleHint) + '</div>' : '') + '</td>' +
                 '<td style="padding:8px 0;color:var(--color-text-tertiary);">' + esc(g.impact || '') + '</td>' +
+                '<td style="padding:8px 0;text-align:right;">' +
+                  '<button class="btn btn-sm btn-outline" type="button" data-gate-toggle="' + esc(g.id) + '" ' +
+                  'data-gate-env="' + esc(g.env) + '" ' + (g.unknown ? 'disabled style="opacity:.5;"' : '') + '>' +
+                  '开关</button>' +
+                '</td>' +
               '</tr>';
             });
             html += '</tbody></table>';
             listEl.style.color = '';
             listEl.innerHTML = html;
+
+            // ===== #4 门控开关：点「开关」→ 弹窗确认 env+值+impact → 写 .env + 热同步 =====
+            // 诚实边界：observable:false 的 gate（route-override/circuit-breaker，由别的代理进程持有）
+            // manager 热同步改不到它——弹窗里就写明「需重启对应代理」，绝不假装改到了。
+            var GATE_BY_ID = {};
+            rows.forEach(function(g){ GATE_BY_ID[g.id] = g; });
+
+            function currentVal(g){
+              // 建议值＝toggleCmd 等号右侧（opt-in 默认关→toggleCmd=ENV=1；opt-out 默认开→ENV=0）。
+              var m = String(g.toggleCmd || (g.env + '=1')).split('=');
+              return m.length > 1 ? m[1] : '1';
+            }
+            function openGateToggle(g){
+              var next = g.on ? '0' : currentVal(g);   // 当前开→给关值；当前关→给开值
+              var modal = document.createElement('div');
+              modal.setAttribute('role','dialog');
+              modal.style.cssText =
+                'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+              modal.innerHTML =
+                '<div style="background:var(--color-bg);border:1px solid var(--color-border);border-radius:12px;' +
+                'max-width:440px;width:100%;padding:18px;font-size:13px;line-height:1.6;box-shadow:0 8px 32px rgba(0,0,0,.2);">' +
+                  '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + esc(g.label) + '</div>' +
+                  '<div style="font-size:12px;color:var(--color-text-tertiary);margin-bottom:12px;">' +
+                    '环境变量 <code style="font-size:12px;">' + esc(g.env) + '</code></div>' +
+                  '<div style="background:var(--color-bg-tertiary,rgba(127,127,127,.08));border-radius:8px;padding:10px;margin-bottom:12px;">' +
+                    '<div style="font-size:11px;color:var(--color-text-tertiary);margin-bottom:4px;">将写入</div>' +
+                    '<code style="font-size:14px;font-weight:600;">' + esc(g.env) + '=' + esc(next) + '</code></div>' +
+                  (g.impact ? '<div style="color:var(--color-text-tertiary);margin-bottom:12px;">影响：' + esc(g.impact) + '</div>' : '') +
+                  (g.observable === false
+                    ? '<div style="color:var(--color-warning-deep,#b45309);background:var(--color-warning-light,#fef3c7);border:1px solid var(--color-warning,#f59e0b);border-radius:8px;padding:10px;margin-bottom:12px;">' +
+                        '⚠️ 该门控由 <b>' + esc(g.scope || '其它代理进程') + '</b> 持有，写进 manager 的 .env 不会立即生效，需重启 ' +
+                        esc(g.scope || '对应代理') + ' 后才作用到它。</div>'
+                    : '<div style="color:var(--color-success,#0a7a43);margin-bottom:12px;">✓ manager 持有的门控：写 .env 同时热同步当前进程，<b>立即生效、无需重启</b>。</div>') +
+                  '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+                    '<button class="btn btn-sm" type="button" data-gate-cancel>取消</button>' +
+                    '<button class="btn btn-sm btn-primary" type="button" data-gate-confirm>确认写入</button>' +
+                  '</div>' +
+                '</div>';
+              document.body.appendChild(modal);
+              var close = function(){ if (modal.parentNode) modal.parentNode.removeChild(modal); };
+              modal.querySelector('[data-gate-cancel]').addEventListener('click', close);
+              modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+              modal.querySelector('[data-gate-confirm]').addEventListener('click', function(){
+                fetch('/api/gates/env', {
+                  method: 'POST',
+                  headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+                  credentials: 'same-origin',
+                  body: JSON.stringify({ gateId: g.id, value: next }),
+                })
+                  .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+                  .then(function(o){
+                    close();
+                    if (!o.ok || o.d && o.d.success === false) {
+                      showToast((o.d && o.d.error) || 'HTTP ' + o.ok, 'error');
+                      return;
+                    }
+                    // 文案用闭包里的 g.scope 直接组（不 regex 解析 restartNote，避免 match null 报错）。
+                    var note = o.d.crossProcess
+                      ? ('已写入 .env；' + o.d.env + ' 由 ' + (g.scope || '其它代理进程') + ' 持有，需重启对应代理才生效')
+                      : ('已写入并热同步：' + o.d.env + '=' + o.d.value);
+                    showToast(note, o.d.crossProcess ? 'warn' : 'success');
+                    // 局部刷新：manager 持有的 gate 写后 on 翻转 → 就地更新该行 badge + 顶部计数。
+                    // 跨进程 gate（observable:false）badge 本恒「读不到」，不动它，仅 toast 提示重启。
+                    var rowEl = document.getElementById('gate-row-' + g.id);
+                    if (rowEl && !o.d.crossProcess) {
+                      var newOn = (g.on === true) ? false : true;
+                      var badgeTd = rowEl.children[1];
+                      if (badgeTd) badgeTd.innerHTML = newOn
+                        ? '<span class="badge badge--info">已开启</span>'
+                        : '<span class="badge">关闭</span>';
+                      if (statusEl) {
+                        var m = statusEl.textContent.match(/^(\d+) \/ (\d+)/);
+                        if (m) statusEl.textContent = ((newOn ? +m[1] + 1 : +m[1] - 1)) + ' / ' + m[2] + ' 已开启';
+                      }
+                    }
+                  })
+                  .catch(function(e){ close(); showToast('写入失败：' + e.message, 'error'); });
+              });
+            }
+            listEl.addEventListener('click', function(e){
+              var btn = e.target.closest ? e.target.closest('[data-gate-toggle]') : null;
+              if (!btn || btn.disabled) return;
+              var g = GATE_BY_ID[btn.getAttribute('data-gate-toggle')];
+              if (g) openGateToggle(g);
+            });
             // 行是刚画出来的：深链若带着 gateId，这里才有对象可定位（首次进入时调一次）
             if (window.MPSettingsDeepLink) window.MPSettingsDeepLink();
           })

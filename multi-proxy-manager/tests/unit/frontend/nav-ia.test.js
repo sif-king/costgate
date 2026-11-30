@@ -84,9 +84,13 @@ describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab 
   });
 
   describe('代理列表折叠', () => {
-    it('dashboard 默认折叠（它是落地页，9 条代理不该占第一屏）', () => {
-      const call = dash.slice(dash.indexOf('renderNav('), dash.indexOf('renderNav(') + 200);
-      expect(call).toContain('proxyCollapsed: true');
+    it('落地页默认折叠（9 条代理不该占第一屏）：折叠态走 localStorage 全站共用，无存储时恒收起', () => {
+      // 2026-11-29 机制重做：代理组**每页都渲染**、默认收起，展开态记在 localStorage
+      // （nav.js 的 PROXY_COLLAPSE_KEY），不再靠各页给 renderNav 传 proxyCollapsed
+      // （那个参数 11-29 后废弃——dashboard.html 现在不传它）。守卫对准真源：
+      // ① 折叠键存在；② readProxyCollapsed 无存储时默认收起（return true）。
+      expect(nav).toContain("PROXY_COLLAPSE_KEY = 'navProxyCollapsed'");
+      expect(nav).toContain("if (v === '0') return false;"); // 只有明确记过「展开」才展开，否则收起
     });
 
     it('折叠头保留 #proxySectionLabel / 容器保留 #proxyNavItems', () => {

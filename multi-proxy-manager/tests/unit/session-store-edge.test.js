@@ -95,12 +95,12 @@ describe('SessionStore — 崩溃恢复安全性（B）', () => {
 
         const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-edge-'));
         seedFile(dir2, JSON.stringify({ sessions: 'not-an-array' }));
-        expect(new SessionStore({ dir2 }).count()).toBe(0);
+        expect(new SessionStore({ dir: dir2 }).count()).toBe(0);
 
         const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-edge-'));
         seedFile(dir3, JSON.stringify({ sessions: [{ proxy: 'codex', task: {}, steps: [] }] }));
         // 缺 sessionId 的条目不载入
-        expect(new SessionStore({ dir3 }).count()).toBe(0);
+        expect(new SessionStore({ dir: dir3 }).count()).toBe(0);
     });
 
     test('跨进程持久化 + 损坏后重建：干净 session 不永久丢', () => {

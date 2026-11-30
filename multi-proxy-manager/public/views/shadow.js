@@ -108,6 +108,10 @@
   async function load() {
     var grid = document.getElementById('shadowGrid');
     if (!grid) return;
+    // 发起编排框是本页 L2「在哪用」的常驻入口：进页即显（不靠 DOM 兜底猜）。
+    var runBox = document.getElementById('orchRunBox');
+    if (runBox) runBox.style.display = 'block';
+    bindOrchRun();
     // 折叠区首次展开才读策略状态，独立失败不影响主图（能力地图）。
     var wrap = document.getElementById('routingPolicyWrap');
     if (wrap) wrap.addEventListener('toggle', function() {
@@ -119,7 +123,7 @@
 
       // 三态必须分开：模块不可用 ≠ 读失败 ≠ 没有缺口。
       if (data.available === false) {
-        showBanner('L2 模块当前不可用：' + (data.error || '未知'), false);
+        showBanner('编排引擎当前不可用：' + (data.error || '未知'), false);
         return;
       }
 
@@ -142,6 +146,72 @@
     }
   }
 
+  // ===== 发起一次编排（shadow）：L2「开启后在哪用」的写操作落点（2026-11-29 P1）=====
+  // 上面能力地图是只读预演（route() 纯算、无门控依赖、永远有数据）；这里真跑一次调度。
+  // POST /api/orchestration/run，shadowMode 固定 true＝只跑调度逻辑、不触真实 adapter、零出网。
+  // 门控 PROXY_ORCHESTRATION 默认关 → 后端 403，hint 自带开启命令（原样展示接口原文，零前端硬编码）。
+  function bindOrchRun() {
+    var btn = document.getElementById('orchRunBtn');
+    if (!btn || btn._orchBound) return;   // 绑定一次：切页重进不重复挂监听
+    btn._orchBound = true;
+    btn.addEventListener('click', runOrchestration);
+  }
+
+  async function runOrchestration() {
+    var inputEl = document.getElementById('orchRunInput');
+    var input = ((inputEl && inputEl.value) || '').trim();
+    var result = document.getElementById('orchRunResult');
+    var hint = document.getElementById('orchRunHint');
+    var meta = document.getElementById('orchRunMeta');
+    if (!input) { if (meta) meta.textContent = '先写一句要拆的任务'; return; }
+    if (meta) meta.textContent = '调度中…';
+    if (result) result.style.display = 'none';
+    if (hint) hint.style.display = 'none';
+    try {
+      var res = await fetch('/api/orchestration/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-auth-token': authHeaders()['x-auth-token'] },
+        body: JSON.stringify({ input: input, shadowMode: true }),
+      });
+      var data = await res.json();
+      if (res.status === 403) {
+        // 门控关：NOT_OPEN_MSG 已含开启命令，原样展示（改法与 gate-view 同源，不在这里再抄一遍命令）
+        if (meta) meta.textContent = '';
+        if (hint) {
+          hint.innerHTML = '编排引擎未开启（默认关）→ 本次被拒。' +
+            '<div style="margin-top:4px;">' + esc(data.hint || data.error || 'PROXY_ORCHESTRATION 未开启') + '</div>';
+          hint.style.display = 'block';
+        }
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (meta) meta.textContent = 'run ' + esc(data.runId || '-') + ' · ' + (data.shadowMode ? 'shadow' : 'live');
+      // 结果：拆解模板 + 各子任务终态。subtasks 带 type+status（orchestrator history 形状，orchestrator.js:148）。
+      var rows = (data.subtasks || []).map(function (st) {
+        var cls = st.status === 'done' ? 'done' : (st.status === 'failed' ? 'failed' : 'skipped');
+        var type = st.type ? '<span style="color:var(--color-text-tertiary);">' + esc(st.type) + '</span> ' : '';
+        return '<div class="rt-row"><span class="rt-id">' + esc(st.id) + '</span> ' + type +
+          '<span class="rt-st-' + cls + '">' + esc(st.status) + '</span></div>';
+      }).join('');
+      if (result) {
+        result.innerHTML = '<div style="margin-bottom:6px;color:var(--color-text-tertiary);">' +
+          '拆解模板 ' + esc(data.template || '—') + ' · ' + (data.subtasks || []).length + ' 个子任务</div>' + rows;
+        result.style.display = 'block';
+      }
+    } catch (e) {
+      if (meta) meta.textContent = '';
+      if (hint) {
+        hint.textContent = '调度失败：' + ((e && e.message) || e);
+        hint.style.display = 'block';
+      }
+    }
+  }
+
   global.MPViews = global.MPViews || {};
   global.MPViews.shadow = { load: load };
+
+  // shadow.js 在 head 加载（DOM 未必 ready）；这里按 readyState 绑定一次，
+  // 切到本页时 load() 再兜调一次 bindOrchRun（去重，无副作用）。
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindOrchRun);
+  else bindOrchRun();
 })(typeof window !== 'undefined' ? window : globalThis);

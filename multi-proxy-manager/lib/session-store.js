@@ -38,7 +38,17 @@ const path = require('path');
 const SPEC_VERSION = '1.0.0';
 const SESSION_STATUSES = ['running', 'done', 'failed', 'aborted'];
 const STEP_STATUSES = ['pending', 'running', 'done', 'failed'];
-const DEFAULT_DIR = require('./data-dir').resolveDataDir({ home: process.env.HOME || '' });
+// 🔴 目录优先级（data-dir.js）：MP_DATA_DIR > process.env.HOME > os.homedir()。
+//   - MP_DATA_DIR（e2e 隔离）：设了就作为 opts.dir 走 data-dir.js 第①分支，真正写隔离目录，
+//     不再落到真实 HOME 被外部文件策略拦（POST /api/sessions 400，sessions-create.spec 假红）。
+//   - process.env.HOME（保留 sessions-lazy-store 的 HOME 注入语义）：jest worker 里 os.homedir()
+//     不跟随测试运行时改的 HOME，故必须显式把 process.env.HOME 传进 home，否则该测试的 [] 断言
+//     会读到真实 ~/.multi-proxy-manager/sessions.json 的脏数据而变红。
+//   - 都不设（生产）：落 os.homedir()，新旧目录回退由 data-dir.js pickExisting 处理，行为不变。
+const DEFAULT_DIR = require('./data-dir').resolveDataDir({
+  dir: process.env.MP_DATA_DIR || undefined,
+  home: process.env.HOME || undefined,
+});
 const FILENAME = 'sessions.json';
 
 function validateSession(s) {

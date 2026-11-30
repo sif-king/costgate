@@ -54,14 +54,16 @@ describe('Dashboard Page', () => {
     it('should source sidebar nav from single nav.js and cover key pages (P0-5)', () => {
       // P0-5：4 页主导航统一由 public/nav.js 在运行时注入（单一导航来源），
       // 静态 dashboard.html 不再硬编码 <div data-page="...">；主导航改 <a href> 路由。
-      // proxy-config.html 仍由页内动态 proxy-nav 引用（见 dashboard.html buildProxyNavItems）。
-      expect(html).toContain('nav.js');       // 引单一来源
-      expect(html).toContain('renderNav');     // 运行时注入调用
-      expect(html).toContain('proxy-config.html'); // 动态 proxy-nav 仍引用
+      // 2026-11-29 机制重做：代理配置已重构成 /proxy-config SPA 路由（nav.js 单一真源，
+      // 见下方 nav 含 "/proxy-config" 断言），dashboard.html 不再直链 proxy-config.html，
+      // 改由 MPShared.proxyConfigNames 动态出代理名单（旧 buildProxyNavItems 已废弃）。
+      expect(html).toContain('nav.js');        // 引单一来源
+      expect(html).toContain('renderNav');      // 运行时注入调用
+      expect(html).toContain('proxyConfigNames'); // 代理名单走动态真源（不再 .html 直链）
       var nav = fs.readFileSync(path.join(PUBLIC_DIR, 'nav.js'), 'utf8');
       expect(nav).toContain("id: 'dashboard'"); // 真源覆盖：总览/日志/代理配置
       expect(nav).toContain("id: 'logs'");
-      expect(nav).toContain("/proxy-config");
+      expect(nav).toContain("/proxy-config");   // 代理配置页路由（SPA，nav.js 单一真源）
     });
 
     it('should have version info element in sidebar footer', () => {

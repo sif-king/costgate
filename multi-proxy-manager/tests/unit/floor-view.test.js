@@ -7,7 +7,7 @@
 // floor-view.js 纯函数单测：状态判定 / null 不折算 0 / 排序 / 透传。
 // 重点守住「拿不到数据必须是 null，不是 0」这条诚实口径。
 
-const { buildFloorCells, numOrNull, STATUS } = require('../../public/floor-view.js');
+const { buildFloorCells, buildFloorSummary, numOrNull, STATUS } = require('../../public/floor-view.js');
 
 describe('floor-view · buildFloorCells', () => {
   test('状态判定优先级：isolated > degraded(unhealthy) > healthy > active(有流量无记录) > unknown', () => {
@@ -123,5 +123,53 @@ describe('floor-view · buildFloorCells', () => {
     expect(numOrNull('5')).toBeNull();
     expect(numOrNull(NaN)).toBeNull();
     expect(numOrNull(Infinity)).toBeNull();
+  });
+});
+
+describe('floor-view · buildFloorSummary（老板 8 问 #5.6 一句话导读）', () => {
+  function cells(statuses) {
+    // 直接构造 cell 列表喂给摘要函数（摘要只依赖 id + status）
+    return statuses.map(([id, status]) => ({ id, status, statusLabel: STATUS[status].label, statusColor: STATUS[status].color }));
+  }
+
+  test('有隔离：最严重优先，报「N 个连续失败、已建议隔离」', () => {
+    const s = buildFloorSummary(cells([['a', 'isolated'], ['b', 'healthy'], ['c', 'active']]), []);
+    expect(s).toContain('1 个代理连续失败、已建议隔离');
+    expect(s).toContain('a');
+  });
+
+  test('无隔离但有失败：报「N 个代理有失败记录」', () => {
+    const s = buildFloorSummary(cells([['a', 'degraded'], ['b', 'healthy']]), []);
+    expect(s).toContain('1 个代理有失败记录');
+  });
+
+  test('全正常/有流量：报「正常（其中 N 个有流量在跑）」', () => {
+    const s = buildFloorSummary(cells([['a', 'healthy'], ['b', 'active']]), []);
+    expect(s).toContain('2 个代理当前正常');
+    expect(s).toContain('1 个有流量在跑');
+  });
+
+  test('全 unknown：报「暂无数据」，不臆造「慢」', () => {
+    const s = buildFloorSummary(cells([['a', 'unknown'], ['b', 'unknown']]), []);
+    expect(s).toContain('2 个代理暂无数据');
+    expect(s).not.toContain('慢');
+  });
+
+  test('空盘面：「暂无代理数据」', () => {
+    expect(buildFloorSummary([], [])).toBe('暂无代理数据');
+  });
+
+  test('宿主数另报：有 agents 时末尾追加「N 个宿主应用在跑」', () => {
+    const s = buildFloorSummary(cells([['a', 'healthy']]), [{ agentId: 'x' }, { agentId: 'y' }]);
+    expect(s).toContain('2 个宿主应用在跑');
+  });
+
+  test('buildFloorCells 的返回里带 summary（双源同口径，页面可拿）', () => {
+    const out = buildFloorCells({
+      cost: { ok1: { totalTokens: 1, cost: 0, requestCount: 1 } },
+      health: { bad1: { status: 'unhealthy', consecutiveFailures: 5, isolated: true } },
+    });
+    expect(typeof out.summary).toBe('string');
+    expect(out.summary).toContain('1 个代理连续失败、已建议隔离');
   });
 });

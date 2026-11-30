@@ -1378,9 +1378,22 @@
       #page-shadow .shadow-card-meta { font-size:12px; color:var(--color-text-tertiary); }
       #page-shadow .banner { padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; }
       #page-shadow .banner-warn { background:var(--color-warning-light); color:var(--color-warning-deep); border:1px solid var(--color-warning); }
+      /* 发起编排（shadow）交互块：门控关时后端 403，hint 自带开启命令，零额外依赖 */
+      #page-shadow .runbox { margin-top:16px; padding:14px; border-radius:10px; border:1px solid var(--color-border); background:var(--color-bg); }
+      #page-shadow .runbox label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+      #page-shadow .runbox textarea { width:100%; min-height:64px; resize:vertical; padding:8px 10px; border:1px solid var(--color-border); border-radius:6px; background:var(--color-bg); color:var(--color-text); font-size:13px; font-family:inherit; box-sizing:border-box; }
+      #page-shadow .runbox-actions { display:flex; gap:8px; align-items:center; margin-top:8px; }
+      #page-shadow .runbox-result { margin-top:10px; font-size:12.5px; line-height:1.6; color:var(--color-text-secondary); }
+      #page-shadow .runbox-result .rt-row { display:flex; gap:8px; padding:2px 0; }
+      #page-shadow .runbox-result .rt-id { font-weight:600; }
+      #page-shadow .runbox-result .rt-st-done { color:var(--color-success); }
+      #page-shadow .runbox-result .rt-st-failed { color:#ef4444; }
+      #page-shadow .runbox-result .rt-st-skipped, #page-shadow .runbox-result .rt-st-blocked { color:var(--color-text-tertiary); }
+      #page-shadow .runbox-hint { margin-top:10px; font-size:12.5px; line-height:1.6; color:var(--color-warning-deep); background:var(--color-warning-light); border:1px solid var(--color-warning); border-radius:8px; padding:10px 12px; }
+      #page-shadow .runbox-hint code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--color-bg); padding:1px 5px; border-radius:4px; }
     </style>
     <div class="page-header">
-      <h1 class="page-title">路由预演 · L2 路由能力可视化</h1>
+      <h1 class="page-title">路由预演 · 编排能力可视化</h1>
       <p class="page-subtitle">只算不跑：不发请求、不联网</p>
     </div>
     <div class="shadow-summary" id="shadowSummary" style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 16px;">
@@ -1390,6 +1403,20 @@
     </div>
     <div id="shadowAlert" class="banner" style="display:none;"></div>
     <div class="shadow-grid" id="shadowGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+    <!-- 发起一次编排（shadow）：L2 引擎「开启后在哪用 / 怎么验证」的落点。
+         上面是「能力地图只读预演」（route() 纯算），这里是「真跑一次调度」——
+         POST /api/orchestration/run，shadowMode 默认开＝只跑调度逻辑、不触真实 adapter。
+         门控 PROXY_ORCHESTRATION 默认关 → 后端 403，hint 自带开启命令（读接口返回，零前端硬编码）。 -->
+    <div class="runbox" id="orchRunBox">
+      <label for="orchRunInput">发起一次编排（shadow · 只调度不触下游）</label>
+      <textarea id="orchRunInput" placeholder="用一句话描述要拆的任务，例如：先检索文档、再生成摘要、最后归档"></textarea>
+      <div class="runbox-actions">
+        <button class="btn btn-primary btn-sm" id="orchRunBtn" type="button">发起编排</button>
+        <span id="orchRunMeta" style="font-size:12px;color:var(--color-text-tertiary);"></span>
+      </div>
+      <div id="orchRunResult" class="runbox-result" style="display:none;"></div>
+      <div id="orchRunHint" class="runbox-hint" style="display:none;"></div>
+    </div>
     <!-- 2026-11-28：模型白名单（routing-policy）只读状态。数据源 /api/status 的
          rawHealth.routingPolicy，不新建端点。上面是「能力地图预演」，这里是「白名单机制开没开」，
          两者不同层；门控默认关=不生效，必须写明，不能让人以为配了文件就拦得住。 -->

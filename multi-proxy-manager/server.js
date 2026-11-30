@@ -142,6 +142,10 @@ app.use('/api/today', require('./routes/today'));
 app.use('/api/cost', require('./routes/cost-report'));
 // context-breakdown：lane 上报 + 面板查询（门控 PROXY_CONTEXT_TRACK 默认关；口径 docs/context-breakdown-口径.md）
 app.use('/api/context', require('./routes/context'));
+// 各 agent 本地会话只读聚合（老板 8 问 #5.8/#5.9 共享地基）：读各 agent 本地真实数据源，
+// 不依赖代理转发。与 floor/context/provider-health 同模式——纯只读、零副作用、无门控，
+// 单段路径 /api/agent-sessions（同 provider-health），挂 proxy wildcard（line ~210）之前。
+app.use('/api/agent-sessions', require('./routes/agent-sessions'));
 // P7 本地预算闸门：只读判级（GET）+ 越限采集发告警（POST collect，复用 alert 内核规则）。
 // 没配 budget.json ⇒ enabled:false，零行为变更。边界见 routes/budget.js 头注释：
 // 单租户本地能力，不碰账号/余额/代持（那层等公司 + 商业/法务 feasibility）。

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./components.css">
   <script src="./theme.js"></script>
   <script src="./mp-kernel.js"></script>
+  <script src="./agent-sessions-view.js"></script>  <!-- #5.8/#5.9 共享渲染层（各 agent 本地会话） -->
   <script src="./mp-auth.js"></script>
   <script src="./gate-view.js"></script>
   <link rel="stylesheet" href="./unify.css">
@@ -47,7 +48,8 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 .loading-bar::after { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, var(--color-primary), transparent); animation: loading-slide 1s ease-in-out infinite; }
 @keyframes loading-slide { from { left: -40%; } to { left: 100%; } }
 .page { flex: 1; overflow-y: auto; padding: 24px; }
-.page-header { margin-bottom: 24px; }
+.page-header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.page-header .ph-title-block { flex: 1; }
 .page-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
 .page-subtitle { font-size: 13px; color: var(--color-text-tertiary); }
 .filter-bar { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -92,8 +94,38 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 <main class="main" id="mainContent">
   <div class="page active" id="page-sessions">
     <div class="page-header">
-      <h1 class="page-title">任务列表</h1>
-      <p class="page-subtitle">L2 编排引擎 Session 管理 — 续跑、中止、删除</p>
+      <div class="ph-title-block">
+        <h1 class="page-title">任务列表</h1>
+        <p class="page-subtitle">Session 管理 — 新建、续跑、中止、删除</p>
+      </div>
+      <button class="btn btn-primary" id="newSessionBtn" type="button">＋ 新建任务</button>
+    </div>
+
+    <!-- 新建任务表单：默认收起，点「＋ 新建任务」展开。
+         POST /api/sessions 端点（routes/sessions.js:128）独立于 L2 门控，永远可用——
+         这是本页唯一能"造任务"的入口（全仓没有第二处 sessionStore.create 调用）。 -->
+    <div id="newSessionForm" style="display:none; margin-bottom: 16px;">
+      <div class="session-card" style="display:block;">
+        <div class="session-card-title" style="margin-bottom: 10px;">新建任务</div>
+        <div style="display:flex; flex-direction:column; gap:8px; max-width: 420px;">
+          <label style="font-size:12px; color:var(--color-text-tertiary); display:flex; flex-direction:column; gap:3px;">
+            代理（proxy）
+            <select id="nsProxy" style="padding:6px 10px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-bg); color:var(--color-text); font-size:13px;">
+              <option value="codex">Codex</option>
+              <option value="hermes">Hermes</option>
+              <option value="cursor">Cursor</option>
+            </select>
+          </label>
+          <label style="font-size:12px; color:var(--color-text-tertiary); display:flex; flex-direction:column; gap:3px;">
+            任务（task）
+            <input type="text" id="nsTask" placeholder="这条任务要做什么" style="padding:6px 10px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-bg); color:var(--color-text); font-size:13px;">
+          </label>
+          <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+            <button class="btn btn-outline btn-sm" id="nsCancel" type="button">取消</button>
+            <button class="btn btn-primary btn-sm" id="nsCreate" type="button">创建</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="filter-bar">
@@ -115,6 +147,21 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
 
     <div id="sessionsList">
       <div class="empty-state"><div class="loading-spinner" style="margin:0 auto 12px;"></div>加载中...</div>
+    </div>
+
+    <!-- 各 agent 本地会话（老板 8 问 #5.8）：只读聚合各 agent 真实本地数据源（codex/workbuddy…），
+         不依赖先开代理。与上方 costgate 自造「任务列表」并列但语义不同：
+         这里是「各 agent 自己真正在干啥」的只读观察，absent 的 agent 给诚实空态，绝不造。 -->
+    <div style="margin-top: 28px;">
+      <div class="page-header" style="margin-bottom: 12px;">
+        <div class="ph-title-block">
+          <h1 class="page-title" style="font-size: 16px;">各 agent 本地会话</h1>
+          <p class="page-subtitle">只读观察各 agent 真实会话 · 无需先开代理 · 本机没有的 agent 显示「本机无数据」</p>
+        </div>
+      </div>
+      <div id="agentSessions" class="agent-sessions-grid">
+        <div class="as-card-empty">加载中…</div>
+      </div>
     </div>
   </div>
 </main>
@@ -258,42 +305,19 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
     }).join('');
   }
 
-  // 空状态必须回答「为什么是空的」。这一页的 session 只能由 L2 编排引擎写入
-  // （POST /api/sessions），所以引擎没开时「暂无任务」是一句谎话——它读起来像
-  // 「一切正常，只是还没跑」。这里把三种情况分开说：引擎关着 / 开着但还没任务 / 读不到。
+  // 空态＝真的还没有任务（sessions.length===0 才会走到这里，「还没有任务」为真）。
+  // 旧版这里谎称「任务只能由 L2 编排引擎写入（POST /api/sessions）」——既查无调用方、
+  // 编排引擎也根本不写 session，是为假功能找补。现在任务页有「＋ 新建任务」入口，
+  // 空态只指路能兑现的动作，不再替 L2 背书。
   function renderEmpty(container) {
     container.innerHTML =
       '<div class="empty-state">' +
         '<div class="empty-title">还没有任务</div>' +
-        '<div class="empty-sub" id="sessionsEmptyWhy">任务只能由 L2 编排引擎写入（POST /api/sessions）。正在确认引擎开关…</div>' +
+        '<div class="empty-sub">' +
+          '点右上角「＋ 新建任务」创建一条 session。<br>' +
+          '要发起编排，见「概览 · 影子模式」页的「发起一次编排」。' +
+        '</div>' +
       '</div>';
-    if (!window.MPGate) return;
-    window.MPGate.data().then(function(d) {
-      var g = null;
-      for (var i = 0; i < d.gates.length; i++) {
-        if (d.gates[i].id === 'orchestration') { g = d.gates[i]; break; }
-      }
-      var el = document.getElementById('sessionsEmptyWhy');
-      if (!el) return;                      // 期间有任务写进来、列表已重画
-      if (!g) {
-        el.textContent = '任务只能由 L2 编排引擎写入（POST /api/sessions）。门控清单里没有登记编排引擎这一项——面板与代码脱节，属于面板的 bug。';
-        return;
-      }
-      if (g.unknown || g.on === null) {
-        el.textContent = '任务只能由 L2 编排引擎写入。引擎开关当前读不到，无法判断是「还没有任务」还是「引擎没开」。';
-        return;
-      }
-      if (g.on) {
-        el.textContent = '任务只能由 L2 编排引擎写入；引擎已启用，但还没有任务写进来。';
-        return;
-      }
-      el.innerHTML = '任务只能由 L2 编排引擎写入，而引擎现在是<strong>关着的</strong>，所以这里不会有任务。' +
-        '<div class="empty-hint"><a href="/settings#gates=orchestration">到「设置 · 能力开关」看这一项 →</a></div>' +
-        '<div class="empty-hint">开启：<code>' + esc((g.toggleCmd || g.env + '=1') + ' npm start') + '</code>，改完重启 manager。</div>';
-    }).catch(function() {
-      var el = document.getElementById('sessionsEmptyWhy');
-      if (el) el.textContent = '任务只能由 L2 编排引擎写入。引擎开关读不到（不等于没开）——manager 恢复后刷新本页。';
-    });
   }
 
   // ===== Actions =====
@@ -358,6 +382,53 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
     });
   };
 
+  // ===== 新建任务（POST /api/sessions，独立于 L2 门控，本页唯一造任务入口）=====
+  function toggleNewForm(show) {
+    var form = document.getElementById('newSessionForm');
+    if (form) form.style.display = show ? 'block' : 'none';
+    if (show) {
+      var t = document.getElementById('nsTask');
+      if (t) t.focus();
+    }
+  }
+
+  window.newSession = function() {
+    toggleNewForm(true);
+  };
+  window.cancelNewSession = function() {
+    var t = document.getElementById('nsTask');
+    if (t) t.value = '';
+    toggleNewForm(false);
+  };
+  window.createSession = function() {
+    var proxy = document.getElementById('nsProxy').value;
+    var prompt = document.getElementById('nsTask').value.trim();
+    if (!proxy || !prompt) {
+      showToast('代理和任务内容都必填', 'error');
+      return;
+    }
+    fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-auth-token': authToken || '' },
+      // task 必须是对象（lib/session-store.js validateSession 强制 object）；
+      // 形状 { type, prompt } 对齐 store 头注释与 renderSessions 的读取。
+      body: JSON.stringify({ proxy: proxy, task: { type: 'manual', prompt: prompt } })
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.ok && data.session) {
+        showToast('任务已创建', 'success');
+        cancelNewSession();
+        loadSessions();
+      } else {
+        showToast('创建失败: ' + (data.error || ''), 'error');
+      }
+    })
+    .catch(function(err) {
+      showToast('创建失败: ' + err.message, 'error');
+    });
+  };
+
   // ===== Filter =====
   function applyFilters() {
     var proxy = document.getElementById('proxyFilter').value;
@@ -378,6 +449,14 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
   document.getElementById('proxyFilter').addEventListener('change', applyFilters);
   document.getElementById('statusFilter').addEventListener('change', applyFilters);
   document.getElementById('searchInput').addEventListener('input', applyFilters);
+
+  // 新建任务表单事件
+  var newBtn = document.getElementById('newSessionBtn');
+  if (newBtn) newBtn.addEventListener('click', window.newSession);
+  var nsCancel = document.getElementById('nsCancel');
+  if (nsCancel) nsCancel.addEventListener('click', window.cancelNewSession);
+  var nsCreate = document.getElementById('nsCreate');
+  if (nsCreate) nsCreate.addEventListener('click', window.createSession);
 
   // ===== Sidebar =====
   var mobileMenuBtn = document.getElementById('mobileMenuBtn');
@@ -438,10 +517,36 @@ body { font-family: var(--font-family); background: var(--color-bg-secondary); c
     }
   }
 
+  // ===== 各 agent 本地会话（#5.8）：只读聚合，走共享渲染层 agent-sessions-view.js =====
+  // 与 costgate 自造任务列表并列但语义不同：这是「各 agent 自己真正在干啥」的只读观察，
+  // 数据源 GET /api/agent-sessions（各 agent 本地文件），不依赖先开代理。
+  // 渲染交给 AgentSessionsView.renderAgents（双用真源），本页不重写一份。
+  function loadAgentSessions() {
+    var box = document.getElementById('agentSessions');
+    if (!box) return;
+    fetch('/api/agent-sessions?limitPerAgent=8', { headers: { 'x-auth-token': authToken || '' } })
+      .then(function(res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function(data) {
+        var agents = (data && data.agents) || [];
+        box.innerHTML = AgentSessionsView.renderAgents(agents, esc);
+      })
+      .catch(function(e) {
+        // 读失败 ≠ 没数据：给错误态 + 重试，不谎称「各 agent 无会话」
+        box.innerHTML = MPStates.error({
+          title: '读取失败',
+          detail: (e && e.message) ? e.message : 'API 无响应',
+          hint: '各 agent 本地会话读不到，不代表没有会话。可点重试或刷新。',
+          retryKey: 'agent-sessions:load'
+        });
+        MPStates.registerRetry('agent-sessions:load', loadAgentSessions);
+      });
+  }
+
   // ===== Init =====
   function init() {
     initDarkMode();
     loadSessions();
+    loadAgentSessions();  // #5.8：各 agent 本地会话（只读，不依赖代理）
     // Auto-refresh every 30s
     setInterval(loadSessions, 30000);
   }

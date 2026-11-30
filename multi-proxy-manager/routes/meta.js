@@ -26,26 +26,31 @@ router.get('/autostart', (_req, res) => {
   res.json({ enabled: fs.existsSync(LAUNCHD_PLIST) });
 });
 
+// 2026-11-30（老板 8 问 #4.4「更新与备份假操作」根因）：
+// 旧代码用裸 'bash'，而 manager 进程（launchd / nohup 拉起）的 PATH 常被裁到
+// 不含 /bin，execFile('bash') 直接 ENOENT ⇒ 点了按钮必 500（=「假操作」真因）。
+// 改用绝对路径 BASH_BIN（macOS/Linux 恒在 /bin/bash）+ 给子进程补全 PATH，双保险。
+const BASH_BIN = process.platform === 'win32' ? 'bash' : '/bin/bash';
+const SAFE_PATH = (process.env.PATH || '').split(':').filter(Boolean)
+  .concat(['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin']).join(':');
+
 router.post('/autostart', requireAuth, async (req, res) => {
   try {
-    const { enable } = req.body;
-    if (enable) {
-      execFile('bash', [INSTALL_SH, '--autostart'], (error) => {
-        if (error) {
-          res.status(500).json({ success: false, error: 'Internal server error' });
-        } else {
-          res.json({ success: true, enabled: true });
-        }
-      });
-    } else {
-      execFile('bash', [INSTALL_SH, '--autostop'], (error) => {
-        if (error) {
-          res.status(500).json({ success: false, error: 'Internal server error' });
-        } else {
-          res.json({ success: true, enabled: false });
-        }
-      });
+    const { enable } = req.body || {};
+    // 守卫：enable 必须是真布尔值。裸 POST（无 body）旧逻辑会把 undefined 当 falsy
+    // 静默跑去 --autostop（=擅自关自启），这是「假操作」的另一半。改为显式 400。
+    if (typeof enable !== 'boolean') {
+      return res.status(400).json({ success: false, error: 'enable must be a boolean' });
     }
+    const flag = enable ? '--autostart' : '--autostop';
+    const childEnv = Object.assign({}, process.env, { PATH: SAFE_PATH });
+    execFile(BASH_BIN, [INSTALL_SH, flag], { env: childEnv }, (error) => {
+      if (error) {
+        res.status(500).json({ success: false, error: '自启设置失败：' + (error.message || '内部错误') });
+      } else {
+        res.json({ success: true, enabled: enable });
+      }
+    });
   } catch (e) {
     res.status(500).json({ success: false, error: 'Internal server error' });
   }
@@ -335,6 +340,63 @@ router.get('/gates', (_req, res) => {
     res.json({ gates: rows, summary: gates.summary() });
   } catch (e) {
     res.status(500).json({ error: '读取门控状态失败', detail: e.message });
+  }
+});
+
+// ==================== 门控 .env 写入 + 热同步（老板 8 问 #4）====================
+// POST /api/gates/env { gateId, value } → 写 .env 文件 + 同步 process.env。
+//
+// 设计（老板拍板「写文件 + 热同步」）：
+//   - 写落点 = lib/gate-env.js → resolveDataDir()（MP_DATA_DIR 优先，e2e 真隔离，
+//     不碰仓根真实 .env / 真实 HOME）。upsert 幂等：同名 key 永远只留一行。
+//   - 热同步：写文件后同步 process.env[env]=value。manager 持有（observable!==false）的
+//     gate 因 gates.js readEnv 直读 process.env，**立即生效、不用重启**（hotApplied:true）。
+//   - 诚实边界（关键）：observable:false 的 gate（route-override 由 cursor-proxy 持有、
+//     circuit-breaker 由 codex-proxy 持有）manager 改自己进程改不到它 → crossProcess:true +
+//     restartNote，照样写记录但不假装改到了；前端据此提示「需重启对应代理」。
+// 守卫：gateId 未在登记表 → 404（与「状态条脱节=说谎」同纪律：写一个没登记的 gate = 造假开关）；
+//       value 非字符串/空/含换行 → 400；requireAuth（写操作）。
+const gateEnv = require('../lib/gate-env');
+
+router.post('/gates/env', requireAuth, (req, res) => {
+  try {
+    const { gateId, value } = req.body || {};
+    if (typeof gateId !== 'string' || !gateId) {
+      return res.status(400).json({ success: false, error: 'gateId required' });
+    }
+    if (typeof value !== 'string' || value.length === 0) {
+      return res.status(400).json({ success: false, error: 'value required (string)' });
+    }
+    if (/[\r\n]/.test(value)) {
+      return res.status(400).json({ success: false, error: 'value must not contain newlines' });
+    }
+    const row = gates.list().find((g) => g.id === gateId);
+    if (!row) {
+      return res.status(404).json({ success: false, error: 'gate not registered: ' + gateId });
+    }
+    // 写 .env（幂等 upsert，0600）。
+    const file = gateEnv.resolveEnvFile();
+    const w = gateEnv.upsert(file, row.env, value);
+    // 热同步当前进程。
+    process.env[row.env] = value;
+    // 诚实边界：跨进程持有的 gate 改不到。
+    const crossProcess = row.observable === false;
+    res.json({
+      success: true,
+      gateId,
+      env: row.env,
+      value,
+      file,
+      line: w.line,
+      hotApplied: !crossProcess,
+      crossProcess,
+      restartNote: crossProcess
+        ? row.env + ' 由 ' + row.scope + ' 持有，manager 热同步改不到它；改完需重启 ' + row.scope + ' 才生效'
+        : null,
+      impact: row.impact,
+    });
+  } catch (e) {
+    res.status(500).json({ success: false, error: 'write gate env failed', detail: e.message });
   }
 });
 

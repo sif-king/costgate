@@ -23,7 +23,7 @@
 //
 // 端点：
 //   GET /api/floor — { ok, generatedAt, costTrackEnabled, cellCount, cells:[...],
-//                      recentHook, agents:[...], unavailable:[] }
+//                      recentHook, agents:[...], unavailable:[], summary }
 
 const express = require('express');
 const router = express.Router();
@@ -74,6 +74,7 @@ router.get('/', (_req, res) => {
             recentHook: built.recentHook,
             agents: built.agents,
             unavailable: built.unavailable,   // 前端据此把无源字段画「—」并标原因
+            summary: built.summary,           // ② 一句话导读（前端渲染 #summary）
         });
     } catch (e) {
         res.status(500).json({ ok: false, error: e.message });

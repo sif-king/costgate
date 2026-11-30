@@ -445,7 +445,12 @@
                '</tr>';
       }).join('');
 
-      var toggleText = expanded ? '收起明细' : '展开技术细节 · ' + list.length + ' 项';
+      var toggleText = expanded ? '收起全部门控' : '展开全部 ' + list.length + ' 项门控';
+
+      // 2026-11-30（老板 5.5）：删每页首屏的教学 leadNote。
+      // 它内容全站相同、且「能力状态不随页面变」——还每页重复指路＝纯噪音。
+      // 「看全部门控」入口不丢：页面内「展开全部 N 项门控」可就地展开全表，
+      // 各门控关闭态卡片另深链 /settings#gates（见 gate-view.js）。这里不再每页重复教学。
 
       box.innerHTML =
         '<div class="gate-bar-head" role="status" aria-live="polite">' +

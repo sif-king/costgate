@@ -30,6 +30,11 @@ test('settings 触发 toast：右上角 + 带图标 + 类名契约', { tag: ['@t
 
   // 「查看发布页」是页面里最稳的一个 toast 入口：v1 没有应用内自动更新，
   // 点开后弹当前版本 + 打开 GitHub 发布页（settings.html，2026-11 改）。
+  // #chkUpdate 在「更新与备份」panel；P0-1 修好 tab-panel CSS（非 active 必须隐藏）后，
+  // 默认落在外观页 ⇒ update panel display:none，不先切 tab 直接点会卡死（旧测试是
+  // 在"5 panel 全堆叠可见"的 bug 时代写的，那时不切也能点着）。
+  await page.click('#settingsTabs .tab[data-tab="update"]');
+  await expect(page.locator('.tab-panel[data-panel="update"]'), '切到更新与备份 panel').toBeVisible();
   await page.click('#chkUpdate');
 
   const toast = page.locator('#toastContainer .toast').first();

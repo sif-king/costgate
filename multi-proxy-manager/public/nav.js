@@ -278,11 +278,13 @@
       if (g.label) navHtml += '<div class="nav-label">' + esc(g.label) + '</div>';
       g.items.forEach(function (it) {
         navHtml += linkItem(it, current);
-        // 代理列表挂在「代理配置」下面：它导航到的就是这一页的子状态，
-        // 放到末尾会和「设置」抢位置，读起来像另一个分组的开头。
-        // 默认全站渲染（见 proxyGroup 上方注释）；只有显式传 proxyNav:false 才不出。
-        if (it.id === 'proxy' && opts.proxyNav !== false) navHtml += proxyGroup(readProxyCollapsed());
       });
+      // 代理服务组（9 个 agent 快捷入口）垫在该组末尾：与各菜单项平级（二级），
+      // 不再嵌在「代理配置」项正下方——那样读成「代理配置 → 代理服务 → 各agent」三级缩进，
+      // 正是老板 8 问 #1 抱怨的层级。垫底不打乱 代理配置/任务管理/日志 的页顺序。
+      // 默认全站渲染（见 proxyGroup 上方注释）；只有显式传 proxyNav:false 才不出。
+      var hasProxy = g.items.some(function (it) { return it.id === 'proxy'; });
+      if (hasProxy && opts.proxyNav !== false) navHtml += proxyGroup(readProxyCollapsed());
     });
     navHtml += linkItem(SETTINGS_ITEM, current);
 

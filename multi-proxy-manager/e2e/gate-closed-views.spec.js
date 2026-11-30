@@ -83,26 +83,9 @@ test.describe('门控关闭态：数据来自 /api/gates，不手写', () => {
   }
 });
 
-test('任务页空状态说清「为什么没有任务」，不说「暂无任务」', async ({ page, request }) => {
-  const gate = await gateRow(request, 'orchestration');
-  expect(gate, '/api/gates 里必须有 orchestration 这一项').not.toBeNull();
-
-  await page.goto('/sessions');
-  // 隔离数据目录下没有 session，必然走到空状态
-  const why = page.locator('#sessionsEmptyWhy');
-  await expect(why).toBeVisible({ timeout: 8000 });
-  await expect(why).toContainText('L2 编排引擎');
-
-  if (gate.on === false) {
-    // 引擎关着：「这里不会有任务」必须说破，并给出去开它的入口
-    await expect(why).toContainText('关着的');
-    const link = why.locator('a[href="/settings#gates=orchestration"]');
-    await expect(link).toHaveCount(1);
-    await expect(why).toContainText(gate.toggleCmd);
-  }
-  // 不论开关，都不许出现那句读起来像「一切正常，只是还没跑」的空话
-  await expect(why).not.toHaveText(/^暂无任务$/);
-});
+// 任务页空态去谎的守卫已迁到 e2e/sessions-create.spec.js 第②条（11-29 WIP 把空态重做成
+// 「还没有任务 / 点＋ 新建任务」，#sessionsEmptyWhy 与「L2 编排引擎 / orchestration 入口」
+// 的旧断言随之失效）。本文件只保留知识库/技能/服务三页的关闭态守卫。
 
 test('任务卡片正文是提示词，不是截断的原始 JSON', async ({ page }) => {
   // 这台机器上没有任务（引擎默认关），所以用固定响应喂一条真实形状的 session：
