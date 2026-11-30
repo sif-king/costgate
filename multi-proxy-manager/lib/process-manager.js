@@ -16,11 +16,17 @@ function buildProxyConfigs() {
   const baseDir = path.join(__dirname, '..', '..');
   const configs = {};
 
+  // configPath＝该 proxy 真实读写的「用户侧/agent 侧配置真源」（2026-11-30 B 逐核实，不凭记忆）。
+  // 5 个 node proxy（codex/claude/dsh/opencode/generic）共用 ~/.multi-proxy-manager/providers.json
+  // （各 proxy 的 PROVIDERS_FILE 常量同落点，见各自 proxy.js）；hermes 走 agent 侧 ~/.hermes/config.yaml
+  // （proxy.py:52 CONFIG_YAML_PATH，switch-model 写这里）；cursor/opencode-free/workbuddy-shim
+  // 无用户侧配置文件（各读自身 .env）→ configPath:null，前端显「—」，绝不造一个假路径。
   const codexDir = path.join(baseDir, 'codex-proxy');
   if (fs.existsSync(path.join(codexDir, 'proxy.js'))) {
     configs.codex = {
       name: 'Codex Proxy',
       port: 18790,
+      configPath: '~/.multi-proxy-manager/providers.json',
       scriptPath: path.join(codexDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -33,6 +39,7 @@ function buildProxyConfigs() {
     configs.hermes = {
       name: 'Hermes Proxy',
       port: 18793,
+      configPath: '~/.hermes/config.yaml',
       scriptPath: path.join(hermesDir, 'proxy.py'),
       startCommand: 'python3',
       startArgs: ['proxy.py'],
@@ -46,6 +53,8 @@ function buildProxyConfigs() {
     configs.cursor = {
       name: 'Cursor Proxy',
       port: 18794,
+      // 无用户侧配置文件：GUI 半自动接入，凭据/路由读自身 .env，只有成本 sidecar（~/.multi-proxy-manager/cursor-cost.jsonl）。
+      configPath: null,
       scriptPath: cursorDist,
       startCommand: 'node',
       startArgs: ['dist/server/start.js'],
@@ -62,6 +71,7 @@ function buildProxyConfigs() {
     configs.claude = {
       name: 'Claude Proxy',
       port: 18791,
+      configPath: '~/.multi-proxy-manager/providers.json',
       scriptPath: path.join(claudeDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -74,6 +84,7 @@ function buildProxyConfigs() {
     configs.dsh = {
       name: 'DSH Proxy',
       port: 18797,
+      configPath: '~/.multi-proxy-manager/providers.json',
       scriptPath: path.join(dshDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -86,6 +97,7 @@ function buildProxyConfigs() {
     configs.opencode = {
       name: 'OpenCode Proxy',
       port: 18798,
+      configPath: '~/.multi-proxy-manager/providers.json',
       scriptPath: path.join(opencodeDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -98,6 +110,7 @@ function buildProxyConfigs() {
     configs.generic = {
       name: 'Generic OpenAI Proxy',
       port: 18799,
+      configPath: '~/.multi-proxy-manager/providers.json',
       scriptPath: path.join(genericDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -110,6 +123,8 @@ function buildProxyConfigs() {
     configs['opencode-free'] = {
       name: 'OpenCode Free',
       port: 18800,
+      // 无用户侧配置文件：读自身 .env（OPENCODE_* ），无 agent 侧 settings 落点。
+      configPath: null,
       scriptPath: path.join(opencodeFreeDir, 'server.mjs'),
       startCommand: 'node',
       startArgs: ['server.mjs'],
@@ -122,6 +137,8 @@ function buildProxyConfigs() {
     configs['workbuddy-shim'] = {
       name: 'WorkBuddy Shim',
       port: 18789,
+      // 无用户侧配置文件：读自身 .env（WORKBUDDY_SHIM_*），转发 workbuddy 会话。
+      configPath: null,
       scriptPath: path.join(workbuddyDir, 'server.js'),
       startCommand: 'node',
       startArgs: ['server.js'],

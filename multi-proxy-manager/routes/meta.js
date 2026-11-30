@@ -229,6 +229,9 @@ router.get('/proxy-configs', (_req, res) => {
     out[name] = {
       name: cfg.name,
       port: cfg.port,
+      // 2026-11-30 B：真实读写的用户侧/agent 侧配置真源（buildProxyConfigs 逐核实）。
+      // null = 该 proxy 无用户侧配置文件（读自身 .env），前端显「—」，绝不造假路径。
+      configPath: cfg.configPath !== undefined ? cfg.configPath : null,
       defaultVersion: readPackVersion(packDir),
     };
   }

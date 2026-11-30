@@ -534,7 +534,7 @@
               <span class="dot"></span>
               <span id="proxyStatusText">运行中</span>
             </span>
-            <span class="port-badge">Port 18794</span>
+            <span class="port-badge">Port —</span>
           </div>
         </div>
       </div>
@@ -565,7 +565,7 @@
           <div class="info-grid">
             <div class="info-item">
               <span class="info-label">配置文件路径</span>
-              <span class="info-value mono">~/.cursor/multi-model-config.json</span>
+              <span class="info-value mono">—</span>
             </div>
             <div class="info-item">
               <span class="info-label">当前模型</span>
@@ -1157,6 +1157,9 @@
       document.title = displayName + ' - 配置';
       applySavedDarkMode();
       updateProxyHeader(displayName);
+      // 端口/配置文件路径接服务端活值（buildProxyConfigs 真源）。fetch 回值后 fetchProxyConfigs
+      // 内部再调一次 updateProxyHeader 把「—」占位刷成真值；读失败保持「—」（不 fallback 假值）。
+      fetchProxyConfigs();
       highlightActiveNav();
       setupDynamicTabs();
       setupRoutingModeVisibility();
@@ -1236,6 +1239,23 @@
       }
     }
 
+    // 端口 / 配置文件路径的活值缓存（2026-11-30 B 收口）：真源 = 服务端 buildProxyConfigs()，
+    // 经 GET /api/proxy-configs 拉（与 dashboard.html:1981 同一端点，D7「声明态≠运行态」反地鼠）。
+    // 不再硬编码 ports/paths 两份写死 map——旧表只盖 3/9 且 3 条 configPath 已逐核实为错。
+    var PROXY_CONFIGS_CACHE = {};
+    async function fetchProxyConfigs() {
+      try {
+        var res = await fetch('/api/proxy-configs');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        PROXY_CONFIGS_CACHE = await res.json();
+        // 取到活值后重刷一次头部：init 早于本 fetch 时 updateProxyHeader 只能显示「—」占位。
+        if (displayName) updateProxyHeader(displayName);
+      } catch (e) {
+        // 读不到 ≠ 没配置：保持「—」占位（不 fallback 成假端口/假路径），console 留痕。
+        console.warn('[proxy-config] /api/proxy-configs 读取失败，端口/配置文件路径保持「—」:', e);
+      }
+    }
+
     function updateProxyHeader(name) {
       var h2 = document.querySelector('.proxy-title-group h2');
       if (h2) h2.textContent = name;
@@ -1245,20 +1265,17 @@
         icon.textContent = colors.letter;
         icon.style.background = 'linear-gradient(135deg, ' + colors.color + ' 0%, ' + adjustColor(colors.color, 40) + ' 100%)';
       }
+      // 端口：读活值；缓存未加载 → 「—」（不回退写死 3 键旧表）。
+      var cfg = PROXY_CONFIGS_CACHE[currentProxyName] || null;
       var portBadge = document.querySelector('.port-badge');
       if (portBadge) {
-        var ports = { codex: 18790, hermes: 18793, cursor: 18794 };
-        portBadge.textContent = 'Port ' + (ports[currentProxyName] || 0);
+        portBadge.textContent = 'Port ' + (cfg && cfg.port ? cfg.port : '—');
       }
-      // Update config file path based on proxy type
+      // 配置文件路径：服务端逐核实真值（configPath）；null＝该 proxy 无用户侧配置文件（读自身 .env），
+      // 显「—」，绝不造一个假路径（旧表 ~/.codex/multi-model-config.json 等指向的文件本机不存在、proxy 也不读）。
       var configPathEl = document.querySelector('.info-item:first-child .info-value.mono');
       if (configPathEl) {
-        var paths = {
-          codex: '~/.codex/multi-model-config.json',
-          hermes: '~/.hermes/config.json',
-          cursor: '~/.cursor/multi-model-config.json',
-        };
-        configPathEl.textContent = paths[currentProxyName] || '~/.multi-proxy/config.json';
+        configPathEl.textContent = (cfg && cfg.configPath) ? cfg.configPath : '—';
       }
     }
 
