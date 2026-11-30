@@ -10,6 +10,13 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 
 const { appendLog } = require('./logger');
+const { LEGACY_DATA_DIR_BASENAME } = require('./data-dir');
+
+// 5 个 node proxy（codex/claude/dsh/opencode/generic）的 providers.json 真落点：各 proxy 自带
+// DATA_DIR 常量硬编码到旧数据目录（HOME/<旧名>），**不跟 manager 的 .costgate 迁移**。
+// 用 data-dir.js 的旧名常量拼，不在 lib 里新写 .multi-proxy-manager 字面量
+// （data-dir.test.js 漂移守约定：旧名字面量只许出现在 data-dir.js / migrate.js）。
+const PROVIDERS_DISPLAY_PATH = '~/' + LEGACY_DATA_DIR_BASENAME + '/providers.json';
 
 // ==================== 代理配置 ====================
 function buildProxyConfigs() {
@@ -26,7 +33,7 @@ function buildProxyConfigs() {
     configs.codex = {
       name: 'Codex Proxy',
       port: 18790,
-      configPath: '~/.multi-proxy-manager/providers.json',
+      configPath: PROVIDERS_DISPLAY_PATH,
       scriptPath: path.join(codexDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -71,7 +78,7 @@ function buildProxyConfigs() {
     configs.claude = {
       name: 'Claude Proxy',
       port: 18791,
-      configPath: '~/.multi-proxy-manager/providers.json',
+      configPath: PROVIDERS_DISPLAY_PATH,
       scriptPath: path.join(claudeDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -84,7 +91,7 @@ function buildProxyConfigs() {
     configs.dsh = {
       name: 'DSH Proxy',
       port: 18797,
-      configPath: '~/.multi-proxy-manager/providers.json',
+      configPath: PROVIDERS_DISPLAY_PATH,
       scriptPath: path.join(dshDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -97,7 +104,7 @@ function buildProxyConfigs() {
     configs.opencode = {
       name: 'OpenCode Proxy',
       port: 18798,
-      configPath: '~/.multi-proxy-manager/providers.json',
+      configPath: PROVIDERS_DISPLAY_PATH,
       scriptPath: path.join(opencodeDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
@@ -110,7 +117,7 @@ function buildProxyConfigs() {
     configs.generic = {
       name: 'Generic OpenAI Proxy',
       port: 18799,
-      configPath: '~/.multi-proxy-manager/providers.json',
+      configPath: PROVIDERS_DISPLAY_PATH,
       scriptPath: path.join(genericDir, 'proxy.js'),
       startCommand: 'node',
       startArgs: ['proxy.js'],
