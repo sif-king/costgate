@@ -14,6 +14,15 @@
     <string>costgate</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <!-- 主本地化声明为简体中文：让 AppKit 的右键/服务菜单等系统 UI 跟随中文，
+         而不是 fallback 到英文（2026-11-29 老板反馈右键菜单全英文）。 -->
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh-Hans</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>zh-Hans</string>
+        <string>en</string>
+    </array>
     <!-- 版本号在 build.sh 里从 VERSION 首行与 git HEAD 覆写，源文件不写死 -->
     <key>CFBundleShortVersionString</key>
     <string>0.0.0</string>

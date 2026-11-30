@@ -693,6 +693,27 @@ func runFirstLaunchCleanup(gate: String? = nil, force: Bool? = nil) -> String {
     return summary
 }
 
+// MARK: - 顶部拖拽条（老板 #7：窗口点顶部拖不动）
+/// .fullSizeContentView + WebView 铺满整个窗口（含顶部 28pt）是为了让弹窗遮罩能盖住 28pt，
+/// 代价是顶部 28pt 带落在 WKWebView 上、被它吃掉 mouseDown —— 点顶带拖不动窗口。
+/// 这条透明 NSView 与 contentView 同尺寸、叠在 webView 之上：只在「顶部 28pt 带」内认领鼠标
+/// （hitTest 返回 self）并转发成 performDrag；带以外 hitTest 返回 nil 让事件穿透回 webView
+/// （侧栏 / 页头按钮照旧可点，遮罩、双指滑动等网页手势不受影响）。
+/// 左侧 ~80pt 是交通灯（原生标题栏件），让原生处理、strip 不抢——点那里 = 系统行为。
+final class DragStrip: NSView {
+    let bandHeight: CGFloat = 28   // 与 safeJS 注入的 28pt 安全区一致（别改这一处忘那一处）
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // point 在本 view 坐标系（NSView 默认非翻转，原点左下）。顶部带 = y > height - bandHeight。
+        guard point.y > (bounds.height - bandHeight) else { return nil }   // 带以下 → 穿透回 webView
+        guard point.x > 80 else { return nil }                            // 交通灯区 → 原生标题栏处理
+        return self
+    }
+    override func mouseDown(with event: NSEvent) {
+        self.window?.performDrag(with: event)
+    }
+}
+
 // MARK: - 应用委托
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
     var window: NSWindow!
@@ -712,6 +733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var statusHideTimer: Timer?  // 瞬时状态浮层的自动收起计时器
     var pageBgTimer: Timer?      // 页面底色轮询（跟随主题，消除启动期色带）
     var contentView: NSView!     // 与窗口同尺寸的内容层
+    var dragStrip: DragStrip!    // 顶部 28pt 拖拽带（老板 #7）
     var closeQuitItem: NSMenuItem?
     var closeHideItem: NSMenuItem?
 
@@ -837,6 +859,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         spinner.isHidden = true
         spinner.autoresizingMask = [.minXMargin, .maxYMargin]   // 右侧固定、底部固定
         contentView.addSubview(spinner)
+
+        // 老板 #7：顶部 28pt 拖拽带。z 序放最后（最上层），只在「顶部 28pt 带（交通灯右侧 80pt 外）」
+        // 认领鼠标转发 performDrag，带外 hitTest 返回 nil 穿透回 webView——侧栏 logo（已注入 28pt
+        // padding）与主区页头按钮都在 28pt 下方，照旧可点；遮罩/双指滑动等网页行为不受影响。
+        // frame 与 contentView 一致 + autoresize 跟随窗口拉伸；statusLabel/spinner 贴底且默认隐藏，不冲突。
+        dragStrip = DragStrip(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        dragStrip.autoresizingMask = [.width, .height]
+        contentView.addSubview(dragStrip)
 
         buildMenu()
     }
