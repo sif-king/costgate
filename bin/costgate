@@ -235,6 +235,14 @@ function cmdCheck() {
   process.exit(res.fail > 0 ? 1 : 0);
 }
 
+// manager 端口接仓内既有约定 MANAGER_URL（codex/claude proxy、两个 budget-check、
+// l2/context-report.js 都用同一个变量）。18792 是截至 2026-12-01 的本机观测值，
+// 用前实查；设了 MANAGER_URL 就跟着走，端口变了不用改这里。
+function managerPort() {
+  const m = /:(\d+)(?:\/|$)/.exec(String(process.env.MANAGER_URL || ''));
+  return m ? Number(m[1]) : 18792;
+}
+
 function getJson(port, p) {
   return new Promise((resolve) => {
     const req = http.get({ host: '127.0.0.1', port, path: p, timeout: 1200 }, (res) => {
@@ -270,7 +278,7 @@ async function cmdStatus() {
     }
   }
   const ports = [
-    [18792, 'manager'],
+    [managerPort(), 'manager'],
     [18880, 'unified'],
     [18790, 'codex'],
     [18791, 'claude'],
@@ -289,7 +297,7 @@ async function cmdStatus() {
 // 不镜像 start/stop/restart/自启这些写操作——那些要人点，不提供脚本化高危路径。
 async function cmdGates() {
   head('costgate · 门控姿态');
-  const r = await getJson(18792, '/api/gates');
+  const r = await getJson(managerPort(), '/api/gates');
   if (r.status !== 200 || !r.body) {
     line(red('读取失败：manager /api/gates 无响应（HTTP ' + r.status + '）'));
     line(dim('读不到 ≠ 全关。修好 manager 再看。'));
@@ -311,7 +319,7 @@ async function cmdGates() {
 
 async function cmdCircuit() {
   head('costgate · 网关熔断器');
-  const r = await getJson(18792, '/api/status');
+  const r = await getJson(managerPort(), '/api/status');
   if (r.status !== 200 || !r.body) {
     line(red('读取失败：manager /api/status 无响应（HTTP ' + r.status + '）'));
     line(dim('读不到 ≠ 熔断器都关着。'));
