@@ -73,7 +73,7 @@
     '.mp-gatebar .gate-bar-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}' +
     '.mp-gatebar .gate-chip{font-size:11px;padding:3px 8px;border-radius:6px;' +
     'border:1px solid var(--color-border);color:var(--color-text-tertiary);cursor:default}' +
-    '.mp-gatebar .gate-chip.gate-chip-on{border-color:var(--color-success);color:var(--color-success)}' +
+    '.mp-gatebar .gate-chip:not(.gate-chip-lead).gate-chip-on{border-color:var(--color-success);color:var(--color-success)}' +
     '.mp-gatebar .gate-chip.gate-chip-off{border-color:var(--color-border)}' +
     '.mp-gatebar .gate-chip.gate-chip-unknown{border-style:dashed}' +
     '.mp-gatebar .gate-chip.gate-chip-shadow{border-color:var(--color-warning);color:var(--color-warning-deep,#92400e);' +
