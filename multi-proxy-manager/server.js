@@ -317,6 +317,12 @@ if (process.env.NODE_ENV !== "test") {
   ]);
   if (pricingLoaded.loaded) {
     console.log(`[cost] model pricing loaded: ${pricingLoaded.loaded} models`);
+    // 面板按 ¥ 汇总，非 CNY 价会被当人民币求和（曾把 0.95 美元记成 ¥0.95）。
+    // 导入器只落 CNY（换算或拒收），所以这里非空 = 价表被手改过 ⇒ 必须喊出来，不静默。
+    if (pricingLoaded.foreign && pricingLoaded.foreign.length) {
+      console.warn(`[cost] ⚠️ 价表里有 ${pricingLoaded.foreign.length} 条非 CNY 计价，账面会按 ¥ 求和（先换算再入表）：`);
+      console.warn(`        ${pricingLoaded.foreign.slice(0, 8).join('、')}${pricingLoaded.foreign.length > 8 ? ' …' : ''}`);
+    }
   } else {
     const why = (pricingLoaded.errors || []).map((e) => `${path.basename(e.file)}: ${e.reason}`).join(' | ');
     console.log(`[cost] model pricing 未加载（${why}）—— 取价回落到 per-proxy / unknown`);

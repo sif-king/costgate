@@ -25,6 +25,10 @@ RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit` exit=0 at=2026-12
 RUN-DATA: cmd=`curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18792/api/today` exit=0 at=2026-12-03T07:00（HTTP 200，ok=true hasData=true）
 RUN-DATA: cmd=`curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18792/api/agent-sessions` exit=0 at=2026-12-03T07:11（HTTP 200，agentCount=5；重启后生效）
 RUN-DATA: cmd=`POST /api/gates/env {gateId:cost-schedule, value:1→0}` exit=0 at=2026-12-03T07:26（写 `.env` + 热同步 + 幂等单行，来回翻转后状态回 false）
+RUN-DATA: cmd=`node tools/import-llm-metadata.js /tmp/llm-metadata-all.json --fetch-fx --date 2026-12-03` exit=0 at=2026-12-03T07:30（376 条：原生 CNY 45 / 汇率换算 331；汇率 USD→CNY=6.677306，日期 2026-12-02，来源 open.er-api.com）
+RUN-DATA: cmd=`node tools/reprice-ledger.js --apply` exit=0 at=2026-12-03T07:35（974 行重算 → ¥5.3668；134 行仍无价；备份 cost-ledger.jsonl.bak-20261202T233519）
+RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent` exit=0 at=2026-12-03T07:34（132 suites / 1924 tests / 6.2s，含本轮新增 18 条：币种换算 8 + 账本重算 10）
+RUN-DATA: cmd=`curl -s 127.0.0.1:18792/api/floor` exit=0 at=2026-12-03T07:37（codex-proxy cost=5.365161，unpricedTokens=16098；claude-proxy 74 tok 无价）
 
 VERIFY-CMD: cd multi-proxy-manager && npx jest --forceExit --silent
 
@@ -97,6 +101,7 @@ POST-DATA: at=2026-12-03 | 预期=清完 🟡 后机检应 0 FAIL，剩下的 SK
 4. ~~补地图盲区 / 建能力表~~ → 已补（缺口 0）／已建首版（22 条）；
 5. ~~剩三件，各需老板一句话~~ → **三件已全做（2026-12-03 07:1x–07:3x）**：重启面板 / 盘面 ¥0 定性并修复 / 门控写路径实测。
    详见 `## 第二轮`。
+6. ~~另两件（币种不混 / 历史账重算）~~ → **已做（2026-12-03 07:30–07:40）**，详见 `## 第三轮`。
 
 ## 第二轮（2026-12-03 07:10–07:40）：价表重建 + 无价可见 + 门控写路径实测
 
@@ -110,3 +115,35 @@ POST-DATA: at=2026-12-03 | 预期=清完 🟡 后机检应 0 FAIL，剩下的 SK
 **一条未做、故意不做的**：历史 971 行按「0 元价目」记的账（合计 601,504 token）没有追溯重算。
 按现价重算约 **¥5.37**（codex-proxy ¥5.3647 / `<unknown>` ¥0.0016），但账本纪律是「行内冻结算好的钱」，
 追溯重写等于改历史收据，须老板单独点头才做（备份 + dry-run 先跑）。
+
+## 第三轮（2026-12-03 07:28–07:45）：币种不混 + 历史账按现价重算
+
+| 栏 | 本轮内容 |
+|---|---|
+| **目标** | ① 把「376 条里 331 条是 USD 价、却和 CNY 一起按 ¥ 求和」修掉；② 把 974 行零元账按现价重算（老板点头后才动） |
+| **禁止** | 不在热路径换汇率（历史账会对不上）；不用没有日期/来源的汇率；不改已有金额的行；不覆盖并发新追加的账；不把「没价」追认成「免费」 |
+| **退出条件** | 价表单币种（`foreign` 为空）；`/api/floor` 成本非 0 且「无价」只出现在真无价处；jest 全绿；账本备份 + 未改动行逐字节不变 |
+| **验证命令** | `node tools/import-llm-metadata.js … --fetch-fx`、`node tools/reprice-ledger.js`（dry-run）→ `--apply`、`curl /api/floor`、Playwright 读 `/floor` |
+
+**做了什么**
+
+1. **币种**：导入器新增汇率入参（`--fetch-fx` 自取 / `--fx USD=6.6774 --fx-at … --fx-source …` 手给）。
+   有汇率 ⇒ 换算成 CNY 并把「原报价 × 系数 + 汇率日期 + 来源」写进 `priceSource`；
+   **没汇率 ⇒ 整条不导**（把 0.95 美元写成 ¥0.95 是静默错账，比缺一条价危险）。
+   实测：376 条 = 原生 CNY 45 + 汇率换算 331，`foreign` 0 条。
+2. **同 id 优先原生本币**：先到的是换算价、后到的是官方 CNY 报价 ⇒ 后者替换（换算价不是账单真值）。
+3. **历史账重算**（`tools/reprice-ledger.js`）：默认 dry-run，`--apply` 才写；写前 `cp` 备份；
+   只动 `cost=0` 且按现价算得出钱的行；未改动行按**原始文本**回写（逐字节不变）；写前校验源文件没被追加。
+   结果：974 行 → ¥5.3668（deepseek-v4-pro ¥4.3924 / kimi-k2.7-code ¥0.7987 / deepseek-v4-flash ¥0.1753 / deepseek-flash ¥0.0003）。
+4. **留痕**：重算行新增 `costOriginal` / `repricedFrom` / `repricedAt` / `pricingModel` / `pricingRetrievedAt`，
+   原值不抹 —— 事后能回答「这行改过吗、改前多少、按哪档价改的」。
+
+**偏差**：`--fetch-fx` 首次实跑超时（该接口本机间歇性超时，curl 同时刻成功）⇒ 给 `fetchFx` 加 3 次重试
+（每次 20s，仍失败则如实报错并提示手工给价写法）。**没有**为此改默认行为（默认仍不联网）。
+
+**仍未决（不编结论）**
+
+- `agnes-3.0-flash` 105 行重算不出钱：llm-metadata 里**没有这个模型 id**（`agnes` 一条都没有）⇒ 上游目录未收录，属真实缺口。
+- `claude-sonnet-4-5` 同样取不到价：该数据集里 Anthropic 线是 `claude-fable-*` / `claude-haiku-4-5` / `claude-opus-4-5`，没有 `sonnet-4-5` 这个 id。
+- `codex` 36 条请求 token 为 0 且无价（上游未回 usage）⇒ 面板标「无价」并在 tooltip 说明「没有可计价的 token」，不当 0 元花销。
+- 汇率每逢导入才取一次（价表里带日期）。要更准就得每次请求取价（热路径换汇率），本机流量规模不值当 —— 明确记录为取舍，不是遗漏。

@@ -171,70 +171,113 @@ function convertLlmMetadataCost(cost, opts = {}) {
   // 一条真·人民币价会被标成 USD(base)，然后和真 USD 价混在同一张表里按 ¥ 求和
   //（kimi-k2.7-code 实测差约 7 倍）。
   let picked = cost;
-  let currency = 'USD(base)';
+  let quoted = 'USD';          // 未声明 ⇒ 按数据源口径理解（llm-metadata 是美元目录）
+  let assumed = true;
   const declared = typeof cost.currency === 'string' ? cost.currency.toUpperCase() : null;
-  if (declared) currency = declared;
+  if (declared) { quoted = declared; assumed = false; }
   const co = cost.currency_options;
   if (co && typeof co === 'object' && co[preferCurrency] && typeof co[preferCurrency] === 'object') {
     picked = co[preferCurrency];
-    currency = preferCurrency;
+    quoted = preferCurrency;
+    assumed = false;
   } else if (declared === preferCurrency) {
     picked = cost;
-    currency = preferCurrency;
+    quoted = preferCurrency;
+    assumed = false;
   }
 
+  // ── 换算到入表币种（2026-12-03）──
+  // 病根：价表里绝大多数条目是 USD 报价，面板却把整张表按 ¥ 求和，等于把美元数当人民币
+  //（实测 372/376 条是 USD，与 4 条 CNY 混算，kimi-k2.7-code 因此少算约 7 倍）。
+  // 只有三种合法结局：
+  //   ① 原生本币            → 原样落表
+  //   ② 有**带日期+来源**的汇率 → 换算并在 priceSource 里写清算式和汇率日期
+  //   ③ 拿不到汇率          → **不导**
+  // 第三种是故意的：缺一条价，顶多让面板说「无价」；把 0.95 美元当 ¥0.95 记进账，是静默错账。
+  const fx = opts.fx && typeof opts.fx === 'object' && opts.fx.rates ? opts.fx : null;
+  let rate = 1;
+  if (quoted !== preferCurrency) {
+    const r = fx ? Number(fx.rates[quoted]) : NaN;
+    if (!isFinite(r) || r <= 0) {
+      return {
+        skip: `报价币种=${quoted}（${assumed ? '未声明，按数据源默认' : '条目自己声明'}），`
+          + `本次导入没提供 ${quoted}→${preferCurrency} 汇率 ⇒ 不导入（不把外币数当人民币求和）`,
+      };
+    }
+    rate = r;
+  }
+  const round6 = (v) => Math.round(v * 1e6) / 1e6;
+  const scale = (v) => { const n = num(v); return n == null ? v : round6(n * rate); };
+  const scaled = rate === 1 ? picked : {
+    ...picked,
+    input: scale(picked.input),
+    output: scale(picked.output),
+    cache_read: scale(picked.cache_read),
+  };
+  const fxInfo = rate === 1 ? null : {
+    from: quoted,
+    to: preferCurrency,
+    rate,
+    at: (fx && fx.at) || null,
+    source: (fx && fx.source) || null,
+  };
+  // 每个返回点都带同一组币种元数据：少带一处，下游就少一处能判断「这价是换来的」。
+  const CUR = { currency: preferCurrency, quotedCurrency: quoted, currencyAssumed: assumed, fx: fxInfo };
+
   const base = {
-    input: num(picked.input),
-    output: num(picked.output),
-    cacheHit: num(picked.cache_read),
+    input: num(scaled.input),
+    output: num(scaled.output),
+    cacheHit: num(scaled.cache_read),
   };
   // input/output 全没有 ⇒ 没价。（cache_read 单独存在不足以计费，同样算没价。）
   if (base.input == null && base.output == null) return null;
 
-  const schedule = picked.schedule;
+  const schedule = scaled.schedule;
   if (!schedule || typeof schedule !== 'object' || !Array.isArray(schedule.windows) || schedule.windows.length === 0) {
     // 无 schedule：它的 base 就是唯一价（无 peak 概念），平铺落入。
-    return { pricing: base, currency };
+    return { pricing: base, ...CUR };
   }
 
   // ── 有 schedule：执行反转 ──
   if (schedule.fallback !== 'off_peak') {
     // 反转的正确性完全建立在「窗口外 = 闲时」上；fallback 不同 ⇒ 不猜。
-    return { pricing: base, currency, note: `schedule.fallback="${schedule.fallback}" 不是 off_peak ⇒ 未反转，仅落它的 base（=闲时）价，高峰会低估` };
+    return { pricing: base, ...CUR, note: `schedule.fallback="${schedule.fallback}" 不是 off_peak ⇒ 未反转，仅落它的 base（=闲时）价，高峰会低估` };
   }
   if (schedule.timezone && schedule.timezone !== 'UTC') {
     // 本站 hoursUtc 恒 UTC；它的 hours 挂在别的时区上，无法无损换算 ⇒ 不导 schedule。
-    return { pricing: base, currency, note: `schedule.timezone="${schedule.timezone}" 非 UTC，hours 无法无损映射到 hoursUtc ⇒ 未反转，仅落 base（=闲时）价，高峰会低估` };
+    return { pricing: base, ...CUR, note: `schedule.timezone="${schedule.timezone}" 非 UTC，hours 无法无损映射到 hoursUtc ⇒ 未反转，仅落 base（=闲时）价，高峰会低估` };
   }
 
   // peak 价 = 窗口价。多个窗口必须一致，否则不知道哪个是 peak。
   const seen = new Map();
-  for (const w of schedule.windows) {
-    if (!w || typeof w !== 'object') return { pricing: base, currency, note: 'schedule.windows 含非对象项 ⇒ 未反转，仅落 base（=闲时）价' };
+  for (const w0 of schedule.windows) {
+    if (!w0 || typeof w0 !== 'object') return { pricing: base, ...CUR, note: 'schedule.windows 含非对象项 ⇒ 未反转，仅落 base（=闲时）价' };
+    // 窗口价同样要换算，否则「标准价是人民币、闲时价是美元」—— 比不换更糟。
+    const w = rate === 1 ? w0 : { ...w0, input: scale(w0.input), output: scale(w0.output), cache_read: scale(w0.cache_read) };
     const key = JSON.stringify({ i: num(w.input), o: num(w.output), c: num(w.cache_read) });
     if (!seen.has(key)) seen.set(key, { input: num(w.input), output: num(w.output), cacheHit: num(w.cache_read) });
   }
   if (seen.size !== 1) {
-    return { pricing: base, currency, note: `schedule.windows 价格不一致（${seen.size} 种）⇒ 未反转，仅落 base（=闲时）价，高峰会低估` };
+    return { pricing: base, ...CUR, note: `schedule.windows 价格不一致（${seen.size} 种）⇒ 未反转，仅落 base（=闲时）价，高峰会低估` };
   }
   const peak = [...seen.values()][0];
   // 窗口三项全空 = 没价可反转
   if (peak.input == null && peak.output == null) {
-    return { pricing: base, currency, note: 'schedule.windows 无 input/output 价 ⇒ 未反转，仅落 base（=闲时）价' };
+    return { pricing: base, ...CUR, note: 'schedule.windows 无 input/output 价 ⇒ 未反转，仅落 base（=闲时）价' };
   }
 
   const offPeakWindows = complementPeakWindows(schedule.windows);
   if (offPeakWindows === null) {
-    return { pricing: base, currency, note: 'schedule.windows 畸形（weekday/hours 解析失败）⇒ 未反转，仅落 base（=闲时）价' };
+    return { pricing: base, ...CUR, note: 'schedule.windows 畸形（weekday/hours 解析失败）⇒ 未反转，仅落 base（=闲时）价' };
   }
   if (offPeakWindows.length === 0) {
     // 全周全是 peak ⇒ 没有便宜档，标准价即 peak 价，不需要 offPeakPricing。
-    return { pricing: peak, currency, note: '全周均无 off-peak 时间 ⇒ 落 peak 价为标准价，未配 offPeakPricing' };
+    return { pricing: peak, ...CUR, note: '全周均无 off-peak 时间 ⇒ 落 peak 价为标准价，未配 offPeakPricing' };
   }
 
   return {
     pricing: peak, // 我方标准价 = 它的 peak 价
-    currency,
+    ...CUR,
     offPeakPricing: {
       windows: offPeakWindows,
       pricing: base, // 我方闲时价 = 它的 base 价
@@ -255,6 +298,9 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
   const retrievedAt = opts.retrievedAt || new Date().toISOString().slice(0, 10);
   const sourceUrl = opts.sourceUrl || 'https://github.com/basellm/llm-metadata（dist/api/all.json）';
   const preferCurrency = opts.preferCurrency || 'CNY';
+  // 汇率（可选）：{ rates: {USD: 6.6774, ...}, at: 'YYYY-MM-DD', source: '...' }
+  // 不给 ⇒ 外币条目一律不导（见 convertLlmMetadataCost 的三种合法结局）。
+  const fx = opts.fx || null;
 
   const entries = [];
   const skipped = [];
@@ -276,12 +322,18 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
 
   const buildEntry = (id, model, conv) => {
     const canonical = model && model.canonical_model_id ? `；canonical=${model.canonical_model_id}` : '';
-    let priceSource = `llm-metadata@${retrievedAt}（${sourceUrl}）；币种=${conv.currency}${canonical}。`;
+    // 汇率必须写进 priceSource：只写「币种=CNY」等于把换算藏起来，日后没人知道
+    // 这个 ¥ 数是官方报价还是拿某天汇率乘出来的。
+    const fxNote = conv.fx
+      ? `（原报价 ${conv.fx.from}，×${conv.fx.rate} 换算；汇率日期 ${conv.fx.at || '未注'}，来源 ${conv.fx.source || '未注'}）`
+      : '';
+    let priceSource = `llm-metadata@${retrievedAt}（${sourceUrl}）；币种=${conv.currency}${fxNote}${canonical}。`;
     if (conv.offPeakPricing) {
       priceSource += 'schedule 已反转：本站标准价=其 peak 窗口价，off-peak 窗口=其 peak 窗口的全周补集（半开区间，可跨零点）。';
     }
     if (conv.note) priceSource += `⚠️ ${conv.note}`;
-    const entry = { id, pricing: conv.pricing, retrievedAt, priceSource };
+    const entry = { id, pricing: conv.pricing, currency: conv.currency, retrievedAt, priceSource };
+    if (conv.fx) entry.fx = conv.fx;
     if (conv.offPeakPricing) {
       entry.offPeakPricing = {
         windows: conv.offPeakPricing.windows,
@@ -298,14 +350,16 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
 
     for (const [modelKey, model] of Object.entries(models)) {
       const id = (model && model.id) || modelKey;
-      const conv = convertLlmMetadataCost(model && model.cost, { preferCurrency });
+      const conv = convertLlmMetadataCost(model && model.cost, { preferCurrency, fx });
       if (taken.has(id)) {
         const prev = added.get(id);
-        // 唯一允许的替换：先到的是外币价，后到的是本币价（用户表条目不在 added 里，碰不到）。
-        if (prev && conv && conv.currency === preferCurrency && prev.currency !== preferCurrency) {
+        // 唯一允许的替换：先到的是**换算来的**外币价，后到的是**原生本币**价。
+        // 有汇率之后每条都落成 CNY，但「×(某日汇率) 的 USD 价」与「官方 CNY 报价」不是一回事，
+        // 后者才是账单真值（kimi-k2.7-code 实测差约 7 倍）⇒ 原生本币永远赢。
+        if (prev && conv && !conv.skip && !conv.fx && prev.fx) {
           entries[prev.index] = buildEntry(id, model, conv);
-          added.set(id, { index: prev.index, currency: conv.currency });
-          skipped.push({ id, reason: `先到的 ${prev.currency} 条目已被 ${providerId} 的本币价替换（同 id 优先本币）` });
+          added.set(id, { index: prev.index, currency: conv.currency, fx: conv.fx || null });
+          skipped.push({ id, reason: `先到的 ${prev.fx.from} 换算条目已被 ${providerId} 的原生本币价替换（同 id 优先本币）` });
           continue;
         }
         skipped.push({
@@ -320,9 +374,13 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
         skipped.push({ id, reason: '无 cost 或 input/output 均缺失（不造 0，落 unknown）' });
         continue;
       }
+      if (conv.skip) {
+        skipped.push({ id, reason: conv.skip });
+        continue;
+      }
       taken.add(id);
       entries.push(buildEntry(id, model, conv));
-      added.set(id, { index: entries.length - 1, currency: conv.currency });
+      added.set(id, { index: entries.length - 1, currency: conv.currency, fx: conv.fx || null });
     }
   }
   return { entries, skipped };

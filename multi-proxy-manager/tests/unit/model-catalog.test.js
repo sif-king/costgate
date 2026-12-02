@@ -14,6 +14,14 @@ const {
   importLlmMetadataCatalog,
 } = require('../../lib/model-catalog');
 
+// 2026-12-03 起，外币条目**必须有汇率才导入**（否则把美元数当人民币求和）。
+// 所以这里要分开两件事：
+//   USD_ONLY —— 「这个条目本来就是美元报价，按美元入表」：验语义/形状的用例用它，
+//               期望值不必乘汇率，测的还是它原本要测的东西。
+//   FX       —— 「按汇率换算成 CNY」：验导入/币种替换的用例用它。
+const USD_ONLY = { preferCurrency: 'USD' };
+const FX = { rates: { USD: 6.6774 }, at: '2026-12-02', source: 'test-fixture' };
+
 // ── 真实 fixture：deepseek-flash（CNY 档带 peak schedule，base=闲时）──
 // 上游语义：base {input:1,output:4,cache_read:0.02} = 闲时；
 //           windows peak {input:2,output:8,cache_read:0.04}，Mon–Fri 01:00-04:00 & 06:00-10:00 UTC。
@@ -164,21 +172,23 @@ describe('convertLlmMetadataCost：语义反转', () => {
     expect(r.note).toBeUndefined();
   });
 
-  test('无 CNY 档 → 回落 USD base（deepseek USD：peak 0.3/1.2/0.006，闲 0.15/0.6/0.003）', () => {
+  test('无 CNY 档且没给汇率 → skip（不把美元数当人民币）', () => {
     const r = convertLlmMetadataCost(DEEPSEEK_COST, { preferCurrency: 'CNY' });
     // 上面已验 CNY；这里造一个只有 base 的对象验回落
     const r2 = convertLlmMetadataCost({
       input: 0.15, output: 0.6, cache_read: 0.003,
       schedule: { timezone: 'UTC', fallback: 'off_peak', windows: [{ weekdays: [1, 2, 3, 4, 5], hours: ['01:00-04:00'], input: 0.3, output: 1.2, cache_read: 0.006 }] },
     });
-    expect(r2.currency).toBe('USD(base)');
-    expect(r2.pricing).toEqual({ input: 0.3, output: 1.2, cacheHit: 0.006 });
-    expect(r2.offPeakPricing.pricing).toEqual({ input: 0.15, output: 0.6, cacheHit: 0.003 });
+    // 2026-12-03 起：没有汇率就不导。缺一条价只让面板说「无价」；
+    // 把 0.3 美元当 ¥0.3 记进账是静默错账，更坏。
+    expect(r2.pricing).toBeUndefined();
+    expect(r2.currency).toBeUndefined();
+    expect(r2.skip).toMatch(/没提供 USD→CNY 汇率/);
     expect(r).toBeTruthy();
   });
 
   test('无 schedule（kimi-k2.6 真实条目）→ 平铺落入，不造 offPeakPricing', () => {
-    const r = convertLlmMetadataCost(KIMI_COST);
+    const r = convertLlmMetadataCost(KIMI_COST, USD_ONLY);
     expect(r.pricing).toEqual({ input: 0.95, output: 4, cacheHit: 0.16 });
     expect(r.offPeakPricing).toBeUndefined();
     expect(r.note).toBeUndefined();
@@ -186,15 +196,15 @@ describe('convertLlmMetadataCost：语义反转', () => {
 
   test('cost 缺失 / input+output 全缺 → null（绝不造 0）', () => {
     expect(convertLlmMetadataCost(null)).toBeNull();
-    expect(convertLlmMetadataCost({})).toBeNull();
-    expect(convertLlmMetadataCost({ cache_read: 0.1 })).toBeNull();
+    expect(convertLlmMetadataCost({}, USD_ONLY)).toBeNull();
+    expect(convertLlmMetadataCost({ cache_read: 0.1 }, USD_ONLY)).toBeNull();
   });
 
   test('fallback 不是 off_peak → 不反转，只落 base 并留 note（高峰会低估，必须可见）', () => {
     const r = convertLlmMetadataCost({
       input: 1, output: 4,
       schedule: { timezone: 'UTC', fallback: 'peak', windows: [{ weekdays: [1], hours: ['01:00-04:00'], input: 2, output: 8 }] },
-    });
+    }, USD_ONLY);
     expect(r.pricing).toEqual({ input: 1, output: 4, cacheHit: null });
     expect(r.offPeakPricing).toBeUndefined();
     expect(r.note).toMatch(/fallback/);
@@ -204,7 +214,7 @@ describe('convertLlmMetadataCost：语义反转', () => {
     const r = convertLlmMetadataCost({
       input: 1, output: 4,
       schedule: { timezone: 'Asia/Shanghai', fallback: 'off_peak', windows: [{ weekdays: [1], hours: ['01:00-04:00'], input: 2, output: 8 }] },
-    });
+    }, USD_ONLY);
     expect(r.offPeakPricing).toBeUndefined();
     expect(r.note).toMatch(/非 UTC/);
   });
@@ -216,7 +226,7 @@ describe('convertLlmMetadataCost：语义反转', () => {
         { weekdays: [1], hours: ['01:00-04:00'], input: 2, output: 8 },
         { weekdays: [2], hours: ['01:00-04:00'], input: 3, output: 9 },
       ] },
-    });
+    }, USD_ONLY);
     expect(r.pricing).toEqual({ input: 1, output: 4, cacheHit: null });
     expect(r.note).toMatch(/不一致/);
   });
@@ -225,7 +235,7 @@ describe('convertLlmMetadataCost：语义反转', () => {
     const r = convertLlmMetadataCost({
       input: 1, output: 4,
       schedule: { timezone: 'UTC', fallback: 'off_peak', windows: [{ hours: ['00:00-00:00'], input: 2, output: 8 }] },
-    });
+    }, USD_ONLY);
     expect(r.pricing).toEqual({ input: 2, output: 8, cacheHit: null });
     expect(r.offPeakPricing).toBeUndefined();
     expect(r.note).toMatch(/全周均无 off-peak/);
@@ -255,6 +265,7 @@ describe('importLlmMetadataCatalog：整目录导入', () => {
     const { entries, skipped } = importLlmMetadataCatalog(ALL_JSON, {
       existingIds: new Set(['kimi-k2.6']),
       retrievedAt: '2026-10-12',
+      fx: FX,
     });
     const ids = entries.map((e) => e.id);
     expect(ids).toContain('deepseek-flash');
@@ -266,7 +277,7 @@ describe('importLlmMetadataCatalog：整目录导入', () => {
   });
 
   test('每条导入都带 retrievedAt + 可回源 priceSource（含反转说明）', () => {
-    const { entries } = importLlmMetadataCatalog(ALL_JSON, { retrievedAt: '2026-10-12' });
+    const { entries } = importLlmMetadataCatalog(ALL_JSON, { retrievedAt: '2026-10-12', fx: FX });
     const ds = entries.find((e) => e.id === 'deepseek-flash');
     expect(ds.retrievedAt).toBe('2026-10-12');
     expect(ds.priceSource).toMatch(/llm-metadata@2026-10-12/);
@@ -277,7 +288,7 @@ describe('importLlmMetadataCatalog：整目录导入', () => {
   });
 
   test('无 cost 的模型不出现在 entries 里（不造 0）', () => {
-    const { entries } = importLlmMetadataCatalog(ALL_JSON, {});
+    const { entries } = importLlmMetadataCatalog(ALL_JSON, { fx: FX });
     expect(entries.map((e) => e.id)).toEqual(['deepseek-flash', 'kimi-k2.6']);
     for (const e of entries) {
       expect(e.pricing.input == null && e.pricing.output == null).toBe(false);
@@ -293,10 +304,11 @@ describe('importLlmMetadataCatalog：整目录导入', () => {
   test('跨供应商同 id 重名（真实存在：kimi-k2.6 在 moonshotai 与 moonshotai-cn 下同 id 不同价）→ 本轮内也 add-only，先到赢', () => {
     const { entries, skipped } = importLlmMetadataCatalog({
       moonshotai: { models: { 'kimi-k2.6': { id: 'kimi-k2.6', cost: { input: 0.95, output: 4 } } } },
-      'moonshotai-cn': { models: { 'kimi-k2.6': { id: 'kimi-k2.6', cost: { input: 6.5, output: 27 } } } },
-    }, {});
+      'moonshotai-cn': { models: { 'kimi-k2.6': { id: 'kimi-k2.6', cost: { input: 9, output: 36 } } } },
+    }, { fx: FX });
     expect(entries).toHaveLength(1);
-    expect(entries[0].pricing).toEqual({ input: 0.95, output: 4, cacheHit: null });
+    // 两条都是外币 ⇒ 都换算成 CNY，仍是先到赢（0.95×6.6774）
+    expect(entries[0].pricing.input).toBeCloseTo(6.34353, 4);
     expect(skipped).toEqual(expect.arrayContaining([
       { id: 'kimi-k2.6', reason: expect.stringMatching(/本轮已从另一供应商导入/) },
     ]));
@@ -327,7 +339,7 @@ describe('币种：认 currency 字段 + 同 id 优先本币', () => {
     const { entries, skipped } = importLlmMetadataCatalog({
       moonshotai: { models: { 'kimi-k2.7-code': { id: 'kimi-k2.7-code', cost: { input: 0.95, output: 4, cache_read: 0.19 } } } },
       'moonshotai-cn': { models: { 'kimi-k2.7-code': { id: 'kimi-k2.7-code', cost: { currency: 'CNY', input: 6.5, output: 27, cache_read: 1.3 } } } },
-    }, {});
+    }, { fx: FX });
 
     expect(entries).toHaveLength(1);
     expect(entries[0].pricing).toEqual({ input: 6.5, output: 27, cacheHit: 1.3 });
@@ -341,7 +353,7 @@ describe('币种：认 currency 字段 + 同 id 优先本币', () => {
     const { entries } = importLlmMetadataCatalog({
       a: { models: { m: { id: 'm', cost: { input: 1, output: 2 } } } },
       b: { models: { m: { id: 'm', cost: { input: 9, output: 9 } } } },
-    }, {});
+    }, { preferCurrency: 'USD' });
     expect(entries).toHaveLength(1);
     expect(entries[0].pricing.input).toBe(1);
   });

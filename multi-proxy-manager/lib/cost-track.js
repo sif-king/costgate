@@ -185,15 +185,20 @@ function loadPricingFromProviders(input) {
     : [input || require('./data-dir').dataFile('providers.json')];
   let loaded = 0;
   const errors = [];
+  const foreign = [];
   for (const f of files) {
     const r = _loadPricingFile(f);
     loaded += r.loaded;
+    if (r.foreign && r.foreign.length) foreign.push(...r.foreign);
     if (!r.ok) errors.push({ file: f, reason: r.reason });
   }
   return {
     ok: loaded > 0 || errors.every((e) => /ENOENT|no such file/i.test(e.reason || '')),
     loaded,
     errors,
+    // 非 CNY 计价条目（面板按 ¥ 汇总，这些会被当人民币求和）。
+    // 导入器现在只落 CNY（外币换算或拒收），所以非空 = 有人手改了价表，必须喊出来。
+    foreign,
   };
 }
 
@@ -205,6 +210,10 @@ function _registerModelPricing(m, prov) {
         output:      Number(m.pricing.output) || 0,
         cacheHit:    m.pricing.cacheHit != null ? (Number(m.pricing.cacheHit) || 0) : undefined,
         priceSource: m.priceSource || undefined,
+        // 价表口径币种（2026-12-03）：本站账本按 ¥ 汇总，价表理应是 CNY。
+        // 这里只**记录**不换算 —— 换算发生在导入期（lib/model-catalog）并写进 priceSource，
+        // 因为热路径上换汇率等于每次请求都赌一次汇率，且历史账会对不上。
+        currency:    typeof m.currency === 'string' ? m.currency.toUpperCase() : undefined,
         providerId:  prov.provider_id || prov.id || undefined,
         // P4：价格采集时刻（缺失 null，不造「现在」）。
         retrievedAt: modelMetadata.extractRetrievedAt(m),
@@ -224,15 +233,24 @@ function _loadPricingFile(file) {
   }
   if (!Array.isArray(list)) return { ok: false, loaded: 0, reason: '不是数组' };
   let n = 0;
+  const foreign = [];
+  const noteCurrency = (m) => {
+    if (!m || typeof m !== 'object' || !m.currency) return;
+    if (String(m.currency).toUpperCase() !== 'CNY') foreign.push(`${m.id || '?'}(${m.currency})`);
+  };
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
     if (Array.isArray(entry.models)) {
-      for (const m of entry.models) if (_registerModelPricing(m, entry)) n += 1;
-    } else if (_registerModelPricing(entry, entry)) {
-      n += 1;
+      for (const m of entry.models) {
+        noteCurrency(m);
+        if (_registerModelPricing(m, entry)) n += 1;
+      }
+    } else {
+      noteCurrency(entry);
+      if (_registerModelPricing(entry, entry)) n += 1;
     }
   }
-  return { ok: true, loaded: n };
+  return { ok: true, loaded: n, foreign };
 }
 
 // 计价时刻（P3）：默认「现在」。
@@ -274,6 +292,7 @@ function resolvePricing(pricingModel, st, opts) {
       return {
         source: 'model', key: pricingModel,
         input: ov.input, output: ov.output, cacheHit: ov.cacheHit,
+        currency: mp.currency,   // 价表口径币种（undefined = 老表，按 CNY 理解）
         window: ov.window, windowIndex: ov.windowIndex, offPeak: ov.offPeak,
         scheduled: true,
         priceSource: ov.priceSource || mp.priceSource,
@@ -283,6 +302,7 @@ function resolvePricing(pricingModel, st, opts) {
     return {
       source: 'model', key: pricingModel,
       input: mp.input, output: mp.output, cacheHit: mp.cacheHit,
+      currency: mp.currency,
       window: 'standard', windowIndex: -1, offPeak: false, scheduled: false,
       priceSource: mp.priceSource,
       retrievedAt: mp.retrievedAt == null ? null : mp.retrievedAt,
