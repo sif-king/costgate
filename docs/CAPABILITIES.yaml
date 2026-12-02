@@ -1,0 +1,281 @@
+# CAPABILITIES.yaml — 能力登记表（costgate）
+#
+# 唯一真源口径：本表回答「这个项目有哪些能力、默认开还是关、代码在哪、从哪进」。
+# 与 docs/FEATURES.md 的分工：FEATURES 是**人读的功能矩阵**（含状态/孤儿/结构债），
+# 本表是**机校的能力清单**（守卫 check_project.py L0-7 逐条验 code_ref 可达、
+# default=off 必须有 UI 入口或 ui_reason）。两者冲突时：功能是否存在以 FEATURES 为准，
+# 代码位置以本表为准并回改 FEATURES。
+#
+# 字段纪律：
+#   code_ref 必须是真实 `path:line`，行号由脚本从源码 grep 得出，不手写（手写必然漂移）
+#   default=off 且 ui_entry=null ⇒ 必须写 ui_reason，否则 L0-7 FAIL
+#   since 取该文件首次提交日期（git log --diff-filter=A）；unknown = 未查到，勿当事实
+# 最后核对：2026-12-03（code_ref 由 /tmp 生成脚本实时定位）
+
+version: 1
+project: costgate
+
+capabilities:
+  - id: today-ledger
+    label: 今天这本账
+    what: 按天合成请求账与文件账，口径与 CLI today 子命令一致
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/today.js:75
+    ui_entry: /dashboard.html#today
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-13
+
+  - id: cost-track
+    label: 请求成本台账
+    what: 按请求记 token 与费用，供成本面聚合
+    default: on
+    gate_env: PROXY_COST_TRACK
+    code_ref: multi-proxy-manager/lib/cost-track.js:72
+    ui_entry: /dashboard.html#cost
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: realtime-floor
+    label: 实时盘面
+    what: 只读聚合 cost-track 与 provider-health，滚动展示此刻用量
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/floor.js:36
+    ui_entry: /floor.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: context-composition
+    label: 上下文构成
+    what: 按 token 类别拆解上下文开销
+    default: off
+    gate_env: PROXY_CONTEXT_TRACK
+    code_ref: l2/context-fold.js:53
+    ui_entry: /context.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: balance
+    label: 余额查询
+    what: 逐代理查上游余额
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/proxy-api.js:154
+    ui_entry: /proxy-config.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: budget-gate
+    label: 预算闸门
+    what: 按预算配置评估是否越限并触发告警
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/budget.js:75
+    ui_entry: null
+    ui_reason: 仅告警通道，无独立页面（设计要求，避免与告警中心重复）
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: routing-mode
+    label: 路由模式
+    what: 决定请求走哪个上游（按 provider 路由）
+    default: on
+    gate_env: null
+    code_ref: l2/route-engine.js:62
+    ui_entry: /proxy-config.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: shadow-preview
+    label: 路由预演
+    what: 只展示会怎么路由，不真转发
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/l2.js:23
+    ui_entry: /dashboard.html#routingPreview
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: circuit-breaker
+    label: 熔断
+    what: 上游连续失败时按 provider 断开，恢复后自动合上
+    default: on
+    gate_env: null
+    code_ref: l2/circuit-breaker.js:35
+    ui_entry: null
+    ui_reason: 默认 observe：面板只有门控条状态，无开关与可视化（FEATURES §二②）
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: orchestration
+    label: L2 编排引擎
+    what: 把多次模型调用串成可重试流水线
+    default: off
+    gate_env: PROXY_ORCHESTRATION
+    code_ref: l2/orchestrator.js:40
+    ui_entry: null
+    ui_reason: 默认影子模式，只记账不改路由；无控制面（FEATURES §二②）
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: health-alert
+    label: 健康告警
+    what: 按供应商健康信号发告警
+    default: off
+    gate_env: PROXY_HEALTH_ALERT
+    code_ref: l2/alert.js:44
+    ui_entry: /dashboard.html#alerts
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: health-isolate
+    label: 供应商故障隔离
+    what: 对持续失败的供应商做隔离建议与执行
+    default: off
+    gate_env: PROXY_HEALTH_ISOLATE
+    code_ref: multi-proxy-manager/lib/provider-isolation-executor.js:38
+    ui_entry: null
+    ui_reason: 默认 observe 只读不写盘；仅有门控条状态，无控制面（routes/alert.js:41）
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: proxy-control
+    label: 代理启停
+    what: 启停/重启各代理进程
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/lib/process-manager.js:22
+    ui_entry: /proxy-config.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: provider-crud
+    label: 供应商增删改查
+    what: 维护上游供应商与密钥
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/meta.js:224
+    ui_entry: /proxy-config.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: connectivity-test
+    label: 连通性测试
+    what: 对指定供应商做一次真实连通检查
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/proxy-api.js:23
+    ui_entry: /proxy-config.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: auth
+    label: 登录认证
+    what: JWT + bcrypt，保护控制面
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/lib/auth.js:51
+    ui_entry: /login.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: consent
+    label: 首启同意门
+    what: 首次启动的法务与数据同意
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/server.js:163
+    ui_entry: /consent.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: task-session
+    label: 任务级会话
+    what: 长任务的 abort / resume 与保活
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/lib/session-keepalive.js:23
+    ui_entry: /sessions.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: free-llm-plugin
+    label: 免费模型插件
+    what: 把多家免费 key 灌进 providers，429 自动切
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/routes/free-llm-plugin.js:85
+    ui_entry: /settings.html#freeLlm
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: knowledge-base
+    label: 知识库
+    what: 本地知识库检索（默认关）
+    default: off
+    gate_env: PROXY_KNOWLEDGE_BASE
+    code_ref: multi-proxy-manager/routes/knowledge-base.js:48
+    ui_entry: /knowledge.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: skill-hosts
+    label: 技能宿主
+    what: 挂载 L2 技能宿主（默认关）
+    default: off
+    gate_env: PROXY_L2_SKILLHOSTS
+    code_ref: multi-proxy-manager/routes/skill-hosts.js:40
+    ui_entry: /skills.html
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09
+
+  - id: gates-registry
+    label: 门控登记表
+    what: 门控项的唯一真源，面板门控条与关闭态都从它派生
+    default: on
+    gate_env: null
+    code_ref: multi-proxy-manager/lib/gates.js:41
+    ui_entry: /settings.html#gates
+    ui_reason: null
+    doc_ref: docs/FEATURES.md
+    owner: 老板
+    since: 2026-11-09

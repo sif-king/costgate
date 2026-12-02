@@ -9,6 +9,8 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 > **用途**：回答三件事——① 这个项目到底有哪些功能；② 每个功能归哪个业务域、代码在哪；③ 哪些是孤儿（有代码没入口）或半接线（有入口没后端）。
 > **判据**：一个功能是否存在，看**用户能不能从主界面走到**，不看代码里有没有。代码在但点不到 = 半成品，不是功能。
 > **最后核对**：2026-11-14，本机 `ls`/`grep`/`Read` 实查。
+> **2026-12-03 校正**：供应商 CRUD 原写 `routes/proxy-api.js`，实际**读**看 `routes/meta.js:224`、**写**看 `proxy-api.js:183`（建 `CAPABILITIES.yaml` 时逐条定位发现）。其余行未复核。
+> 机器可校验的能力清单已建在 `docs/CAPABILITIES.yaml`（22 条，`code_ref` 逐条验可达）：本文件管「功能是否存在、属于哪条旅程」，该表管「默认开关与代码落点」。
 
 ---
 
@@ -64,7 +66,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 | 功能 | 页面 / 入口 | 后端 | 状态 |
 |---|---|---|---|
 | 代理启停 / 重启 | `proxy-config.html` | `/api/installed`、`/start`、`/stop`、`/restart`、`lib/process-manager.js` | ✅ |
-| 供应商 CRUD | `proxy-config.html` | `/api/proxy-configs`、`routes/proxy-api.js` | ✅ |
+| 供应商 CRUD | `proxy-config.html` | 读 `/api/proxy-configs`（`routes/meta.js:224`）、写 `PUT /api/providers/:id`（`routes/proxy-api.js:183`） | ✅ |
 | 模型切换 / 拉取 | `proxy-config.html` | `/api/fetch-models`、`routes/proxy-control.js` | ✅ |
 | 连通性测试 | `proxy-config.html` | `/api/test-connection` | ✅ |
 | 历史 | `proxy-config.html` | `/api/<proxy>/history` | ✅ |

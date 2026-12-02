@@ -46,6 +46,9 @@ RUN-DATA: cmd=`node scripts/stale-map-check.js docs/00-codebase-map.md` exit=0 a
 - ~~`AGENTS.md` 215 行（已开始百科全书化）~~ → **已拆（2026-12-03）**：150 行，砍掉的是会腐烂的现状快照（端口表/测试数字/客户端分层表），
   全部移到 `docs/ARCHITECTURE.md`、`docs/00-codebase-map.md`、`docs/01-feature-matrix.md`；条款语义未删。
 - 缺 `CAPABILITIES.yaml`（能力归属表）——「这个功能归哪块」目前只能读代码猜。
+  → **已建首版（2026-12-03）**：`docs/CAPABILITIES.yaml` 22 条，`code_ref` 由脚本实时定位（不手写行号），
+  `check_project.py` L0-7 已验 PASS「22 条，code_ref 可达」。**未覆盖全部功能**（FEATURES.md 里还有些运维类未登记），
+  且 `since` 有几条为 `unknown`（未查到首次提交，不编）。
 - 孤儿候选 121 个；嵌套副本 1 处（`tools/agent-conflict-check/`）。
 - 详见 `docs/MAP-GAPS-2026-12-03.md`。
 
@@ -54,6 +57,6 @@ RUN-DATA: cmd=`node scripts/stale-map-check.js docs/00-codebase-map.md` exit=0 a
 1. 套四件套清 C1（10 分钟，无依赖）；
 2. 跑一次测试套件清 T2（需老板在场）；
 3. 起面板走三条主线 → 补 U1；
-4. ~~用 `tools/inventory.py --map` + `tools/graph_cards.py` 补地图盲区~~ → 盲区已补；剩下的是**能力归属**：
-   用 `graph_cards.py` 出卡（864 张 ≈ 6.6 万 token，一轮可做完）产出 `CAPABILITIES.yaml` 首版。
+4. ~~用 `tools/inventory.py --map` + `tools/graph_cards.py` 补地图盲区~~ → 盲区已补；~~能力归属~~ → `CAPABILITIES.yaml` 首版已建（22 条）。
+   剩余：把 FEATURES.md 里未登记的运维类能力补进表，并把 `since` 为 `unknown` 的几条查清。
 5. E2E-DATA（L0-5）与 SHIP-DATA（L0-6）仍缺——两者都要真跑：前者跑一次端到端旅程并留证据，后者写回滚命令并**演练一次**。
