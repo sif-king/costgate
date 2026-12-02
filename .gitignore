@@ -25,7 +25,10 @@ __pycache__/
 .workbuddy/
 # 项目共享留痕区（agent 中立的时序日志，2026-10-10 立）：留项目目录是为了跨 agent 共享，
 # 但属内部过程资产，不进公开仓 —— 防 git add -A 夹带（与 .workbuddy/ 同理，见上方 push 纪律）。
-PROJECT-STATE/
+# 例外（2026-12-03）：GATES.md 是「门禁台账」不是时序日志 —— 它记录的是这笔债本身，
+# 不入库则接手的人看不见有哪些门没过、为什么没过。逐日日志仍一律不进。
+PROJECT-STATE/*
+!PROJECT-STATE/GATES.md
 logs/
 
 # 子代理运行时 dump（的 17/17 测试结果 JSON，内容已存 IMPLEMENTATION_REPORT.md，非源码）
