@@ -93,6 +93,10 @@
                 // 上游不给这个字段（OpenAI 线）⇒ null 画「—」，绝不折算 0。
                 thinkingTokens: numOrNull(c && c.thinkingTokens),
                 cost: numOrNull(c && c.cost),
+                // 没登记价格的 token（pricingSource=unknown）。cost=0 但这项 >0 ⇒ 是「无价」，
+                // 不是免费。前端必须据此改口，否则 ¥0.0000 会冒充「这代理不花钱」。
+                unpricedTokens: numOrNull(c && c.unpricedTokens),
+                unpricedRequests: numOrNull(c && c.unpricedRequests),
                 requestCount: numOrNull(c && c.requestCount),
                 // 真实 p50（来自 forward 成功转发的耗时中位数）；无样本 → null 画「—」
                 latencyMs: numOrNull(c && c.latencyP50),

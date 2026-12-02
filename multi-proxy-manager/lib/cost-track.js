@@ -346,6 +346,11 @@ function ensureState(proxyName) {
       firstTokenMsCount: 0,
       cost: 0,
       requestCount: 0,
+      // 「没价」不等于「免费」（2026-12-03）：pricingSource=unknown 的请求照样烧 token，
+      // 只是折不成钱。只累计 cost 的话，展示层只能印一个和真免费一模一样的 ¥0.0000。
+      // 这两个计数只服务展示（"无价"要说出口），不参与任何计价判定。
+      unpricedTokens: 0,
+      unpricedRequests: 0,
       pricing: p,
       models: {},
       requestModels: {},
@@ -380,8 +385,9 @@ function extractTokens(usage) {
 // 单次落账的**唯一出口**：热路径 accumulate 与跨进程上报共用这一份成本公式，
 // 避免以后调价/改口径时两处漂移（此前 cost 公式只在 accumulate 里写了一份）。
 //
-// info（全部可选）：{ model, requestModel, pricingModel, reqId, agent }
+// info（全部可选）：{ model, requestModel, pricingModel, reqId, agent, pricingSource }
 //   model / requestModel / pricingModel —— 三模型字段，见文件头注释。
+//   pricingSource —— 只在读回历史账时传（账本行里冻结的那个）；新流量不传，按当前价表算。
 //   reqId —— 幂等键（跨进程上报的 tee 双触发会重报同一条账，见 _seen）。
 // givenCost —— 外部带的**已算好的 cost**（ledger 读回时用：账已按当时价表冻结，不许再用现价重算）。
 // 读回历史账本时置真：loadLedger 内部走的是 applyTokens（唯一落账出口），
@@ -417,7 +423,11 @@ function applyTokens(proxyName, t, latencyMs, info, givenCost) {
   // cache 写入单价：价表里配了 cacheCreation 就用，没配则回退到 input 价（不猜折扣，
   // 宁可高估也别把"写入很贵"这件事抹掉 —— Anthropic 官方是 input 的 1.25×）。
   const pCacheWrite = pr.cacheCreation !== undefined ? pr.cacheCreation : pIn;
-  const pricingSource = pr.source;
+  // 读回历史账（loadLedger）时用**行内冻结的 pricingSource**，不按当前价表重算：
+  // 否则补价表之后，昨天那批"当时没价"的请求会被追认成"有价"，而它们的 cost 仍是
+  // 冻结的 0 —— 账上自相矛盾（说有价、却是 0），展示层再也分不出哪个 0 是没价。
+  const SOURCES = ['model', 'proxy', 'unknown'];
+  const pricingSource = SOURCES.includes(i.pricingSource) ? i.pricingSource : pr.source;
   const costDelta = givenCost != null ? givenCost
     : (t.prompt - t.cacheHit) / 1e6 * pIn + t.completion / 1e6 * pOut +
       (pCache !== undefined ? t.cacheHit / 1e6 * pCache : 0) +
@@ -438,6 +448,15 @@ function applyTokens(proxyName, t, latencyMs, info, givenCost) {
   }
   st.cost              += costDelta;
   st.requestCount      += 1;
+
+  // 🔴 「没价」不能画成「免费」（2026-12-03 实测：pricing.json 丢失后 1,069 次请求
+  //    601,504 token 全成 ¥0.0000，与真免费的 kilo-auto/free 在账上一模一样）。
+  //    cost 仍是 0（没价就是算不出钱，不许编），但另记一笔"有多少 token 折不成钱"，
+  //    让展示层能把「无价」说出来。
+  if (pricingSource === 'unknown') {
+    st.unpricedTokens   += t.prompt + t.completion;
+    st.unpricedRequests += 1;
+  }
 
   // 按模型拆账：成本归到**实际计费模型**上，requestModel 挂在其下回答「请求侧那个模型烧了多少」
   const m = _bump(st.models, pricingModel, t, costDelta);
@@ -646,7 +665,7 @@ function loadLedger(fileOverride) {
         cacheHit: r.cacheHit || 0, thinking: r.thinking || 0,
       },
       undefined,
-      { model: r.model, requestModel: r.requestModel, pricingModel: r.pricingModel, agent: r.agent },
+      { model: r.model, requestModel: r.requestModel, pricingModel: r.pricingModel, agent: r.agent, pricingSource: r.pricingSource },
       r.cost,
       );
       n++;
@@ -721,7 +740,7 @@ function cloneModels(bag) {
 // 读 per-proxy 累计（对外快照，不暴露内部 timestamp）
 function getCost(proxyName) {
   const st = _state[proxyName];
-  if (!st) return { promptTokens: 0, completionTokens: 0, totalTokens: 0, thinkingTokens: 0, cost: 0, requestCount: 0, latencyP50: latencyP50(proxyName) };
+  if (!st) return { promptTokens: 0, completionTokens: 0, totalTokens: 0, thinkingTokens: 0, cost: 0, requestCount: 0, unpricedTokens: 0, unpricedRequests: 0, latencyP50: latencyP50(proxyName) };
   return {
     promptTokens:     st.promptTokens,
     completionTokens: st.completionTokens,
@@ -729,6 +748,10 @@ function getCost(proxyName) {
     thinkingTokens:   st.thinkingTokens,
     cost:             Math.round(st.cost * 1e6) / 1e6,
     requestCount:     st.requestCount,
+    // 折不成钱的 token 有多少（pricingSource=unknown）。cost=0 且 unpricedTokens>0
+    // ⇒ 是「没价」，不是「免费」；展示层必须分开说。
+    unpricedTokens:   st.unpricedTokens || 0,
+    unpricedRequests: st.unpricedRequests || 0,
     latencyP50:       latencyP50(proxyName),
     // 没按模型拆过 = null（与 latencyP50 同一口径：**绝不折算成空字典充数**）
     models:           Object.keys(st.models).length ? cloneModels(st.models) : null,

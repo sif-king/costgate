@@ -302,3 +302,47 @@ describe('importLlmMetadataCatalog：整目录导入', () => {
     ]));
   });
 });
+
+// 2026-12-03 补：币种不能混。
+// 实机导入后 376 条里有 372 条被标成 USD(base)，却和 4 条 CNY 一起被面板按 ¥ 求和 ——
+// kimi-k2.7-code 明明有人民币价（moonshotai-cn 的 currency:"CNY"），却因先到赢被 USD 价锁死。
+describe('币种：认 currency 字段 + 同 id 优先本币', () => {
+  test('cost 自带 currency:"CNY"（moonshotai-cn 真实形状）→ 币种=CNY，不误标 USD(base)', () => {
+    const conv = convertLlmMetadataCost(
+      { currency: 'CNY', input: 6.5, output: 27, cache_read: 1.3 }, { preferCurrency: 'CNY' });
+    expect(conv.currency).toBe('CNY');
+    expect(conv.pricing).toEqual({ input: 6.5, output: 27, cacheHit: 1.3 });
+  });
+
+  test('currency_options.CNY 仍优先于 base 自带币种', () => {
+    const conv = convertLlmMetadataCost({
+      currency: 'USD', input: 1, output: 4,
+      currency_options: { CNY: { input: 7, output: 28 } },
+    }, { preferCurrency: 'CNY' });
+    expect(conv.currency).toBe('CNY');
+    expect(conv.pricing).toEqual({ input: 7, output: 28, cacheHit: null });
+  });
+
+  test('🔴 同 id：先到 USD、后到 CNY → 用 CNY 替换（否则按 ¥ 汇总少算约 7 倍）', () => {
+    const { entries, skipped } = importLlmMetadataCatalog({
+      moonshotai: { models: { 'kimi-k2.7-code': { id: 'kimi-k2.7-code', cost: { input: 0.95, output: 4, cache_read: 0.19 } } } },
+      'moonshotai-cn': { models: { 'kimi-k2.7-code': { id: 'kimi-k2.7-code', cost: { currency: 'CNY', input: 6.5, output: 27, cache_read: 1.3 } } } },
+    }, {});
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0].pricing).toEqual({ input: 6.5, output: 27, cacheHit: 1.3 });
+    expect(entries[0].priceSource).toMatch(/币种=CNY/);
+    expect(skipped).toEqual(expect.arrayContaining([
+      { id: 'kimi-k2.7-code', reason: expect.stringMatching(/已被 .*本币价替换/) },
+    ]));
+  });
+
+  test('同 id 两条都是外币 → 仍是先到赢（不因策略放松而变成不确定）', () => {
+    const { entries } = importLlmMetadataCatalog({
+      a: { models: { m: { id: 'm', cost: { input: 1, output: 2 } } } },
+      b: { models: { m: { id: 'm', cost: { input: 9, output: 9 } } } },
+    }, {});
+    expect(entries).toHaveLength(1);
+    expect(entries[0].pricing.input).toBe(1);
+  });
+});

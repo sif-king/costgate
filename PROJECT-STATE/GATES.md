@@ -15,13 +15,16 @@ READ-DATA: 01-门禁与判据.md::「没有命令、没有输出、没有 exit c
 READ-DATA: 01-门禁与判据.md::「说不清谁在什么场景用」
 READ-DATA: 05-存量项目体检.md::「候选≠该删」
 
-GATE-DATA: P1=✅ A1=✅ A4=✅ U1=✅（三条旅程已实测走通，见 §一 与 E2E 证据） C1=✅（本轮范围声明四件套见 §零，已按此执行） D1=✅ T2=✅（jest 129 套件 / 1897 用例全通过） S1=✅
+GATE-DATA: P1=✅ A1=✅ A4=✅ U1=✅（三条旅程已实测走通，见 §一 与 E2E 证据） C1=✅（本轮范围声明四件套见 §零，已按此执行） D1=✅ T2=✅（jest 130 套件 / 1906 用例全通过，2026-12-03 07:30 复跑） S1=✅
 
 RUN-DATA: cmd=`node scripts/stale-map-check.js docs/00-codebase-map.md` exit=0 at=2026-12-03T06:55
 RUN-DATA: cmd=`bash scripts/verify.sh`（用户侧自检，只读） exit=0 at=2026-12-03T07:00（门控 21 项：开 4 / 关 14 / 读不到 3；账本 1108 笔）
 RUN-DATA: cmd=`node scripts/verify-delivery.js`（L4 live 校验） exit=0 at=2026-12-03T07:00（fail 0 · blk 0 · warn 0）
 RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent` exit=0 at=2026-12-03T07:00（129 suites / 1897 tests / 11.098s）
+RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit` exit=0 at=2026-12-03T07:30（130 suites / 1906 tests / 5.73s，含本轮新增 9 条：无价记账 5 + 币种 4）
 RUN-DATA: cmd=`curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18792/api/today` exit=0 at=2026-12-03T07:00（HTTP 200，ok=true hasData=true）
+RUN-DATA: cmd=`curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18792/api/agent-sessions` exit=0 at=2026-12-03T07:11（HTTP 200，agentCount=5；重启后生效）
+RUN-DATA: cmd=`POST /api/gates/env {gateId:cost-schedule, value:1→0}` exit=0 at=2026-12-03T07:26（写 `.env` + 热同步 + 幂等单行，来回翻转后状态回 false）
 
 VERIFY-CMD: cd multi-proxy-manager && npx jest --forceExit --silent
 
@@ -57,16 +60,21 @@ POST-DATA: at=2026-12-03 | 预期=清完 🟡 后机检应 0 FAIL，剩下的 SK
 
 ## 未做项与阻塞（为什么还有东西没做）
 
-1. **门控写路径未测**（不是不会）：点「开关」会改 `.env` 并影响正在跑的代理，属需老板在场的动作。
-   读路径（状态 / 命令 / 影响说明）已实测。
-2. **面板跑的是旧构建**：`GET /api/agent-sessions` 返回 404，而该路由 2026-11-30 已提交并挂载。
-   ⇒ 18792 进程早于该提交，**界面看到的不是仓库当前代码**。重启可解，但会短暂中断面板，未擅自做。
-3. **盘面成本疑为 0**：`codex-proxy` 601,504 tokens / 1,069 请求显示 `¥0.0000`。
-   未核实是「模型不在价格表」还是「计价未命中」，**不写结论**，见 E2E 证据 §三-2。
+1. ~~**门控写路径未测**~~ → **已实测（2026-12-03 07:26）**：先在实机面板上对 `cost-track` 写同值（无行为变化），
+   再对零副作用的 `cost-schedule` 做 1→0 来回翻转：`.env` 真落盘（0600）、同名 key 只留一行、
+   热同步立即生效、状态条 1→on / 0→off。测完删掉新建的 `.env`，回到测试前状态。
+   另：`tests/unit/gate-env-route.test.js` 已有 7 条集成守卫（404/400/401/热同步/幂等/跨进程诚实），本轮复跑全绿。
+2. ~~**面板跑的是旧构建**~~ → **已重启（07:11）**：`launchctl kickstart -k gui/501/com.sifking.costgate.manager`，
+   `/api/agent-sessions` 由 404 → 200（agentCount=5）。18790 转发未受影响。
+3. ~~**盘面成本疑为 0**~~ → **已定性：不是计价 bug，是价表文件整份丢失**。
+   `~/.multi-proxy-manager/pricing.json` 不存在（server 启动日志自报 ENOENT），489 个模型价格全部读不到 ⇒
+   全部 `pricingSource=unknown` ⇒ cost 恒 0。已用 `tools/import-llm-metadata.js` 重建（376 条，来源 llm-metadata@2026-12-02，可回源），
+   重启后日志 `model pricing loaded: 376 models`。
+   顺带修掉两个静默错账口子：① 价表里 base 自带 `currency:"CNY"` 的条目原先被误标 USD(base)，
+   且同 id 的 USD 条目「先到赢」会把人民币价挡掉（kimi-k2.7-code 少算约 7 倍）→ 改为认 currency 字段 + 同 id 优先本币，
+   CNY 条目 4 → 45；② `cost=0` 与「没价」在运行态页都显示 `¥0.0000` → 现在按 `unpricedTokens/unpricedRequests` 显示「无价」。
 4. **`CAPABILITIES.yaml` 未覆盖全部功能**：FEATURES.md 里还有运维类未登记；`since` 有几条为 `unknown`（查不到首次提交就不编）。
-5. **本轮改动尚未入库（2026-12-03 07:0x 环境故障）**：沙箱开始拒绝 shell 的文件写入与删除（`No usable temporary directory`、`index.lock` 无法清理），
-   导致 `git add/commit` 失败。**改动已落盘、内容完整**，需在正常终端执行：
-   `cd multi-proxy && rm -f .git/index.lock && git add -- PROJECT-STATE/GATES.md docs/03-adr/0004-mcp-bridge.md docs/E2E-2026-12-03.md && git commit && git push origin main`。
+5. ~~本轮改动尚未入库~~ → **已入库（07:12）**：`ad506d4` 已 push（secret-scan + push-gate 全过）；机制侧 `ed734a5` 本地提交。
 
 ## 已知债务（体检结论，不进 GATE-DATA）
 
@@ -87,7 +95,18 @@ POST-DATA: at=2026-12-03 | 预期=清完 🟡 后机检应 0 FAIL，剩下的 SK
 2. ~~跑测试套件清 T2~~ → **已清**（129 套件 / 1897 用例全过，11 秒，临时端口不抢生产端口）；
 3. ~~起面板走三条主线 → 补 U1~~ → **已清**（三条旅程实测，见 E2E 证据）；
 4. ~~补地图盲区 / 建能力表~~ → 已补（缺口 0）／已建首版（22 条）；
-5. **剩三件，各需老板一句话**：
-   - 重启 18792 让 `/api/agent-sessions` 生效（短暂中断面板，不影响 18790 转发）；
-   - 核实盘面 `¥0.0000`：是计价没命中，还是模型不在价格表；
-   - 把 FEATURES.md 里未登记的运维类能力补进 `CAPABILITIES.yaml`，并查清 `since=unknown` 的几条。
+5. ~~剩三件，各需老板一句话~~ → **三件已全做（2026-12-03 07:1x–07:3x）**：重启面板 / 盘面 ¥0 定性并修复 / 门控写路径实测。
+   详见 `## 第二轮`。
+
+## 第二轮（2026-12-03 07:10–07:40）：价表重建 + 无价可见 + 门控写路径实测
+
+| 栏 | 本轮内容 |
+|---|---|
+| **目标** | ① 重启 18792 让仓库代码生效；② 把盘面 `¥0.0000` 定性并修掉；③ 实测门控写路径；④ 把上一轮未入库的改动推上去 |
+| **禁止** | 不改 `lib/forward.js` 与 `l2/*` 热路径；不翻任何会影响在跑代理的门控（只测零副作用项）；不改历史账本一行；不 `git add -A` |
+| **退出条件** | `/api/agent-sessions` 200；日志 `model pricing loaded` > 0；jest 全绿；运行态页不再把「没价」印成 `¥0.0000`。**历史账不追溯**（见下） |
+| **验证命令** | `curl 127.0.0.1:18792/api/agent-sessions`、`curl 127.0.0.1:18792/api/floor`、`npx jest`、Playwright 读 `/floor` 成本格 |
+
+**一条未做、故意不做的**：历史 971 行按「0 元价目」记的账（合计 601,504 token）没有追溯重算。
+按现价重算约 **¥5.37**（codex-proxy ¥5.3647 / `<unknown>` ¥0.0016），但账本纪律是「行内冻结算好的钱」，
+追溯重写等于改历史收据，须老板单独点头才做（备份 + dry-run 先跑）。

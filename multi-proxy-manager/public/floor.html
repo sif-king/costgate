@@ -111,6 +111,24 @@
   }
   var nf = function (v) { return Number(v).toLocaleString(); };
   var cf = function (v) { return '¥' + Number(v).toFixed(4); };
+  // 成本格：0 不一定是「免费」。没登记价格的 token 也算 0（pricingSource=unknown），
+  // 直接印 ¥0.0000 会让「缺价表」看起来像「这代理不花钱」——两者必须分开说。
+  function costHtml(c) {
+    var unp = Number(c.unpricedTokens || 0);
+    var unpReq = Number(c.unpricedRequests || 0);
+    // 有 token 折不成钱，或连 token 都没拿到的请求（也折不成钱）→ 都不能印成 ¥。
+    if ((unp > 0 || unpReq > 0) && !(Number(c.cost) > 0)) {
+      var why = unp > 0
+        ? unp.toLocaleString() + ' token 的模型未登记价格，账上折不成钱（≠ 免费）'
+        : unpReq.toLocaleString() + ' 次请求没有可计价的 token（上游未回 usage 或模型无价）';
+      return '<span class="v na" title="' + esc(why) + '">无价</span>';
+    }
+    if (unp > 0) {
+      return '<span class="v">' + esc(cf(c.cost)) + '</span>' +
+             '<span class="na" title="' + esc(unp.toLocaleString() + ' token 未登记价格，未计入金额') + '"> 部分无价</span>';
+    }
+    return show(c.cost, cf);
+  }
   var msf = function (v) { return Number(v).toFixed(1) + ' ms'; };
   function ts(t) { try { return t ? new Date(t).toLocaleTimeString() : '—'; } catch (e) { return '—'; } }
   // 宿主事件名是英文协议词（Status / CostSample / Stop），直接糊到状态位上＝"乱码"。
@@ -127,7 +145,7 @@
       '</div>' +
       '<div class="rows">' +
         '<div class="kv"><span class="k">Token 用量</span>' + show(c.totalTokens, nf) + '</div>' +
-        '<div class="kv"><span class="k">成本</span>' + show(c.cost, cf) + '</div>' +
+        '<div class="kv"><span class="k">成本</span>' + costHtml(c) + '</div>' +
         '<div class="kv"><span class="k">请求数</span>' + show(c.requestCount, nf) + '</div>' +
         '<div class="kv"><span class="k">失败</span>' + show(c.failures, nf) + '</div>' +
         '<div class="kv"><span class="k">响应中位耗时</span>' + show(c.latencyMs, msf) + '</div>' +

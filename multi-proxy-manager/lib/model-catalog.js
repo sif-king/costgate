@@ -166,11 +166,20 @@ function convertLlmMetadataCost(cost, opts = {}) {
 
   // 币种选择：优先 CNY（本站现表即 CNY 口径：deepseek 2/8/0.04 = 它的 CNY peak）。
   // 没有 CNY 档 ⇒ 回落它的 base（USD）。
+  // 2026-12-03：base 自带 `currency` 字段的也要认。moonshotai-cn 的 kimi 条目就是
+  // `cost: { currency: "CNY", input: 6.5, ... }` 这种形状 —— 只认 currency_options 的话，
+  // 一条真·人民币价会被标成 USD(base)，然后和真 USD 价混在同一张表里按 ¥ 求和
+  //（kimi-k2.7-code 实测差约 7 倍）。
   let picked = cost;
   let currency = 'USD(base)';
+  const declared = typeof cost.currency === 'string' ? cost.currency.toUpperCase() : null;
+  if (declared) currency = declared;
   const co = cost.currency_options;
   if (co && typeof co === 'object' && co[preferCurrency] && typeof co[preferCurrency] === 'object') {
     picked = co[preferCurrency];
+    currency = preferCurrency;
+  } else if (declared === preferCurrency) {
+    picked = cost;
     currency = preferCurrency;
   }
 
@@ -258,6 +267,30 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
   // 先到赢（Object.entries 顺序 = all.json 的 provider 顺序），后者记跳过理由 ——
   // 同 id 两条价会让 _registerModelPricing 的注册结果取决于遍历顺序，是隐性不确定源。
   const taken = new Set(existingIds);
+  // 本轮已导入的 id → { index, currency }。同 id 后到的条目若带**本币**价，允许替换先到的
+  // 外币条目：实测 kimi-k2.7-code 同时挂在 moonshotai（USD）与 moonshotai-cn（CNY）下，
+  // 纯「先到赢」会把人民币价挡在外面，账上按 ¥ 求和就少算约 7 倍（2026-12-03 实测 372/376
+  // 条是 USD，却和 4 条 CNY 混在同一张表里被当成 ¥ 汇总）。
+  // 用户表里已有的条目永不替换（add-only 不变）。
+  const added = new Map();
+
+  const buildEntry = (id, model, conv) => {
+    const canonical = model && model.canonical_model_id ? `；canonical=${model.canonical_model_id}` : '';
+    let priceSource = `llm-metadata@${retrievedAt}（${sourceUrl}）；币种=${conv.currency}${canonical}。`;
+    if (conv.offPeakPricing) {
+      priceSource += 'schedule 已反转：本站标准价=其 peak 窗口价，off-peak 窗口=其 peak 窗口的全周补集（半开区间，可跨零点）。';
+    }
+    if (conv.note) priceSource += `⚠️ ${conv.note}`;
+    const entry = { id, pricing: conv.pricing, retrievedAt, priceSource };
+    if (conv.offPeakPricing) {
+      entry.offPeakPricing = {
+        windows: conv.offPeakPricing.windows,
+        pricing: conv.offPeakPricing.pricing,
+        priceSource: `窗口来自 llm-metadata@${retrievedAt} peak 窗口补集；判定逻辑同 LiteLLM off_peak_pricing 规格（hours 恒 UTC、不配 weekdayTimezone 即按 UTC 判工作日）。`,
+      };
+    }
+    return entry;
+  };
 
   for (const [providerId, provider] of Object.entries(allJson)) {
     const models = provider && typeof provider === 'object' ? provider.models : null;
@@ -265,7 +298,16 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
 
     for (const [modelKey, model] of Object.entries(models)) {
       const id = (model && model.id) || modelKey;
+      const conv = convertLlmMetadataCost(model && model.cost, { preferCurrency });
       if (taken.has(id)) {
+        const prev = added.get(id);
+        // 唯一允许的替换：先到的是外币价，后到的是本币价（用户表条目不在 added 里，碰不到）。
+        if (prev && conv && conv.currency === preferCurrency && prev.currency !== preferCurrency) {
+          entries[prev.index] = buildEntry(id, model, conv);
+          added.set(id, { index: prev.index, currency: conv.currency });
+          skipped.push({ id, reason: `先到的 ${prev.currency} 条目已被 ${providerId} 的本币价替换（同 id 优先本币）` });
+          continue;
+        }
         skipped.push({
           id,
           reason: existingIds.has(id)
@@ -274,34 +316,13 @@ function importLlmMetadataCatalog(allJson, opts = {}) {
         });
         continue;
       }
-      const conv = convertLlmMetadataCost(model && model.cost, { preferCurrency });
       if (!conv) {
         skipped.push({ id, reason: '无 cost 或 input/output 均缺失（不造 0，落 unknown）' });
         continue;
       }
       taken.add(id);
-
-      const canonical = model && model.canonical_model_id ? `；canonical=${model.canonical_model_id}` : '';
-      let priceSource = `llm-metadata@${retrievedAt}（${sourceUrl}）；币种=${conv.currency}${canonical}。`;
-      if (conv.offPeakPricing) {
-        priceSource += 'schedule 已反转：本站标准价=其 peak 窗口价，off-peak 窗口=其 peak 窗口的全周补集（半开区间，可跨零点）。';
-      }
-      if (conv.note) priceSource += `⚠️ ${conv.note}`;
-
-      const entry = {
-        id,
-        pricing: conv.pricing,
-        retrievedAt,
-        priceSource,
-      };
-      if (conv.offPeakPricing) {
-        entry.offPeakPricing = {
-          windows: conv.offPeakPricing.windows,
-          pricing: conv.offPeakPricing.pricing,
-          priceSource: `窗口来自 llm-metadata@${retrievedAt} peak 窗口补集；判定逻辑同 LiteLLM off_peak_pricing 规格（hours 恒 UTC、不配 weekdayTimezone 即按 UTC 判工作日）。`,
-        };
-      }
-      entries.push(entry);
+      entries.push(buildEntry(id, model, conv));
+      added.set(id, { index: entries.length - 1, currency: conv.currency });
     }
   }
   return { entries, skipped };
