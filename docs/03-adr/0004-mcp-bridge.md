@@ -66,6 +66,20 @@ adapter-protocol.md §「协议分层」确定：
 2. `jest l2/mcp-server.test.js`（jest 测 `handleMessage` + `tools/list` + `tools/call`）
 3. 门控关：`PROXY_L2_MCP!=1` 时 `startStdio()` 抛 `Error('mcp gate closed')`
 
+## 后果
+
+> 2026-12-03 补齐：本节此前写成「后续」（只写下一步），按 ADR 四段要求补「代价」。
+> 内容全部来自本文既有决策，无新增主张。
+
+- **正面**：MCP 客户端零改造接入（不需要改 agent 配置）；只走 `stdin/stdout` + `JSON`，
+  不引第三方 MCP SDK，随包体积与供应链风险都不增加；门控 `PROXY_L2_MCP` 默认关，关闭时
+  `startStdio()` 直接抛 `mcp gate closed`，对现有热路径零影响。
+- **代价**：只支持 stdio 这一种传输，远端/多客户端并发场景要另做；工具集需按
+  `tools/list` 手工映射，路由新增能力时要同步维护映射表；无 SDK 意味着 JSON-RPC 的
+  边界情况（批量请求、通知、错误码）由本项目自己保证，靠测试兜。
+- **未决**：真实外部客户端接入与 retry/fallback 仍属后续（见下节 P3c/P3d），
+  在此之前它只是「可被 MCP 客户端发现」的最小实现，不代表已生产可用。
+
 ## 后续
 - P3b：加 `GET /adapter/health` HTTP 暴露（供 manager dashboard 探活）。
 - P3c：支持真实 MCP stdio 管道 + 外部客户端（Hermes / Codex CLI 接入）。
