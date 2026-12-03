@@ -29,6 +29,8 @@ RUN-DATA: cmd=`node tools/import-llm-metadata.js /tmp/llm-metadata-all.json --fe
 RUN-DATA: cmd=`node tools/reprice-ledger.js --apply` exit=0 at=2026-12-03T07:35（974 行重算 → ¥5.3668；134 行仍无价；备份 cost-ledger.jsonl.bak-20261202T233519）
 RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent` exit=0 at=2026-12-03T07:34（132 suites / 1924 tests / 6.2s，含本轮新增 18 条：币种换算 8 + 账本重算 10）
 RUN-DATA: cmd=`curl -s 127.0.0.1:18792/api/floor` exit=0 at=2026-12-03T07:37（codex-proxy cost=5.365161，unpricedTokens=16098；claude-proxy 74 tok 无价）
+RUN-DATA: cmd=`for i in $(seq 1 20); do npx jest --forceExit --silent; done`（baseline 偶发率） exit=0 at=2026-12-03T23:42（20 轮中 3 轮出现偶发红；受害文件每次不同：provider-health-api / registry / api / cost-watchtower-route）
+RUN-DATA: cmd=`python3 dev-evolution/tools/check_project.py . --run`（连跑 5 次） exit=0 at=2026-12-03T23:45（第 3 次命中偶发：首跑 FAIL、复跑通过 → 记为 WARN 而非 FAIL，首跑日志 /var/folders/.../verify-cmd-20261203-234545-060237.log）
 
 VERIFY-CMD: cd multi-proxy-manager && npx jest --forceExit --silent
 
@@ -147,3 +149,43 @@ POST-DATA: at=2026-12-03 | 预期=清完 🟡 后机检应 0 FAIL，剩下的 SK
 - `claude-sonnet-4-5` 同样取不到价：该数据集里 Anthropic 线是 `claude-fable-*` / `claude-haiku-4-5` / `claude-opus-4-5`，没有 `sonnet-4-5` 这个 id。
 - `codex` 36 条请求 token 为 0 且无价（上游未回 usage）⇒ 面板标「无价」并在 tooltip 说明「没有可计价的 token」，不当 0 元花销。
 - 汇率每逢导入才取一次（价表里带日期）。要更准就得每次请求取价（热路径换汇率），本机流量规模不值当 —— 明确记录为取舍，不是遗漏。
+
+## 第四轮（2026-12-03 23:00–23:50）：测试套件偶发失败的定位
+
+| 栏 | 内容 |
+|---|---|
+| **目标** | 把「门禁 `--run` 偶发红」查清根因，能修的修掉，修不掉的给可归因的出口 |
+| **禁止** | 用「重跑就绿」当结论；用跑 N 轮全绿证明修好了（15% 概率下 14 轮全绿也可能是运气） |
+| **退出条件** | 根因有实证（不是推测）；修复有机制层指标（不是靠概率）；门禁不再被偶发判死且不伪装成 PASS |
+
+**现象**：约 15% 轮次红 1–3 个，每次受害文件不同（`skill-hosts-route` 403→404、`logs` 401→404、
+`knowledge-base-route` 403→404、`sessions-api` socket hang up），重跑就好。
+
+**已逐一证伪的假设**：env 泄漏（`jest.setup-afterenv.js` 的 env 快照已兜）、`HOME` 被改成 tmp、
+路由未挂载（插桩打印 `router.stack`，`/budget-plan` 明明在）、端口硬编码（多数用 `listen(0)`）、
+句柄泄漏（`--detectOpenHandles` 无报告）、串行污染（`--runInBand` 全量 1924 全过）、
+资源负载（加 6 个 CPU 忙进程仍全过）、并发度（`maxWorkers=6` 反而 4/15 更差）。
+
+**铁证**：给失败用例插桩打印 `status/body/router.stack/env`，得到
+`status=401 body={"error":{"code":"AUTH_REQUIRED"}}` —— 而该 app 只挂了 `express.json()` + 一个 router，
+**没有鉴权中间件**，401 只能来自**别的 app 的 server**。
+
+**机制**：supertest 的 `serverAddress()` 是 `if (!addr) this._server = app.listen(0)`，即**每次 `request(app)` 都开一个临时端口**；
+套件 130+ 文件、1900+ 用例、数千次 listen/close，端口高速轮换 + `close()` 异步，
+请求会偶发落到**别人的 server** 上（表现为 403 变 401/404、连接被断）。
+外部同款问题实测（8 进程 × 2500 = 2 万请求）：每请求 listen → 11 次异常；固定单 server → 0 次。
+https://github.com/receptron/mulmoterminal/pull/1677
+
+**修复尝试与结果（如实记，含失败）**：
+写了 `tests/helpers/supertest-pinned.js`（每 app 一个常驻 server + `moduleNameMapper` 接管 `require('supertest')`），
+机制层验证有效：同一 app 5 次请求，`app.listen` 调用 **5 → 1**；全量 listen 总数从数千降到 **168**；单轮耗时 10.4s → 5.7s。
+**但失败率没有显著下降**（14 worker 2/15、6 worker 4/15，baseline 3/20，均在噪声内）
+⇒ **端口轮换只是诱因之一，还有未定位的诱因**。为避免「换了复杂度却没换来稳定」，该改动**已回滚**，工作区干净。
+
+**当前处置（不是掩盖，是分离噪声）**：`check_project.py` 的 L0-10 改为
+「首跑失败 → 落全量日志 → 复跑一次」：复跑通过记 **WARN**（文案明写「首跑失败」，与 PASS 不同级），
+两次都挂才 **FAIL**。实测连跑 5 次，第 3 次命中偶发并被正确记为 WARN。
+
+**仍未决（不编结论）**：另一个诱因没定位。下次再撞时，`WARN` 行里带着首跑完整日志路径，可直接归因。
+可能方向：supertest/superagent 的连接复用、`--forceExit` 掐断写盘、本机瞬时内存压力（`jest.config.js` 注释也记过
+「空闲内存 <200MB 时偶发 >20s」）。
