@@ -218,3 +218,13 @@ RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent`（沙箱
 - 改动半径：doctor.sh（+账本检测段）、8 处钉死 node 路径的模板/脚本、2 个仓外 plist（已登记 outward-mutations.json，备份在 PROJECT-STATE/backups/launchd-2026-12-10/）、AUDIT/日志/本台账。热路径（forward.js / codex-proxy/proxy.js / l2/*）0 改动。
 - 新坑回写候选（另票，不越界）：① launchd plist 钉死带版本号 node 路径＝AGENTS.md §9 的仓外翻版，05-存量项目体检.md §五坑表可加第五坑；② doctor.sh 自身注释警告过「变量紧跟中文」坑，新代码又踩一次——守卫类脚本的自我注释不被自己人读，属机制盲区。
 - 未做（如实）：codex CLI 切回 18790 未代做（越界红线＋本会话在 magpie 通道上）；账本单独告警巡检未装（根因已解释，切回即消失，避免过度工程）。
+
+RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_mechanism.py` exit=0 at=2026-12-11T01:20（0 FAIL / 0 WARN，K25/K26 入库后机制自检仍全绿）
+RUN-DATA: cmd=`bash agent-infra/dev-evolution/tools/selftest.sh` exit=0 at=2026-12-11T01:21（15 通过 / 0 失败）
+RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_project.py .` exit=0 at=2026-12-11T01:25（0 FAIL / 0 WARN / 1 SKIP，SKIP=L0-10 未加 --run 本项未检）
+
+## 验收记录（2026-12-11 · Codex · 两个口子收口）
+
+- 口子①（codex 切回）：评估后**不切**——核实为主动切道（config.toml magpie 注释＋magpie usage 近两日 275 条真实流量），落 D-032：切回是老板的一行动作，判据与推翻条件写清；agent 不代改用户配置（越界红线），且会话可能正跑在该通道上。doctor 的 warn＋账本新鲜度检测已能持续盯着，切回后账本恢复新增即自证。
+- 口子②（跨仓回写）：已回写 agent-infra——K25/K26 入坑库（01 §九）、05 坑表四→五坑、§四数字标注观测值、INDEX.md 同步；check_mechanism 0/0、selftest 15/15。
+- 本地 commit（不 push）：multi-proxy D-032＋INDEX #139＋日志；agent-infra K25/K26＋05＋INDEX（commit 见两仓 git log，message 带「Codex 2026-12-11，本地锚定·不 push」）。

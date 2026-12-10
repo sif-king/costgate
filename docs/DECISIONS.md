@@ -623,3 +623,23 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 - **守卫**：`panel-route-table.test.js` 第 ⑧ 条：`switchPage` 体内不许出现 `'.nav-item'` 查询，
   且必须显式维护 `#viewTabs .section-tab`。注入「把 navItems 查询加回来」⇒ 真红在「又去查 .nav-item 了」。
 - **后果**：node 守卫 **88/88**、coherence 七项、`drift-check` 无漂移。
+
+---
+
+## D-032 · Codex CLI 经 magpie 网关（3425）直连，不经 costgate 18790——知情切道，不是配置腐烂
+
+- **状态**：已记录（2026-12-11，Codex 体检发现 + 老板授权评估后落档；**切不切回由老板自决，agent 不代改**）
+- **背景**：2026-12-10 存量体检发现 `~/.codex/config.toml` 的 `openai_base_url`/`base_url` 指向
+  `http://127.0.0.1:3425`（magpie 网关，lsof 实测由 magpie 进程监听），`model_provider = "magpie"`；
+  而 costgate 的底座铁律是「模型调用必须经 costgate」（single egress，见
+  `docs/03-architecture/外部harness接入底座约束-2026-10-03.md`）。doctor.sh 此前把它报成硬错误。
+- **核实**：这是**主动切道**而非配置腐烂——config.toml 里 magpie 段有明确注释
+  （"Disconnect in magpie or `magpie uninstall` undoes it"）；magpie 侧 `usage.jsonl` 近两日有真实流量
+  （12-10 213 条 / 12-11 62 条，模型 qwen4-splash / qwen3.8:27b-mlx / agnes-3.0-flash）。
+- **决策**：① doctor.sh 把「base_url 非本机」从硬错误降为 warn（知情选择不是故障，硬错误会把狼来了喊成真故障）；
+  ② 同时新增「账本新鲜度」检测（读末笔 `ts`，>7 天无新增即 warn 并关联 base_url 归因）——
+  账本 11-11 后零新账的根因就是本条切道，切回即恢复，不单独装告警；
+  ③ agent 不代改 `~/.codex/config.toml`（用户资产越界红线；且会话可能正跑在该通道上，切回会掐断执行中的自己）。
+- **后果**：Codex 流量不经 costgate 期间，路由/熔断/成本统计对这批流量整层归零，账本停更（doctor 会 warn）。
+- **推翻条件**：老板决定恢复 single egress（改回 `http://127.0.0.1:18790/v1` 或 `magpie uninstall` 或重跑 quickstart）
+  → 本条作废，账本应恢复新增；若切回后账本仍停更，那才是真故障，按 doctor 的修法查。
