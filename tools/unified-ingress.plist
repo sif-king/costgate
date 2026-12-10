@@ -21,7 +21,7 @@
        ⚠️ 端口被占时 bootstrap 只入列不补位（LastExitStatus 常见 256）：先确认 18880 空闲再 kickstart -k。 -->
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-6/bin/node</string>
+    <string>/Users/xiaota/.hermes/node/bin/node</string>
     <string>/Users/xiaota/Documents/AI项目/multi-proxy/unified-ingress/server.js</string>
   </array>
 

@@ -31,7 +31,7 @@ SRC_PLIST="$TOOLS_DIR/token-policy-bridge.plist"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
 PLIST="$LAUNCH_DIR/com.multi-proxy.token-policy-bridge.plist"
 LABEL="com.multi-proxy.token-policy-bridge"
-NODE_BIN="/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-3/bin/node"
+NODE_BIN="/Users/xiaota/.hermes/node/bin/node"
 # 🔴 桥的端口从 18794 挪到 18795（18794 是 cursor-proxy 的正式端口，manage.sh:26）。
 #    全文件统一用这个变量，别再写死端口。
 CURATOR_PORT="${CURATOR_PORT:-18795}"

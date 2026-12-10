@@ -11,7 +11,7 @@
        的 plist 明文。 -->
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-6/bin/node</string>
+    <string>/Users/xiaota/.hermes/node/bin/node</string>
     <string>/Users/xiaota/Documents/AI项目/multi-proxy/workbuddy-shim/server.js</string>
   </array>
 

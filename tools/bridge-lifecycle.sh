@@ -32,7 +32,7 @@ set -uo pipefail
 
 TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$TOOLS_DIR/.." && pwd)"
-NODE_BIN="${NODE_BIN:-/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-3/bin/node}"
+NODE_BIN="${NODE_BIN:-/Users/xiaota/.hermes/node/bin/node}"
 PORT="${CURATOR_PORT:-18795}"
 UPSTREAM="${UPSTREAM:-http://127.0.0.1:18790}"
 HEAP_MB="${BRIDGE_HEAP_MB:-256}"

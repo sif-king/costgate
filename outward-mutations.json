@@ -10,6 +10,16 @@
       "rollback": "scripts/rollback-chatgpt-shim.sh",
       "rehearsed": "2026-11-09",
       "note": "2026-11-09 以手工等价步骤走通并验证 app 可启动（还原 Info.plist → 删 shim → 清 .cstemp → 从内到外 ad-hoc 重签 → codesign --verify 通过 → open 后进程存活），随后把该步骤固化为 scripts/rollback-chatgpt-shim.sh。代价：官方公证签名已丢失，需 app 自动更新或重装才能恢复，脚本内已注明。教训：这个雷躺了整整一个月，因为当时既没有检测能在 app 打不开时发出声音，回滚脚本也从未跑过。"
+    },
+    {
+      "date": "2026-12-11",
+      "target": "~/Library/LaunchAgents/com.sifking.costgate.manager.plist 与 com.multi-proxy.unified-ingress-18880.plist",
+      "what": "两个 plist 的 ProgramArguments 里 node 路径从已腐烂的 ~/.workbuddy/binaries/node/versions/22.22.2-6/bin/node 改为 ~/.hermes/node/bin/node（v22.22.3，存在且可执行），随后 bootout+bootstrap 重载",
+      "why": "WorkBuddy 升级 node 时清掉了 22.22.2-6 目录，launchd 缓存旧路径 → 两服务 spawn failed EX_CONFIG，面板 18792 与统一入口 18880 双双瘫痪（2026-12-10 体检发现）",
+      "detector": "bash scripts/doctor.sh（第 5 节端口）＋ curl 127.0.0.1:18792/dashboard.html",
+      "rollback": "cp PROJECT-STATE/backups/launchd-2026-12-10/<同名>.plist ~/Library/LaunchAgents/ && launchctl bootout gui/$(id -u)/<label> && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<同名>.plist",
+      "rehearsed": "2026-12-11",
+      "note": "回滚演练：备份在仓内 PROJECT-STATE/backups/launchd-2026-12-10/（改前原件）。manager plist 会被 costgate 客户端 App 下次启动时用运行时扫描的 node 路径重写（client/src/main.swift 已有防钉死逻辑），届时本条对 manager 自动失效、以 App 写入为准；unified-ingress plist 无 App 托管，是手工装的，若 node 再升级需重指。教训：launchd plist 里钉死带版本号的 node 路径＝把会变的值写成永久约束（AGENTS.md §9），已同步修掉仓内 7 处同型模板（tools/*.plist、tools/*.sh、workbuddy-shim/*、scripts/update-local.sh）→ ~/.hermes/node/bin/node。"
     }
   ]
 }

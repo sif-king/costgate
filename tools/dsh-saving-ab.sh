@@ -29,7 +29,7 @@ BRIDGE="http://127.0.0.1:18795"
 BRIDGE_HEALTH="$BRIDGE/health"
 MODELS="${MODELS:-deepseek-v4-flash}"
 ROUNDS="${1:-3}"
-NODE_BIN="/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-6/bin/node"
+NODE_BIN="/Users/xiaota/.hermes/node/bin/node"
 PAYLOAD="$REPO_DIR/logs/dsh-ab-payload.json"
 
 # ---- 0. 起桥（launchd 挂了就降级 nohup；桥死了后面全是废话）----

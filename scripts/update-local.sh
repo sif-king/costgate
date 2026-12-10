@@ -41,7 +41,7 @@ base_pids() { pgrep -f 'codex-proxy/proxy.js' 2>/dev/null; pgrep -f 'proxy.js' 2
 
 # 起底座：和客户端同一个姿势（干净 env + cwd=codex-proxy + detached），别走管道
 start_base() {
-  local node="$HOME/.workbuddy/binaries/node/versions/22.22.2-3/bin/node"
+  local node="$HOME/.hermes/node/bin/node"
   [ -x "$node" ] || node="$(command -v node || true)"
   [ -n "$node" ] || { log "⚠️ 找不到 node，跳过底座重启"; return 1; }
   ( cd "$REPO/codex-proxy" && exec nohup "$node" proxy.js >/dev/null 2>&1 & )

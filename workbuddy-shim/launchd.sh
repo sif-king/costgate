@@ -25,7 +25,7 @@ SRC_PLIST="$SCRIPT_DIR/com.multi-proxy.workbuddy-shim.plist"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
 PLIST="$LAUNCH_DIR/com.multi-proxy.workbuddy-shim.plist"
 LABEL="com.multi-proxy.workbuddy-shim"
-NODE_BIN="/Users/xiaota/.workbuddy/binaries/node/versions/22.22.2-6/bin/node"
+NODE_BIN="/Users/xiaota/.hermes/node/bin/node"
 SHIM_PORT="${SHIM_PORT:-18789}"
 SERVER_JS="$SCRIPT_DIR/server.js"
 

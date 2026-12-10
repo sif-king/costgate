@@ -160,8 +160,12 @@ else
   else
     # 🔴 变量名后面紧跟中文必须写 ${VAR}：bash 会把多字节字符的首字节吃进变量名，
     #    在 set -u 下直接 unbound variable。`$BASE_URL，` 就是这么炸的。
-    hard "base_url 指向 ${BASE_URL}，不是本机的 ${CODEX_PORT}"
-    fix "改成 http://127.0.0.1:${CODEX_PORT}/v1，或重跑 quickstart"
+    # 2026-12-11 降级为 warn：指向本机之外的网关（如 magpie 3425）可能是用户主动切道
+    # （config.toml 里有 "Disconnect in magpie or `magpie uninstall` undoes it" 注释为证），
+    # 不是环境坏了。硬错误会把「知情选择」天天喊成故障，狼来了喊多了真故障没人看。
+    warn "base_url 指向 ${BASE_URL}，不经过本机 ${CODEX_PORT} —— 若是主动切道（如 magpie）可忽略；"
+    warn "       代价是 Codex 流量不经过 costgate：路由/熔断/成本统计对这批流量整层归零，且账本不再有新增。"
+    fix "想恢复经 costgate：改成 http://127.0.0.1:${CODEX_PORT}/v1，或重跑 quickstart"
   fi
   WIRE="$(grep -E '^[[:space:]]*wire_api' "$CFG" 2>/dev/null | head -1 | sed -E 's/.*=[[:space:]]*"?([^"]*)"?.*/\1/')"
   if [ -n "$WIRE" ] && [ "$WIRE" != "responses" ]; then
@@ -189,8 +193,47 @@ else
   fi
 fi
 
-# ────────────────────── 4 端口 ──────────────────────
-sec 4 "服务端口"
+# ────────────────────── 4 账本 ──────────────────────
+# 账本长时间没有新增＝「它真的在工作」这条证据链断了。2026-12-10 体检实测：
+# 账本最后一笔停在 11-11，近一个月零入账，而当时所有检查都全绿——没有任何一处会喊。
+# 只读账本内容里最后一笔的 ts，不发请求。
+# 🔴 不用 mtime：tools/reprice-ledger.js 这类重算工具会重写整个文件，mtime 变新但内容
+#    没有新增（12-03 重算过一轮：mtime=12-03 而最后一笔仍是 11-11，就是实例）。
+sec 4 "成本账本新鲜度"
+
+LEDGER="$HOME/.multi-proxy-manager/cost-ledger.jsonl"
+if [ ! -f "$LEDGER" ]; then
+  nota "没有 $LEDGER —— 还没产生过账目（全新安装属正常）"
+else
+  LEDGER_TS="$(tail -1 "$LEDGER" 2>/dev/null | node -e '
+    let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+      try{const r=JSON.parse(s.trim());if(r&&typeof r.ts==="string")process.stdout.write(r.ts);}catch{}
+    });' 2>/dev/null)"
+  if [ -z "$LEDGER_TS" ]; then
+    nota "账本最后一笔的 ts 读不出（末行可能正在写）—— 跳过新鲜度判断"
+  else
+    LEDGER_EPOCH="$(date -j -u -f '%Y-%m-%dT%H:%M:%S' "${LEDGER_TS:0:19}" +%s 2>/dev/null || echo 0)"
+    if [ "$LEDGER_EPOCH" = "0" ]; then
+      nota "账本时间戳解析失败（${LEDGER_TS}）—— 跳过新鲜度判断"
+    else
+      LEDGER_AGE_DAYS=$(( ( $(date +%s) - LEDGER_EPOCH ) / 86400 ))
+      if [ "$LEDGER_AGE_DAYS" -le 7 ]; then
+        ok "账本 ${LEDGER_AGE_DAYS} 天内有新增（最后一笔 ${LEDGER_TS:0:10}）"
+      else
+        warn "账本已 ${LEDGER_AGE_DAYS} 天没有新增 —— 最后一笔是 ${LEDGER_TS:0:10}，之后没有流量记进来"
+        if printf '%s' "$BASE_URL" | grep -qE "127\.0\.0\.1:${CODEX_PORT}|localhost:${CODEX_PORT}"; then
+          warn "       codex 指向本机 ${CODEX_PORT} 是对的：那就要查流量是否真的在走（agent 是否发请求）、codex-proxy 是否在跑"
+        else
+          warn "       多半是上游切走了（见上一节 base_url）：流量不经过 costgate，账本自然停更。切回即恢复"
+        fi
+        fix "这条只提醒「账本断了」，不是判定故障；确认真实流量后再决定要不要修"
+      fi
+    fi
+  fi
+fi
+
+# ────────────────────── 5 端口 ──────────────────────
+sec 5 "服务端口"
 
 for entry in codex manager; do
   port="$(svc_port_of "$entry")"
