@@ -189,3 +189,32 @@ https://github.com/receptron/mulmoterminal/pull/1677
 **仍未决（不编结论）**：另一个诱因没定位。下次再撞时，`WARN` 行里带着首跑完整日志路径，可直接归因。
 可能方向：supertest/superagent 的连接复用、`--forceExit` 掐断写盘、本机瞬时内存压力（`jest.config.js` 注释也记过
 「空闲内存 <200MB 时偶发 >20s」）。
+
+RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_project.py . --run`（沙箱外） exit=0 at=2026-12-10T21:20（0 FAIL / 0 WARN / 0 SKIP，L0-10 VERIFY-CMD exit=0；日志 /tmp/cg-checkproj.log）
+RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent`（沙箱外） exit=0 at=2026-12-10T21:18（132 suites / 1924 tests 全过；沙箱内跑会因 listen EPERM 假红 44 套件，属环境噪声非回归）
+RUN-DATA: cmd=`npx playwright test e2e/smoke.spec.js` exit=0 at=2026-12-10T21:25（9 passed / 7.3s，测试服 18801 隔离数据目录）
+RUN-DATA: cmd=`bash scripts/verify.sh` ×2 exit=0 at=2026-12-10T21:18（账本 1108 笔；服务未在跑如实告警）
+RUN-DATA: cmd=`node scripts/verify-delivery.js` exit=0 at=2026-12-10T20:51（fail 0 · blk 0 · warn 0）
+RUN-DATA: cmd=`node scripts/stale-map-check.js` exit=0 at=2026-12-10T21:26（地图落后 6 提交，基线 b5a2896 → 46772c2；覆盖缺口 0/36 保持）
+
+## 验收记录（2026-12-10 · Codex · 存量项目验证＋治理）
+
+- 范围＝验证＋治理建议，零代码改动。产物＝`PROJECT-STATE/AUDIT-2026-12-10-stocktake.md`（三表＋连通性分段＋治理清单）。
+- 机检全绿可复现：check_project --run 0/0/0；jest 132/1924；playwright smoke 9/9；verify.sh ×2 exit=0。
+- 新发现（进 AUDIT §1 表②/§3-B）：① launchd 两服务 plist 写死 WorkBuddy node 路径 22.22.2-6 已腐烂 → EX_CONFIG（仓外资产，修复需老板授权＋越界登记）；② 工作树 opencode-free/ 被删未 commit，D7 守卫测试正确抓红 → 已 `git checkout -- opencode-free/` 还原并复绿；③ 账本 11-11 后零新账（codex CLI 切 magpie 3425 + 服务未跑），无告警。
+- 偏差记录：沙箱内跑 jest 出现 44 套件假红（listen EPERM），沙箱外复跑归正——**今后本仓测试必须沙箱外跑**，否则环境噪声会被当回归。L0-10 的 15% 偶发本轮未复现，诱因仍未定位（第四轮记录保持有效）。
+- 跨仓教训候选：plist/launchd 里钉死带版本号的 node 路径＝AGENTS.md §9 违禁形态的仓外翻版 → 建议回写 `agent-infra/dev-evolution/05-存量项目体检.md` §五坑表（另票，不越界）。
+
+RUN-DATA: cmd=`bash scripts/doctor.sh`（改后） exit=0 at=2026-12-11T01:05（新增【4】账本新鲜度：warn「29 天无新增，最后一笔 2026-11-11」；【5】manager 18792 在跑；base_url 非本机降为 warn 不判死）
+RUN-DATA: cmd=`launchctl bootout+bootstrap（manager / unified-ingress 两 plist）` exit=0 at=2026-12-11T00:55（node 路径 22.22.2-6 腐烂 → ~/.hermes/node/bin/node；两服务 state=running；18792 dashboard/api/today 200；18880 /health ok、/api/today→18792 分派 200）
+RUN-DATA: cmd=`bats tests/shell/doctor.test.bats` exit=0 at=2026-12-11T01:00（9/9 ok，含 outward-mutations.json 格式守卫）
+RUN-DATA: cmd=`bats tests/shell/change-map.test.bats` + `readme-structure` + `readme` exit=0 at=2026-12-11T01:02（全 ok）
+RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_project.py . --run`（沙箱外） exit=0 at=2026-12-11T01:06（0 FAIL / 0 WARN / 0 SKIP）
+RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent`（沙箱外） exit=0 at=2026-12-11T01:04（132 suites / 1924 tests 全过）
+
+## 验收记录（2026-12-11 · Codex · 三条拍板项执行）
+
+- 授权＝老板对 12-10 AUDIT 表③三条「认真评估后按建议执行」。结论：① 修（launchd 缓存旧路径是死因，App 重写逻辑本身没问题）；② 留（零动作）；③ 都不代做，改为 doctor.sh 新增账本新鲜度只读检测＋base_url 切道降 warn。
+- 改动半径：doctor.sh（+账本检测段）、8 处钉死 node 路径的模板/脚本、2 个仓外 plist（已登记 outward-mutations.json，备份在 PROJECT-STATE/backups/launchd-2026-12-10/）、AUDIT/日志/本台账。热路径（forward.js / codex-proxy/proxy.js / l2/*）0 改动。
+- 新坑回写候选（另票，不越界）：① launchd plist 钉死带版本号 node 路径＝AGENTS.md §9 的仓外翻版，05-存量项目体检.md §五坑表可加第五坑；② doctor.sh 自身注释警告过「变量紧跟中文」坑，新代码又踩一次——守卫类脚本的自我注释不被自己人读，属机制盲区。
+- 未做（如实）：codex CLI 切回 18790 未代做（越界红线＋本会话在 magpie 通道上）；账本单独告警巡检未装（根因已解释，切回即消失，避免过度工程）。
