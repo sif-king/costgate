@@ -169,6 +169,13 @@ G1/G2 默认零行为变更、可 shadow 观测、可回滚；G3 明确 deferred
 - 与 224 条执行轨迹的关系：那是 steps/calls 层，本契约是 memory-delivery 层，**两层正交、不复用**；不要试图从执行轨迹反推 `used`（会造假账）。
 - 状态：纯草案，未落码；接 LLM judge 仍须老板显式开。
 
+**Mote 对照增量（2026-12-17 · 草案级 · 不接码不接 LLM judge）**：对照 `mcncarl/Mote` Write Gateway 的采纳台账（外部对照登记总表 #147；证据件 `agent-infra/evidence/外部对照-Mote记忆底座-2026-12-17.md`），契约草案增两个**可选字段**，均向后兼容、缺省不改既有语义：
+
+1. `disposition`：四态处置声明 `adopted` / `reference_only` / `rejected` / `unknown`（缺省 `unknown`）。现有 `delivered`/`used` 布尔组合只能表达「投递了没用上」（`gapDeliveredNotUsed`），**分不清「根本没看到」与「看了但明确拒绝」**——前者指向投递/排序问题，后者是内容被场景证伪的强信号，对记忆质量改进的含义完全不同。Mote 要求 agent 对打开的版本做声明、不确定时保持 `unknown` 不硬判，本契约取同。
+2. `memoryHash`：投递时记忆版本的内容 hash。Mote 的「declare actual adoption against the opened version」＋ stale-adoption 强制——记忆被更新后 agent 仍引用旧版时，无版本锚就分不清声明针对的是新版还是旧版；这是防「拿失效记忆下结论」的数据层前提。
+
+Mote 台账的其余特性（单向引用、不存查询文本/摘录/URL/原始 session id）现行契约已满足，无需改。两字段随「记忆投递事件流」采集落地时一并纳入；落码仍须老板显式开（守「零 LLM」铁律与非侵入四铁律）。
+
 ### Hindsight 本地试跑方案（2026-11-19 落·待老板点头才执行）
 - 🟢 **安装已放行并执行（2026-11-20 老板令「装吧」）**：venv＝`/Users/xiaota/Documents/AI项目/hindsight-venv`（Python 3.13.12），装 `hindsight-all`（PyPI 观测最新，截至 2026-11-20 为 1.2.3，用前实查）。**安装 ≠ 起服务**：真跑 retain/recall 仍需等 27B 卸载窗口或老板点头腾内存（见下方 schema 验证暂停条）。🔴 **2026-11-21 该 venv 已按老板令删除**（2.0G，理由「以后需要跑了重新下载」）⇒ 本节记录的是当时的安装结果，**当前磁盘上不存在**，复跑前按文末「环境清理」条重建。
 - 🔧 **沙箱坑（2026-11-20 实测）**：本机 sandbox 策略拦所有临时目录操作（`delete /private/var/...` rule），`tempfile.gettempdir()` 探测全失败 ⇒ pip 报 `OSError: Brokered two-path operation is not allowed by file policy`；`TMPDIR` / `mkdir .tmp` 均无效。**解法**＝用 wrapper 强制 `tempfile.tempdir` 到工作区再 `runpy.run_module('pip')`，只剩「临时目录清理失败」warning，安装本身成功。
