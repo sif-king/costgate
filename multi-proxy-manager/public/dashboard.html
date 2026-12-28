@@ -905,7 +905,7 @@
         <span class="toggle-slider"></span>
       </label>
       <span class="auto-refresh-interval">
-        <label class="auto-refresh-label">间隔</label>
+        <label class="auto-refresh-label" for="autoRefreshInterval">间隔</label>
         <select id="autoRefreshInterval">
         <option value="5">5 秒</option>
         <option value="10" selected>10 秒</option>
@@ -1170,7 +1170,7 @@
             <span class="cstat"><b id="healthHistoryCount">-</b> 条记录</span>
           </div>
         </div>
-        <select class="form-select" id="healthHistoryLimit" onchange="loadHealthHistory()">
+        <select class="form-select" id="healthHistoryLimit" aria-label="历史记录显示条数" onchange="loadHealthHistory()">
           <option value="20">20 条</option>
           <option value="50" selected>50 条</option>
           <option value="100">100 条</option>
@@ -1197,13 +1197,13 @@
     <!-- Filter Bar -->
     <div class="filter-bar">
       <input type="text" class="form-input" id="alertSearch" placeholder="搜索告警..." oninput="filterAlerts()" aria-label="搜索告警...">
-      <select class="form-select" id="alertSeverity" onchange="filterAlerts()">
+      <select class="form-select" id="alertSeverity" aria-label="告警级别" onchange="filterAlerts()">
         <option value="">全部级别</option>
         <option value="critical">严重</option>
         <option value="warning">警告</option>
         <option value="info">信息</option>
       </select>
-      <select class="form-select" id="alertSource" onchange="filterAlerts()">
+      <select class="form-select" id="alertSource" aria-label="告警来源" onchange="filterAlerts()">
         <option value="">全部来源</option>
         <option value="provider-health">Provider 健康</option>
         <option value="error-patterns">错误模式</option>
@@ -1257,7 +1257,7 @@
     <!-- Filter Bar -->
     <div class="filter-bar">
       <input type="text" class="form-input" id="registrySearch" placeholder="搜索 Agent..." oninput="filterRegistry()" aria-label="搜索 Agent...">
-      <select class="form-select" id="registryTypeFilter" onchange="filterRegistry()">
+      <select class="form-select" id="registryTypeFilter" aria-label="Agent 类型" onchange="filterRegistry()">
         <option value="">全部类型</option>
         <option value="codex">Codex</option>
         <option value="hermes">Hermes</option>
@@ -1456,7 +1456,7 @@
         <input type="text" id="agentName" placeholder="例如: My AI Agent" aria-label="例如: My AI Agent">
       </div>
       <div class="form-group">
-        <label>类型 *</label>
+        <label for="agentType">类型 *</label>
         <select class="form-select" id="agentType" style="width:100%;">
           <option value="codex">Codex</option>
           <option value="hermes">Hermes</option>
@@ -1470,7 +1470,7 @@
         <div class="hint">用于按能力路由查询</div>
       </div>
       <div class="form-group">
-        <label>模型类型</label>
+        <label for="agentModelType">模型类型</label>
         <select class="form-select" id="agentModelType" style="width:100%;">
           <option value="text">Text</option>
           <option value="multimodal">Multimodal</option>
