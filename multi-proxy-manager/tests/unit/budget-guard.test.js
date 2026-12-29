@@ -192,3 +192,57 @@ describe('P7 budget-guard: evaluateBudget', () => {
     expect(r.level).toBe('ok');
   });
 });
+
+// N-1（2026-12-29）：providerVerdicts —— 供应商级判级派生（manager 判断、proxy 只读布尔）。
+describe('P7 budget-guard: providerVerdicts', () => {
+  const NOW = new Date('2026-10-12T10:00:00.000Z');
+  const cfg = (over = {}) => BG.parseBudgetConfig({
+    period: 'monthly', hardCap: 10, warnRatio: 0.8, timezone: 'UTC', ...over,
+  }).config;
+  const entry = (over = {}) => ({
+    ts: '2026-10-12T09:00:00.000Z', proxy: 'codex-proxy', agent: 'dsh',
+    model: 'deepseek-v4-flash', cost: 1, pricingSource: 'model', ...over,
+  });
+
+  test('没配预算 / 未启用 → 空表（proxy 视为全放行）', () => {
+    expect(BG.providerVerdicts(null, cfg())).toEqual({});
+    expect(BG.providerVerdicts({ enabled: false }, cfg())).toEqual({});
+    expect(BG.providerVerdicts(BG.evaluateBudget([entry()], null, { now: NOW }), cfg())).toEqual({});
+  });
+
+  test('配了上限 + 账本带 provider → blocked/warn/remaining 判级正确', () => {
+    const config = cfg({ perProvider: { Kimi: 5, DeepSeek: 50 } });
+    const result = BG.evaluateBudget([
+      entry({ provider: 'Kimi', cost: 3 }),
+      entry({ provider: 'Kimi', cost: 2.5 }),   // 5.5 ≥ 5 → blocked
+      entry({ provider: 'DeepSeek', cost: 10 }),
+    ], config, { now: NOW });
+    const v = BG.providerVerdicts(result, config);
+    expect(v.Kimi).toEqual({ spent: 5.5, cap: 5, remaining: 0, blocked: true, warn: false });
+    expect(v.DeepSeek).toEqual({ spent: 10, cap: 50, remaining: 40, blocked: false, warn: false });
+  });
+
+  test('warnRatio 触发 warn；blocked 优先于 warn', () => {
+    const config = cfg({ perProvider: { Kimi: 10 } });
+    const warnResult = BG.evaluateBudget([entry({ provider: 'Kimi', cost: 9 })], config, { now: NOW });
+    expect(BG.providerVerdicts(warnResult, config).Kimi).toMatchObject({ blocked: false, warn: true });
+    const blockResult = BG.evaluateBudget([entry({ provider: 'Kimi', cost: 10 })], config, { now: NOW });
+    expect(BG.providerVerdicts(blockResult, config).Kimi).toMatchObject({ blocked: true, warn: false });
+  });
+
+  test('未配上限的供应商：cap/remaining=null、恒不拦（账本花过仍如实报 spent）', () => {
+    const config = cfg({ perProvider: {} });   // 没给任何供应商设上限
+    const result = BG.evaluateBudget([entry({ provider: 'DeepSeek', cost: 99 })], config, { now: NOW });
+    expect(BG.providerVerdicts(result, config).DeepSeek)
+      .toEqual({ spent: 99, cap: null, remaining: null, blocked: false, warn: false });
+  });
+
+  test('无 provider 的账本不产生 <unknown> 键；配了上限但没花的供应商以 spent=0 出现', () => {
+    const config = cfg({ perProvider: { Kimi: 5 } });
+    const result = BG.evaluateBudget([entry({ cost: 3 })], config, { now: NOW });  // 无 provider
+    // 账本无 provider → 不塞 <unknown>；Kimi 配了上限但本周期没花 → spent=0、不拦
+    expect(BG.providerVerdicts(result, config)).toEqual({
+      Kimi: { spent: 0, cap: 5, remaining: 5, blocked: false, warn: false },
+    });
+  });
+});

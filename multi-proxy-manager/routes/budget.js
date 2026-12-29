@@ -83,7 +83,15 @@ function evaluateNow() {
     ...result,
     file: budgetFilePath(),
     prices: costTrack.getPricingTable(),
-    caps: { total: loaded.config.hardCap, perModel: loaded.config.perModel, perAgent: loaded.config.perAgent },
+    caps: {
+      total: loaded.config.hardCap,
+      perModel: loaded.config.perModel,
+      perAgent: loaded.config.perAgent,
+      perProvider: loaded.config.perProvider,
+    },
+    // N-1（2026-12-29）：供应商级判级表——判断逻辑全在 manager（budget-guard.providerVerdicts），
+    // proxy 只读 { [id]: { blocked, remaining, ... } }。缺席＝没设限＝放行。
+    providers: budgetGuard.providerVerdicts(result, loaded.config),
     configHash: crypto.createHash('sha256').update(JSON.stringify(loaded.config)).digest('hex').slice(0, 16),
   };
 }

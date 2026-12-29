@@ -156,7 +156,7 @@ describe('P7 budget route (/api/budget)', () => {
       'kimi-k2.6': { input: 4, output: 16, cacheHit: undefined },
     });
     expect(res.body.configHash).toMatch(/^[0-9a-f]{16}$/);
-    expect(res.body.caps).toEqual({ total: 10, perModel: {}, perAgent: {} });
+    expect(res.body.caps).toEqual({ total: 10, perModel: {}, perAgent: {}, perProvider: {} });
 
     // 同配置 → 同 hash（proxy 靠它判断「manager 改没改配置」）
     const again = await request(app).get('/api/budget');
@@ -173,5 +173,48 @@ describe('P7 budget route (/api/budget)', () => {
     expect(res.body.enabled).toBe(false);
     expect(res.body.prices).toBeUndefined();
     expect(res.body.configHash).toBeUndefined();
+  });
+
+  // N-1（2026-12-29）：供应商级判级表。判断逻辑全在 manager，proxy 只读 blocked 布尔。
+  test('N-1 providers 判级表：配了上限 + 账本带 provider → 每家给 spent/cap/remaining/blocked', async () => {
+    writeBudget({
+      period: 'monthly', hardCap: 100, warnRatio: 0.8, timezone: 'UTC',
+      perProvider: { Kimi: 5, DeepSeek: 50 },
+    });
+    writeLedger([
+      row({ provider: 'Kimi', cost: 5 }),        // 打到上限 → blocked
+      row({ provider: 'Kimi', cost: 0.5 }),
+      row({ provider: 'DeepSeek', cost: 10 }),   // 50 上限，花 10 → ok
+      row({ cost: 2 }),                           // 无 provider → 不计入任何供应商
+    ]);
+    const res = await request(app).get('/api/budget');
+    expect(res.body.enabled).toBe(true);
+    expect(res.body.providers).toEqual({
+      Kimi: { spent: 5.5, cap: 5, remaining: 0, blocked: true, warn: false },
+      DeepSeek: { spent: 10, cap: 50, remaining: 40, blocked: false, warn: false },
+    });
+    // 越限同时进 exceeded（scope=provider:Kimi），与 providers.blocked 判据一致
+    expect(res.body.exceeded).toContainEqual({ scope: 'provider:Kimi', spent: 5.5, cap: 5 });
+  });
+
+  test('N-1 providers：warnRatio 触发 warn；未配上限的供应商 cap/remaining=null 不拦', async () => {
+    writeBudget({
+      period: 'monthly', hardCap: 100, warnRatio: 0.8, timezone: 'UTC',
+      perProvider: { Kimi: 10 },   // 只给 Kimi 设上限；DeepSeek 没设
+    });
+    writeLedger([
+      row({ provider: 'Kimi', cost: 9 }),       // 9/10=0.9 ≥ 0.8 → warn（未 blocked）
+      row({ provider: 'DeepSeek', cost: 99 }),  // 没设上限 → cap/remaining=null、blocked=false
+    ]);
+    const res = await request(app).get('/api/budget');
+    expect(res.body.providers.Kimi).toMatchObject({ spent: 9, cap: 10, remaining: 1, blocked: false, warn: true });
+    expect(res.body.providers.DeepSeek).toMatchObject({ spent: 99, cap: null, remaining: null, blocked: false, warn: false });
+  });
+
+  test('N-1 providers：旧账本无 provider 字段 → 判级表为空（不塞 <unknown> 污染）', async () => {
+    writeBudget({ period: 'monthly', hardCap: 100, warnRatio: 0.8, timezone: 'UTC', perProvider: {} });
+    writeLedger([row({ cost: 3 }), row({ cost: 2 })]);   // 都不带 provider
+    const res = await request(app).get('/api/budget');
+    expect(res.body.providers).toEqual({});
   });
 });

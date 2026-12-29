@@ -128,6 +128,42 @@ function canAfford(estimate, remaining) {
   return estimate <= remaining;
 }
 
+// N-1（2026-12-29）：供应商级判级派生 —— 把 evaluateBudget 的 perProvider 累计
+// + config.perProvider 上限，加工成「每家供应商能不能用」的判定表，供 manager 快照
+// 服务暴露给 proxy 只读。老板原则（2026-12-29）：预算判断逻辑全在 manager，proxy
+// 只读一个布尔结果——这个函数就是那个「判断」的落点，proxy 不做任何判级。
+//
+// 输入：evaluateBudget 的返回（含 perProvider 累计）+ 预算配置（含 perProvider 上限）。
+// 输出：{ [providerId]: { spent, cap, remaining, blocked, warn } }
+//   · blocked：cap>0 且 spent>=cap —— 与 evaluateBudget 的 exceeded provider:p 判据逐字一致
+//   · warn   ：cap>0 且 spent/cap>=warnRatio 且未 blocked
+//   · 只产出「配了上限的供应商」∪「账本里实际花过的供应商」；两者都没有的不出现。
+//   · proxy 读法：v = snap.providers[id]；allowed = !v || !v.blocked（缺席＝没设限＝放行）。
+function providerVerdicts(result, config) {
+  const verdicts = {};
+  if (!result || !result.enabled || !config) return verdicts;
+  const caps = config.perProvider || {};
+  const spentMap = result.perProvider || {};
+  const warnRatio = Number(config.warnRatio) || 0.8;
+
+  const ids = new Set([...Object.keys(caps), ...Object.keys(spentMap)]);
+  for (const id of ids) {
+    const cap = Number(caps[id]) || 0;
+    const spent = Number(spentMap[id]) || 0;
+    // cap<=0 = 没给这家设上限 → 不拦（blocked 恒 false），remaining=null 表「无上限」
+    const blocked = cap > 0 && spent >= cap;
+    const warn = !blocked && cap > 0 && spent / cap >= warnRatio;
+    verdicts[id] = {
+      spent,
+      cap: cap > 0 ? cap : null,
+      remaining: cap > 0 ? Math.max(0, cap - spent) : null,
+      blocked,
+      warn,
+    };
+  }
+  return verdicts;
+}
+
 /**
  * 账本条目 + 预算配置 → 判级结果。
  * entries: cost-track.readLedgerEntries() 的产出（[{ts, cost, model, agent, pricingSource, ...}]）
@@ -224,4 +260,5 @@ module.exports = {
   estimateWorstCaseCost,
   canAfford,
   evaluateBudget,
+  providerVerdicts,
 };
