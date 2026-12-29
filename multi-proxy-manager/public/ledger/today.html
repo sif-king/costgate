@@ -109,6 +109,19 @@
       </div>
     </div>
 
+    <!-- N-2：上游余量卡（官方限额信号，只读观测）。三态由 today.js 渲染。 -->
+    <div class="hig-card" style="margin-bottom:20px;" id="todayLimitCard">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">上游余量 <span class="hig-card-subtitle" style="margin-left:6px;">官方限额信号 · 只读观测</span></div>
+          <div class="hig-card-subtitle">分钟级速率余量 ≠ 月度余额 · 不参与拦截</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="todayLimitInfo"><div class="empty-state"><div class="empty-text">正在读取…</div></div></div>
+      </div>
+    </div>
+
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
@@ -159,6 +172,8 @@
   // 页面加载后初始化 today 视图
   if (window.MPViews && window.MPViews.today) {
     window.MPViews.today.load();
+    // N-2：上游余量卡（独立于当天账，单独取数）
+    window.MPViews.today.loadLimitSignal();
   }
 </script>
 <script src="../icons.js"></script>

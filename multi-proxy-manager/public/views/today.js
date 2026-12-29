@@ -325,12 +325,87 @@ async function lookupWho() {
 }
 
 
+  // ---- N-2（2026-12-29）：上游余量卡（官方限额信号，只读观测，不参与拦截）----
+  // 三态：未开启（门控关）/ 未采集到官方信号（门控开但账空）/ 已采集（含来源+时间戳）。
+  // 429 触顶单独高亮。口径标注「分钟级速率余量 ≠ 月度余额」已在卡片副标题写死。
+  async function loadLimitSignal() {
+    var box = document.getElementById('todayLimitInfo');
+    if (!box) return;
+    var hdr = { 'x-auth-token': K.getToken() || '' };
+    try {
+      // 1) 门控状态：区分「未开启」与「未采集到」（后者门控是开的，不能混）
+      var gatesResp = await K.fetchJSON('/api/gates', { headers: hdr });
+      var gateList = gatesResp.gates || gatesResp || [];
+      var gate = null;
+      for (var i = 0; i < gateList.length; i++) {
+        if (gateList[i] && gateList[i].id === 'limit-signal') { gate = gateList[i]; break; }
+      }
+      if (!gate || gate.on !== true) {
+        box.innerHTML = '<div class="empty-state"><div class="empty-text">未开启 · 到顶部门控条开 PROXY_LIMIT_SIGNAL 后，代理才会采集上游官方限额信号</div></div>';
+        return;
+      }
+      // 2) 门控开 → 读信号账
+      var data = await K.fetchJSON('/api/limit-signals?limit=20', { headers: hdr });
+      var signals = (data && data.signals) || [];
+      if (signals.length === 0) {
+        box.innerHTML = '<div class="empty-state"><div class="empty-text">未采集到官方信号 · 门控已开，但上游响应还没带回 x-ratelimit 头或 429（DeepSeek/Kimi 线未必返回）</div></div>';
+        return;
+      }
+      // 3) 已采集 → 渲染最新信号
+      box.innerHTML = renderLimitSignals(signals);
+    } catch (e) {
+      box.innerHTML = '<div class="empty-state"><div class="empty-text">读不到余量信号：' + esc(e.message || String(e)) + '（读失败 ≠ 没有限额）</div></div>';
+    }
+  }
+
+  function renderLimitSignals(signals) {
+    var latest = signals[0];
+    var is429 = latest.kind === 'error-429';
+    var ts = latest.ts ? new Date(latest.ts).toLocaleString() : '—';
+    var html = '';
+    if (is429) {
+      // 429 触顶高亮
+      html += '<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);margin-bottom:12px;">'
+        + '<div style="font-size:13px;font-weight:700;color:#ef4444;">⚠ 上游触顶（429）' + (latest.errorCode ? ' · ' + esc(latest.errorCode) : '') + '</div>'
+        + '<div style="font-size:11px;color:var(--color-text-tertiary);margin-top:4px;">' + esc(latest.provider) + ' · ' + esc(ts) + '</div>'
+        + '</div>';
+    }
+    // 最新一条速率余量（非 429 的信号）
+    var rateSig = null;
+    for (var i = 0; i < signals.length; i++) {
+      if (signals[i].kind === 'ratelimit-headers') { rateSig = signals[i]; break; }
+    }
+    if (rateSig) {
+      var rows = '';
+      if (rateSig.requests && rateSig.requests.remaining != null) {
+        rows += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--color-border);">'
+          + '<span style="font-size:12px;color:var(--color-text-tertiary);">请求余量</span>'
+          + '<span style="font-size:13px;font-weight:600;">' + rateSig.requests.remaining + (rateSig.requests.limit != null ? ' / ' + rateSig.requests.limit : '') + '</span></div>';
+      }
+      if (rateSig.tokens && rateSig.tokens.remaining != null) {
+        rows += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--color-border);">'
+          + '<span style="font-size:12px;color:var(--color-text-tertiary);">token 余量</span>'
+          + '<span style="font-size:13px;font-weight:600;">' + rateSig.tokens.remaining + (rateSig.tokens.limit != null ? ' / ' + rateSig.tokens.limit : '') + '</span></div>';
+      }
+      if (rateSig.projectTokens && rateSig.projectTokens.remaining != null) {
+        rows += '<div style="display:flex;justify-content:space-between;padding:6px 0;">'
+          + '<span style="font-size:12px;color:var(--color-text-tertiary);">项目 token 余量</span>'
+          + '<span style="font-size:13px;font-weight:600;">' + rateSig.projectTokens.remaining + '</span></div>';
+      }
+      html += '<div style="font-size:11px;color:var(--color-text-tertiary);margin-bottom:6px;">来源：' + esc(rateSig.source) + ' · ' + esc(rateSig.provider) + ' · ' + esc(new Date(rateSig.ts).toLocaleString()) + '</div>' + rows;
+    } else if (!is429) {
+      html += '<div class="empty-state"><div class="empty-text">暂无速率余量信号</div></div>';
+    }
+    return html;
+  }
+
   global.MPViews = global.MPViews || {};
-  global.MPViews.today = { load: loadTodayPage, loadDays: loadTodayDays };
+  global.MPViews.today = { load: loadTodayPage, loadDays: loadTodayDays, loadLimitSignal: loadLimitSignal };
   // 内联 handler 的全局出口（本文件的两个 HTML 入口）。见 dashboard.html
   // 「内联 handler 的全局暴露」段与守卫 tests/node/panel-inline-handlers.test.js。
   global.loadTodayPage = loadTodayPage;
   global.lookupWho = lookupWho;
+  global.loadLimitSignal = loadLimitSignal;
 
   // 提示条里的「怎么接入 →」：跳到概览页的接入区，那里显示运行时真实地址。
   // 用委托而不是给按钮绑：本文件在 <head> 就加载了，那时 #todayBannerLink 还没解析出来。
