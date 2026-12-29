@@ -249,6 +249,8 @@ app.use((req, res, next) => {
       '/logs': 'ops/logs.html',
       '/proxy-config': 'config/proxy.html',
       '/routing': 'behavior/routing.html',
+      // 阶段 C：编排控制面（影子姿态 + 决策日志；发起编排在 /shadow 路由预演）
+      '/orchestration': 'behavior/orchestration.html',
       '/sessions': 'ops/sessions.html',
       '/knowledge': 'ops/knowledge.html',
       '/floor': 'ledger/floor.html',

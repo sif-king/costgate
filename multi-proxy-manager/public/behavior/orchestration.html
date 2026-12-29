@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 编排</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <script src="../mp-auth.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-subtitle { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; max-width: 760px; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .notice { padding: 12px 16px; border-radius: 8px; background: var(--color-bg-secondary); border: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); margin-bottom: 20px; max-width: 760px; }
+  .notice code { background: var(--color-bg); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 24px; }
+  .toggle-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+  input:checked + .toggle-slider { background-color: var(--color-primary); }
+  input:checked + .toggle-slider:before { transform: translateX(20px); }
+  .shadow-row { display: flex; align-items: center; gap: 14px; }
+  .shadow-state { font-size: 13px; font-weight: 600; }
+  .hist-item { padding: 12px 0; border-bottom: 1px solid var(--color-border); }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 6px; }
+  .hist-runid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: var(--color-text); }
+  .hist-input { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 6px; }
+  .hist-subtasks { display: flex; gap: 6px; flex-wrap: wrap; }
+  .subtask-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--color-bg-secondary); border: 1px solid var(--color-border); }
+  .subtask-chip.ok { color: var(--color-success, #10b981); }
+  .subtask-chip.failed { color: var(--color-danger, #ef4444); }
+  .badge-shadow { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: rgba(245,158,11,0.12); color: #b45309; }
+  .empty-state { padding: 24px; text-align: center; color: var(--color-text-tertiary); font-size: 13px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">编排</h1>
+      <p class="page-subtitle">L2 编排引擎的影子姿态与决策日志 · 门控 PROXY_ORCHESTRATION</p>
+    </div>
+
+    <div class="notice">
+      <b>说明：</b>编排引擎把复杂任务拆成子任务 DAG 执行。<b>影子模式</b>下只模拟拆解与决策、不真正派发执行（安全观察）。
+      发起一次编排去「路由预演」页（behavior/shadow）。本页只管<b>影子姿态</b>与<b>看决策历史</b>。
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">影子模式</div>
+          <div class="hig-card-subtitle">运行时生效（POST /api/orchestration/shadow）</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="shadow-row">
+          <label class="toggle-switch">
+            <input type="checkbox" id="shadowToggle" onchange="setShadowMode(this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="shadow-state" id="shadowState">读取中…</span>
+        </div>
+        <div style="font-size:12px;color:var(--color-text-tertiary);margin-top:10px;" id="shadowHint"></div>
+      </div>
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">决策日志</div>
+          <div class="hig-card-subtitle" id="histSubtitle">最近编排任务（GET /api/orchestration）</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="histList"><div class="empty-state">正在读取…</div></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../icons.js"></script>
+<script src="../nav.js"></script>
+<script src="../states.js"></script>
+<script src="../gatebar.js"></script>
+<script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'orchestration'});}</script>
+<script>
+(function() {
+  'use strict';
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  async function orchApi(path, options) {
+    const headers = { 'Content-Type': 'application/json' };
+    const token = sessionStorage.getItem('auth_token');
+    if (token) headers['x-auth-token'] = token;
+    let res;
+    try {
+      res = await fetch('/api/orchestration' + path, { headers, ...(options || {}) });
+    } catch (e) {
+      const err = new Error('无法连接管理端（' + e.message + '）');
+      err.networkError = true;
+      throw err;
+    }
+    let body = null;
+    try { body = await res.json(); } catch (_) { body = null; }
+    if (!res.ok) {
+      const err = new Error((body && (body.error || body.message)) || ('HTTP ' + res.status));
+      err.httpStatus = res.status;
+      err.code = (body && body.error) || null;     // 机读错误码（gate-closed 等）
+      err.hint = (body && body.hint) || null;      // 后端给的「怎么修」
+      throw err;
+    }
+    return body;
+  }
+
+  // 门控未开是「诚实的关」，不是「读失败」——分开渲染，别把 gate-closed 混进网络错误。
+  function isGateClosed(e) {
+    return e && (e.code === 'orchestration-gate-closed' || /gate-closed/i.test(String(e.message || '')));
+  }
+  function gateClosedHtml() {
+    return '<div class="empty-state">编排门控 <code>PROXY_ORCHESTRATION</code> 未开启（默认关）。'
+      + '到顶部门控条开启后，这里才能切影子姿态、看决策日志。</div>';
+  }
+
+  // ---- 影子模式 ----
+  async function loadShadowMode() {
+    var stateEl = document.getElementById('shadowState');
+    var hintEl = document.getElementById('shadowHint');
+    var toggle = document.getElementById('shadowToggle');
+    try {
+      var r = await orchApi('/shadow');   // 无 body = 读当前
+      var on = !!(r && r.shadowMode);
+      if (toggle) toggle.checked = on;
+      if (stateEl) {
+        stateEl.textContent = on ? '影子模式 · 开（只模拟不派发）' : '影子模式 · 关（真派发执行）';
+        stateEl.style.color = on ? '#b45309' : 'var(--color-text)';
+      }
+      if (hintEl) {
+        hintEl.textContent = on
+          ? '当前只模拟拆解与决策，不真正派发子任务——适合观察编排会怎么拆。'
+          : '当前会真正派发子任务执行。切到影子可先安全观察。';
+      }
+    } catch (e) {
+      if (isGateClosed(e)) {
+        if (stateEl) { stateEl.textContent = '门控未开'; stateEl.style.color = 'var(--color-text-tertiary)'; }
+        if (hintEl) hintEl.textContent = 'PROXY_ORCHESTRATION 未开启（默认关），影子姿态不可切。到顶部门控条开启后可用。';
+        if (toggle) toggle.disabled = true;   // 门控关时开关不可点，别让用户切了个寂寞
+        return;
+      }
+      if (stateEl) stateEl.textContent = '读取失败';
+      if (hintEl) hintEl.textContent = '读不到影子状态：' + ((e && e.message) || '未知错误') + '（读失败 ≠ 关着）';
+    }
+  }
+
+  window.setShadowMode = async function(on) {
+    var stateEl = document.getElementById('shadowState');
+    try {
+      var r = await orchApi('/shadow', { method: 'POST', body: JSON.stringify({ shadow: !!on }) });
+      var actual = !!(r && r.shadowMode);
+      var toggle = document.getElementById('shadowToggle');
+      if (toggle) toggle.checked = actual;   // UI 是显示面，以服务端返回为准
+      if (stateEl) {
+        stateEl.textContent = actual ? '影子模式 · 开（只模拟不派发）' : '影子模式 · 关（真派发执行）';
+        stateEl.style.color = actual ? '#b45309' : 'var(--color-text)';
+      }
+      if (window.MPKernel && MPKernel.showToast) MPKernel.showToast(actual ? '已切到影子模式' : '已关闭影子模式（真派发）', 'success');
+    } catch (e) {
+      if (window.MPKernel && MPKernel.showToast) MPKernel.showToast('切换影子模式失败：' + ((e && e.message) || '未知错误'), 'error', 5000);
+      loadShadowMode();   // 回滚显示到真实状态
+    }
+  };
+
+  // ---- 决策日志 ----
+  async function loadHistory() {
+    var box = document.getElementById('histList');
+    var sub = document.getElementById('histSubtitle');
+    try {
+      var list = await orchApi('');   // GET /api/orchestration → history 数组
+      var rows = Array.isArray(list) ? list : [];
+      if (sub) sub.textContent = '最近 ' + rows.length + ' 条编排任务';
+      if (rows.length === 0) {
+        box.innerHTML = '<div class="empty-state">还没有编排记录。去「路由预演」页发起一次编排。</div>';
+        return;
+      }
+      var html = '';
+      // 最新在前
+      for (var i = rows.length - 1; i >= 0; i--) {
+        var h = rows[i];
+        var subs = Array.isArray(h.subtasks) ? h.subtasks : [];
+        var chips = subs.map(function(s) {
+          var cls = s.status === 'completed' || s.status === 'success' ? 'ok' : (s.status === 'failed' ? 'failed' : '');
+          return '<span class="subtask-chip ' + cls + '">' + esc(s.id) + '·' + esc(s.type) + '·' + esc(s.status) + '</span>';
+        }).join('');
+        html += '<div class="hist-item">'
+          + '<div class="hist-meta">'
+          +   '<span class="hist-runid">' + esc(h.runId) + '</span>'
+          +   '<span>' + esc(h.ts ? new Date(h.ts).toLocaleString() : '—') + '</span>'
+          +   (h.shadowMode ? '<span class="badge-shadow">影子</span>' : '')
+          +   (h.template ? '<span>模板 ' + esc(h.template) + '</span>' : '')
+          + '</div>'
+          + (h.input ? '<div class="hist-input">' + esc(h.input) + '</div>' : '')
+          + (chips ? '<div class="hist-subtasks">' + chips + '</div>' : '')
+          + '</div>';
+      }
+      box.innerHTML = html;
+    } catch (e) {
+      if (isGateClosed(e)) { box.innerHTML = gateClosedHtml(); return; }
+      box.innerHTML = '<div class="empty-state">读不到决策日志：' + esc((e && e.message) || '未知错误') + '（读失败 ≠ 没有记录）</div>';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    loadShadowMode();
+    loadHistory();
+  });
+})();
+</script>
+<div class="toast-container" id="toastContainer"></div>
+</body>
+</html>

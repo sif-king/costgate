@@ -37,7 +37,9 @@
     context: N('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'),
     legal: N('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
     // 「服务」＝独立服务调用（B 类）：插头语义（接入上游独立端点），与 generic 代理的地球区分
-    services: N('<path d="M9 2v5M15 2v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v6"/>')
+    services: N('<path d="M9 2v5M15 2v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v6"/>'),
+    // 「编排」＝任务拆成子任务 DAG：三节点连接语义（阶段 C 编排控制面）
+    orchestration: N('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>')
   };
 
   // ===== 语义/状态图标 =====
