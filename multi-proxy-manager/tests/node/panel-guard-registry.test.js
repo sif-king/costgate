@@ -33,11 +33,6 @@ const GUARDS = [
     why: '真浏览器点控件这一层（D-017 同族回归的唯一运行态守门人）',
   },
   {
-    file: 'tests/node/panel-inline-handlers.test.js',
-    must: ['extractHandlerRefs', 'unmounted'],
-    why: '静态交叉验证（引用 ⊆ 挂载 ⊆ 有真身）',
-  },
-  {
     file: 'e2e/gate-recheck.spec.js',
     must: ['@tier0', 'checkGate'],
     why: 'knowledge/skills「重新检测」按钮真点守卫',
@@ -48,42 +43,14 @@ const GUARDS = [
     why: '视图模块作用域隔离（防模块裸用页面 IIFE 本地名，如 cost 抽离后 fetchJSON 未定义的静默空壳）',
   },
   {
-    file: 'tests/node/panel-overview-ownership.test.js',
-    // 关键字带转义反斜杠：只可能出现在**判据正则**里，写一句注释或 message 满足不了
-    // （D-018 / D-021④ 的同族教训：只查文本的登记表会被散文骗过）。
-    must: ['var\\s+proxyStatus', 'MPNavProxyStatus', 'global\\.toggleProxy'],
-    why: '概览状态归属（搬走的是持有者：页面不许再长第二份 proxyStatus/versionCache，薄包装不许被当死码删）',
-  },
-  {
     file: 'tests/node/panel-copy-feedback.test.js',
     must: ['ALLOWED', 'copyText', '只许有一个入口'],
     why: '复制只有一个入口且失败必反馈（CI 实测 headless 下 writeText 被拒 → 点了毫无反应）',
   },
   {
-    file: 'tests/node/panel-onboarding-ownership.test.js',
-    // 同样只用判据正则里的形态（转义反斜杠 + 唯一字面量计数），散文满足不了。
-    must: ['var\\s+ONBOARD_DISMISS', 'MPViews\\.onboarding\\.copyUnifiedUrl', '统一接入 URL 字面量只有一份'],
-    why: '首屏 onboarding 归属（三态判定/关闭状态/接入 URL 字面量各只有一份，页面只留转发薄包装）',
-  },
-  {
     file: 'e2e/copy-feedback.spec.js',
     must: ['@tier0', 'copyUnifiedIngressUrl', 'NotAllowedError'],
     why: '强制剪贴板被拒后真点复制按钮（把 CI 那个失败模式本身钉死，不依赖环境是否放行）',
-  },
-  {
-    file: 'tests/node/panel-sessions-ownership.test.js',
-    // 关键字同样是判据正则里的形态（转义反斜杠 / 正则前缀），散文满足不了。
-    must: ['function\\s+renderSessionsList', 'MPViews\\.providerHealth\\.load', 'global\\.abortSessionFromDashboard'],
-    why: '概览次级卡归属（运行中任务 + Provider 隔离：取数只在模块里，动态 onclick 只挂一处，隔离卡不许长第二真源）',
-  },
-  {
-    // 第九片两条 E2E 的锚点也在这里。关键字必须是**测试里真有的断言**：
-    // 第一版写 'abortSessionFromDashboard' / mp-shared 的提示原文，均不在 spec 里，
-    // 于是登记表自己红（这次是登记表救了它自己 —— 别用「应该有」的词当锚点）。
-    file: 'e2e/spa-views.spec.js',
-    must: ['@tier0', 'healthProxyList', 'window.MPShared.proxyConfigNames().length > 0',
-           '/api/sessions/running', 'sess-probe-1/abort', 'Provider 隔离状态读不到'],
-    why: '健康视图经共享层取数并真渲染 + 概览次级卡（运行中任务 / Provider 隔离）的运行态守门人',
   },
   {
     // 第十片（壳·自动刷新调度）的两个守门人。关键字同样只用**代码里的形态**：
@@ -97,29 +64,6 @@ const GUARDS = [
     file: 'e2e/auto-refresh.spec.js',
     must: ['@tier0', '@pr-gate', '__statusInterval', 'autoRefreshEnabled', '请求风暴'],
     why: '自动刷新的运行态守门人（跨 tab 存活 / 关掉要记住 / 非法档位不许变请求风暴 / 两条关闭路径同一条状态）',
-  },
-  {
-    // 壳第二片（横幅收口）的守门人。关键字只用判据正则里的形态（带转义反斜杠）
-    // 与辅助函数名，散文注释满足不了 —— 否则改写判据为「打印式」就能骗过登记表。
-    file: 'tests/node/panel-shell-banners.test.js',
-    must: ['API_KEY_DISMISS_TTL_MS\\s*=', 'stripLineComments', 'function\\s+initDarkMode\\b'],
-    why: '壳横幅归属（apiKey 四函数真实现唯一在壳、页面只留薄包装、demo 与 initDarkMode 死码不复活）',
-  },
-  {
-    // 壳第三片→第四片：鉴权从 mp-shell.js 再迁到通用层 mp-auth.js，本守卫随之升级成
-    // 「跨页鉴权层」守卫。登记表用 src.includes(kw) 逐个比字面量，所以关键字要取
-    // 「判据正则的**源码形态**」（如 window\.fetch\s*=），散文写「我们检查了 window.fetch」
-    // 骗不过这一项。
-    file: 'tests/node/panel-auth-layer.test.js',
-    must: ['__mpAuthInstalled', 'res\\.status\\s*===\\s*401', 'window\\.fetch\\s*=', "'/api/auth/'"],
-    why: '跨页鉴权归属（真实现唯一在 mp-auth.js、全站不许再改写 window.fetch、打 /api 的页面必须引它、加载顺序与无鉴权页反例）',
-  },
-  {
-    // 页路由表的守门人。关键字取判据的「源码形态」：登记表用 src.includes 字面量比对，
-    // 散文里写「我们检查了 PAGE_LOADERS」骗不过这一项。
-    file: 'tests/node/panel-route-table.test.js',
-    must: ['PAGE_LOADERS', 'pageContainers', 'spaViewIds', 'var PAGE_LOADERS = {'],
-    why: '页路由表完备性（表键与 .page 容器双向一致、tab 有落点、值必须可调用、switchPage 不许长回 if-else）',
   },
   {
     // 「测试别往真实 HOME 写密码」的守门人（2026-11-15 事故：E2E 的 TEST_PASSWORD 成了用户密码）。

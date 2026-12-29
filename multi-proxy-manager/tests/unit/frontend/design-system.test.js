@@ -301,14 +301,8 @@ describe('Design System', () => {
 
   describe('Sidebar Styles', () => {
     let sharedCss;
-    let dashboardHtml;
     beforeAll(() => {
       sharedCss = readCss('shared-styles.css');
-      // Dashboard HTML contains inline sidebar styles too
-      dashboardHtml = fs.readFileSync(
-        path.join(CSS_DIR, 'dashboard.html'),
-        'utf8'
-      );
     });
 
     it('should define .sidebar-class in dashboard styles', () => {
@@ -326,7 +320,9 @@ describe('Design System', () => {
     });
 
     it('should define .nav-item in dashboard styles', () => {
-      expect(dashboardHtml).toContain('.nav-item');
+      // 2026-12-29 域重构：原 dashboard.html 已拆分为独立页面，侧栏样式真源在
+      // shared-styles.css（设计系统层）+ nav.js（注入），页面不再各自内联一份。
+      expect(sharedCss).toContain('.nav-item');
     });
 
     it('should define .nav-item:hover state', () => {
@@ -406,11 +402,12 @@ describe('Design System', () => {
 
   describe('Responsive Design', () => {
     let sharedCss;
-    let dashboardHtml;
+    let overviewHtml;
     let logsHtml;
     beforeAll(() => {
-      dashboardHtml = fs.readFileSync(
-        path.join(CSS_DIR, 'dashboard.html'),
+      // 2026-12-29 域重构：原 dashboard.html 已拆分为独立页面，代表性页面 = 概览页
+      overviewHtml = fs.readFileSync(
+        path.join(CSS_DIR, 'ledger', 'overview.html'),
         'utf8'
       );
       sharedCss = readCss('shared-styles.css');
@@ -430,16 +427,17 @@ describe('Design System', () => {
     });
 
     it('should show mobile menu button on small screens in dashboard', () => {
-      expect(dashboardHtml).toContain('display: flex');
-      expect(dashboardHtml).toContain('mobile-menu-btn');
+      expect(overviewHtml).toContain('display: flex');
+      expect(overviewHtml).toContain('mobile-menu-btn');
     });
 
     it('should collapse stat grid to single column on mobile in dashboard', () => {
-      expect(dashboardHtml).toContain('grid-template-columns: 1fr');
+      expect(overviewHtml).toContain('grid-template-columns: 1fr');
     });
 
     it('should have reduced motion media query in dashboard', () => {
-      expect(dashboardHtml).toContain('prefers-reduced-motion');
+      // 2026-12-29 域重构：reduced-motion 收口到 shared-styles.css（设计系统层，全站生效）
+      expect(sharedCss).toContain('prefers-reduced-motion');
     });
 
     it('should have @media query for max-width 768px in logs', () => {
@@ -489,23 +487,33 @@ describe('Design System', () => {
   describe('All Pages Share CSS', () => {
     let filenames;
     beforeAll(() => {
-      filenames = fs.readdirSync(CSS_DIR).filter(f => f.endsWith('.html'));
+      // 2026-12-29 域重构：页面迁入 ledger/behavior/config/ops 子目录，顶层已无 HTML。
+      // 必须递归收集，否则本 describe 扫不到任何页面（空循环假绿）。
+      filenames = [];
+      const walk = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          const p = path.join(dir, e.name);
+          if (e.isDirectory()) walk(p);
+          else if (e.name.endsWith('.html')) filenames.push(path.relative(CSS_DIR, p));
+        }
+      };
+      walk(CSS_DIR);
     });
 
     it('should reference colors_and_type.css in all HTML pages', () => {
-     filenames.forEach(name => {
-       if (name === 'index.html') return; // redirect page, no CSS
-       if (name === 'login.html') return; // inline styles, no external CSS
-       if (name === 'consent.html') return; // 首启 overlay，内联样式（同 login/index 例）
-        if (name === 'legal.html') return; // 法务页 overlay，内联样式（同 consent 例，自包含可达）
-       const content = fs.readFileSync(path.join(CSS_DIR, name), 'utf8');
+      // 域重构后页面全在子目录；前置页（登录/同意/法务）自包含内联样式，豁免。
+      const EXEMPT = ['config/login.html', 'config/consent.html', 'config/legal.html'];
+      expect(filenames.length).toBeGreaterThan(0); // 防止空循环假绿
+      filenames.forEach(name => {
+        if (EXEMPT.includes(name)) return;
+        const content = fs.readFileSync(path.join(CSS_DIR, name), 'utf8');
         expect(content).toContain('colors_and_type.css');
       });
     });
 
     it('should reference shared-styles.css in applicable pages', () => {
-      // dashboard.html, ops/logs.html, proxy-config.html should reference it
-      ['dashboard.html', 'ops/logs.html', 'config/proxy.html'].forEach(name => {
+      // 2026-12-29 域重构：代表性页面 = 概览页（原 dashboard.html 已拆分）
+      ['ledger/overview.html', 'ops/logs.html', 'config/proxy.html'].forEach(name => {
         const content = fs.readFileSync(path.join(CSS_DIR, name), 'utf8');
         expect(content).toContain('shared-styles.css');
       });

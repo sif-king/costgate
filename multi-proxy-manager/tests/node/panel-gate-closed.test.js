@@ -26,7 +26,18 @@ const ROOT = path.join(__dirname, '..', '..');
 const PUBLIC = path.join(ROOT, 'public');
 
 function htmlFiles() {
-  return fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.html'));
+  // 2026-12-29 域重构：页面迁入 ledger/behavior/config/ops 子目录，顶层已无 HTML。
+  // 必须递归收集（返回相对路径），否则本守卫扫空 = 假绿。
+  const out = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.html')) out.push(path.relative(PUBLIC, p));
+    }
+  };
+  walk(PUBLIC);
+  return out;
 }
 
 function read(f) {
@@ -96,7 +107,8 @@ test('④ 用 MPGate 的页面必须在页面内联脚本之前引入 gate-view.
   for (const f of htmlFiles()) {
     const src = read(f);
     if (!src.includes('MPGate')) continue;
-    const tag = src.indexOf('<script src="./gate-view.js">');
+    // 2026-12-29 域重构：子目录页面引用路径是 ../gate-view.js（顶层页面是 ./）
+    const tag = src.search(/<script[^>]*src="(\.\.\/|\.\/)gate-view\.js"/);
     if (tag < 0) { offenders.push(f + '（未引入 gate-view.js）'); continue; }
     // 第一个内联 <script>（没有 src 的那个）：页面自己的初始化脚本
     const inline = src.search(/<script(?![^>]*\bsrc=)[^>]*>/);

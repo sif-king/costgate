@@ -94,12 +94,9 @@ test('影子页「发起一次编排」框常驻；门控默认关时呈现一�
   page.on('pageerror', (e) => errors.push(String(e)));
 
   await seedAuth(page);
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  await expect(page, '概览页不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
-
-  // 切到「影子模式」页（路由预演）。
-  await page.click('#viewTabs .section-tab[data-page="shadow"]');
-  await expect(page.locator('#page-shadow')).toHaveClass(/active/, { timeout: 15000 });
+  // 2026-12-29 域重构：路由预演是独立页面 /shadow（原 dashboard 页内 tab 已退役）
+  await page.goto('/shadow', { waitUntil: 'domcontentloaded' });
+  await expect(page, '影子页不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
 
   // 「发起一次编排（shadow）」框必须常驻——这是 L2「开启后在哪用」的落点，门控关时也不藏。
   await expect(page.locator('#orchRunBox'), '影子页必须有「发起一次编排」框').toBeVisible();

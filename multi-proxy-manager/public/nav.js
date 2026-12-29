@@ -85,21 +85,6 @@
   // 设置单独放末尾：它不是日常来回切的页面，混在分组里会让分组意义变淡
   var SETTINGS_ITEM = { id: 'settings', label: '设置', href: '/settings', icon: ICON.settings };
 
-  // ===== dashboard 页内 SPA 子视图（2026-11-13 起不在侧栏渲染）=====
-  // 这 5 个本来就不是独立页面，是 dashboard 内部的视图。之前塞进侧栏的结果是
-  // 「侧栏里点一个按钮，地址不变、右边换一块」，用户分不清它和真页面的区别。
-  // 现在由 dashboard 自己渲染成页内 tab，这里只负责把清单交出去。
-  var SPA_VIEWS = [
-    // 「今天」必须在第一个：打开面板想知道的第一个问题是"我今天跑了多少、动了什么"，
-    // 而不是"九个代理健康不健康"。健康/告警属于排障时刻才看的，排在后面。
-    { id: 'today',    label: '今天',     icon: ICON.today, title: '今天的请求账 + 文件账' },
-    { id: 'health',   label: '健康状态', icon: ICON.health },
-    { id: 'alerts',   label: '告警中心', icon: ICON.alerts },
-    { id: 'registry', label: 'Agent 清单', icon: ICON.registry },
-    { id: 'cost',     label: '成本',     icon: ICON.cost },
-    { id: 'shadow',   label: '路由预演', icon: ICON.shadow, title: '只读模拟：只展示会怎么路由，不会真的转发' }
-  ];
-
   function esc(s) {
     return String(s)
       .replace(/&/g, '&amp;')
@@ -548,10 +533,33 @@
     window.location.href = 'login.html';
   };
 
+  // 移动端侧栏抽屉：交互收口在本文件（原 dashboard.html 内联实现，2026-12-29 域重构
+  // 拆分时遗漏；CSS 在 shared-styles.css 已就位，这里只绑交互）。页面有 #mobileMenuBtn 才生效。
+  function initMobileSidebar() {
+    var btn = document.getElementById('mobileMenuBtn');
+    var sidebar = document.getElementById('sidebar');
+    var overlay = document.getElementById('sidebarOverlay');
+    if (!btn || !sidebar || !overlay) return;
+    function close() {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('show');
+    }
+    btn.addEventListener('click', function () {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('show');
+    });
+    overlay.addEventListener('click', close);
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initMobileSidebar);
+    } else {
+      initMobileSidebar();
+    }
+  }
+
   global.renderNav = renderNav;
   global.syncThemeSwitch = syncThemeSwitch;
   // 侧栏代理徽章的更新入口：页面刷新完 /api/status 后调它，不要自己重画 #proxyNavItems。
   global.MPNavProxyStatus = applyProxyStatus;
-  // dashboard 用它渲染页内 tab：子视图清单只有这一份，页面不再自己抄一遍
-  global.MPSpaViews = SPA_VIEWS;
 })(window);

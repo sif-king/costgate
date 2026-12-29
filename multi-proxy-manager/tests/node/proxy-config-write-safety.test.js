@@ -138,7 +138,7 @@ function readToasts(getEl) {
 }
 
 function runProxyConfig(fetchStub) {
-  const html = fs.readFileSync(path.join(PUBLIC, 'proxy-config.html'), 'utf8');
+  const html = fs.readFileSync(path.join(PUBLIC, 'config', 'proxy.html'), 'utf8');
   // 只取「内联」script：必须排除带 src 的外链标签。
   // 老写法 /<script\b[^>]*>([\s\S]*?)<\/script>/ 的第一个匹配是页面顶部
   // `<script src="./theme.js"></script>`——正文为空，于是 code 恒为 ''，
@@ -147,7 +147,7 @@ function runProxyConfig(fetchStub) {
   if (!code.trim()) throw new Error('取到的内联 script 为空——选择器又匹配到外链标签了，请修基座');
   const EXPORTS = [
     'fetchAdminApi', 'loadProviders', 'addProvider', 'updateProvider',
-    'deleteProviderById', 'toggleProviderEnabledApi', 'changeRoutingMode',
+    'deleteProviderById', 'toggleProviderEnabledApi',
     'clearHistory', 'showReadError', 'showToast', 'renderProviders'
   ].join(', ');
   // 禁掉启动调用：stub DOM 跑不起真实初始化（会碰一堆不存在的元素）。
@@ -168,6 +168,21 @@ function runProxyConfig(fetchStub) {
   // `var esc = MPKernel.esc` 直接 ReferenceError，八个用例集体假红。
   vm.runInContext(fs.readFileSync(path.join(PUBLIC, 'mp-kernel.js'), 'utf8'), sandbox, { filename: 'mp-kernel.js' });
   vm.runInContext(patched + '\n;window.__panel = {' + EXPORTS + '};', sandbox, { filename: 'proxy-config.html' });
+  return { api: sandbox.__panel, getEl };
+}
+
+// 2026-12-29 域重构：changeRoutingMode 已从 proxy-config.html 拆到 behavior/routing.html
+// （路由模式独立页）。本基座只测它的写失败语义，与代理配置页的 fetchAdminApi 同源不同页。
+function runRoutingPanel(fetchStub) {
+  const html = fs.readFileSync(path.join(PUBLIC, 'behavior', 'routing.html'), 'utf8');
+  // 2026-12-29 域重构：routing.html 有多个内联 script（renderNav 调用 + 主 IIFE），
+  // 必须全部提取并 join，只取第一个会拿到 renderNav 调用而不是 changeRoutingMode 所在的主 IIFE。
+  const blocks = html.match(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi) || [];
+  const code = blocks.map(s => s.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, '')).join('\n');
+  if (!code.includes('changeRoutingMode')) throw new Error('routing.html 的内联 script 里没有 changeRoutingMode——基座与页面结构脱节了，请更新');
+  const { sandbox, getEl } = makeEnv(fetchStub);
+  vm.runInContext(fs.readFileSync(path.join(PUBLIC, 'mp-kernel.js'), 'utf8'), sandbox, { filename: 'mp-kernel.js' });
+  vm.runInContext(code + '\n;window.__panel = { changeRoutingMode: window.changeRoutingMode };', sandbox, { filename: 'routing.html' });
   return { api: sandbox.__panel, getEl };
 }
 
@@ -238,7 +253,7 @@ test('deleteProviderById：删除失败不许在本地摘掉 provider', async ()
 
 test('changeRoutingMode：切换失败不许再说「已切换」', async () => {
   const fetchStub = () => Promise.resolve(jsonRes(false, 500, { error: '配置写不进去' }));
-  const { api, getEl } = runProxyConfig(fetchStub);
+  const { api, getEl } = runRoutingPanel(fetchStub);
   await api.changeRoutingMode('cheap');
   await settle();
   const bad = readToasts(getEl).find(t => t.msg.indexOf('已切换') !== -1);

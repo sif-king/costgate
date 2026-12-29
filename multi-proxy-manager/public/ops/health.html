@@ -42,15 +42,28 @@
   .form-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; }
 </style>
 <body>
+<!-- Mobile Menu Button -->
+<button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle menu">
+  <svg class="icon-svg icon-svg-lg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+</button>
+
+<!-- Sidebar Overlay (mobile) -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
 <div class="layout">
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-brand"><strong>costgate</strong></div>
     <nav class="sidebar-nav" id="sidebarNav"></nav>
     <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
   </aside>
-  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'health'});}</script>
 
   <main class="main">
+    <!-- Offline Banner（后端不可达时显示，mp-shell 操作；读失败≠没有数据） -->
+    <div class="offline-banner hidden" id="offlineBanner">
+      <span class="offline-banner-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+      <span>后端服务未运行或不可达。请确认 Manager 服务已启动。</span>
+    </div>
+
     <div class="page-header">
       <h1 class="page-title">健康状态</h1>
     </div>
@@ -146,11 +159,18 @@
   </main>
 </div>
 
+<script src="../mp-shell.js"></script>
+<script src="../mp-shared.js"></script>
 <script src="../views/health.js"></script>
 <script>
   if (window.MPViews && window.MPViews.health) {
     window.MPViews.health.load();
   }
 </script>
+<script src="../icons.js"></script>
+<script src="../nav.js"></script>
+<script src="../states.js"></script>
+<script src="../gatebar.js"></script>
+<script>if(window.renderNav){renderNav(document.getElementById("sidebar"),{current:"health"});}</script>
 </body>
 </html>

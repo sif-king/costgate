@@ -65,10 +65,11 @@ app.use((req, res, next) => {
 });
 
 // index: false —— 不让 static 直出 public/index.html 作为 `/` 的默认页。
-// 否则 `/` 会被 static 抢先直出 splash（旧 index.html 再 JS 跳一次 dashboard），
-// 下方 routeMap 的 '/': 'dashboard.html' 就成了永远走不到的死条目（见 2026-10-23 决策 D：index 合并进 dashboard）。
-// 关掉 index 后 `/` 落到 SPA fallback → 直出 dashboard.html，去掉 splash 这一跳，
+// 否则 `/` 会被 static 抢先直出 splash（旧 index.html 再 JS 跳一次主页面），
+// 下方 routeMap 的 '/' 就成了永远走不到的死条目（见 2026-10-23 决策 D：index 合并进主页面）。
+// 关掉 index 后 `/` 落到 SPA fallback → 直出主页面，去掉 splash 这一跳，
 // 同时消除第二个品牌面（splash 里硬写 "Proxy Manager"）。/index.html 直连仍由 static 提供。
+// 2026-12-29 域重构：主页面 = ledger/today.html（原 dashboard.html 已拆分删除）。
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // ==================== 路由挂载（顺序敏感） ====================
@@ -95,7 +96,7 @@ app.use('/api', controlRoutes);
 app.use('/api/registry', registryRoutes);
 // L2 P2：orchestration — 编排引擎接线（门控 PROXY_ORCHESTRATION 默认关，shadow 默认开）
 const orchestrationRoutes = require('./routes/orchestration');
-app.use('/api/orchestration', orchestrationRoutes);  // BACKEND-ONLY: 面板无操作面（仅 dashboard 只读「路由预演」间接用），走 API/CLI
+app.use('/api/orchestration', orchestrationRoutes);  // 面板有只读入口：「路由预演」页（behavior/shadow.html）经 POST /run 发起编排
 // M7 Sessions：挂在代理 wildcard 之前，确保 /api/sessions/* 不被误捕获
 app.use('/api/sessions', sessionsRoutes);
 // B 类链路业务侧端点（独立存储 guard-business，供外部项目如审核平台经 HTTP 接入）
@@ -133,7 +134,7 @@ app.use('/api/floor', require('./routes/floor'));
 // 门控 PROXY_SERVICE_INVOKE 默认关 ⇒ 零出网、零记账、零行为回归；GET 清单只读不涉密。
 // 必须挂在代理 wildcard（apiRoutes 的 /:proxy/*）之前，否则 /api/services/* 会被
 // :proxy=services 误捕获并被白名单 404（与 registry/sessions/floor 同款）。
-app.use('/api/services', require('./routes/service-invoke'));  // BACKEND-ONLY: 面板无入口，走 API/CLI
+app.use('/api/services', require('./routes/service-invoke'));  // 面板有入口：config/services.html（GET 清单 + POST invoke，2026-11-28 接线）
 // 「今天」这本账：两本账（cost-ledger 请求 + fs-ledger 文件）按天合成，口径与 `costgate today`
 // 同一份（l2/report.js）。面板「今天」页的唯一数据源，只读、无门控。
 app.use('/api/today', require('./routes/today'));
@@ -201,7 +202,7 @@ app.get('/api/legal', (req, res) => {
 });
 // 免费模型聚合插件：安装/卸载入口（仅执行仓库内 free-llm/*.sh，无外部输入，安全）。
 // 挂在 /api wildcard 之前，避免被 :proxy 误捕获。
-app.use('/api/free-llm-plugin', require('./routes/free-llm-plugin'));
+app.use('/api/free-llm-plugin', require('./routes/free-llm-plugin'));  // BACKEND-ONLY: 无面板入口，走 CLI/安装脚本
 // metaRoutes 必须挂在 apiRoutes 之前：apiRoutes 末尾是 router.all('/:proxy/*') 代理通配符，
 // 它会把两段式路径当成「代理名/子路径」，白名单不通过就 404。原来 metaRoutes 在其后挂载，
 // 于是 meta.js 里定义的 /api/errors/patterns、/api/errors/history 永远到不了（实测 404），
@@ -239,7 +240,7 @@ app.use((req, res, next) => {
       '/shadow': 'behavior/shadow.html',
       '/health': 'ops/health.html',
       '/registry': 'ops/registry.html',
-      // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回 dashboard.html（实测 <title>Dashboard</title>）。
+      // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回主页面（实测 <title>Dashboard</title>）。
       '/login': 'config/login.html',
       '/logs': 'ops/logs.html',
       '/proxy-config': 'config/proxy.html',
@@ -249,7 +250,7 @@ app.use((req, res, next) => {
       '/floor': 'ledger/floor.html',
       // context-breakdown 面板页（只读聚合，与 /floor 同模式）
       '/context': 'ledger/context.html',
-      // P0 修：dashboard 侧栏跳 /skills，routeMap 缺此项 ⇒ 点击被回落成 dashboard（无反应）。
+      // P0 修：主页面侧栏跳 /skills，routeMap 缺此项 ⇒ 点击被回落成主页面（无反应）。
       '/skills': 'ops/skills.html',
       // B 类独立服务调用页（2026-11-28）：/api/services 的 UI 入口（ocr/asr 文件上传走
       // POST /api/services/:kind/invoke 的 multipart 分支，JSON 类走同一路径的 JSON body）。
@@ -261,15 +262,15 @@ app.use((req, res, next) => {
       };
     // 首启同意门（2026-10-22 保守处置 · 是否在主入口启用待老板拍板）：
     // 【2026-10-23 决策 D 更新】static 已改为 index:false（见文件上方静态挂载处），
-    //   现在 `/` 会落进本中间件并直出 dashboard.html（不再经 index.html splash 跳一次），
-    //   下方 routeMap['/'] = 'dashboard.html' 即真实生效、不再是死条目。
-    //   仍由 express.static 直出、不进本中间件的只剩「带扩展名」的路径（如 /dashboard.html）。
+    //   现在 `/` 会落进本中间件并直出主页面（不再经 index.html splash 跳一次），
+    //   下方 routeMap['/'] = 'ledger/today.html' 即真实生效、不再是死条目。
+    //   仍由 express.static 直出、不进本中间件的只剩「带扩展名」的路径（如 /ledger/today.html）。
     // 一致性二选一（都拦 / 都不拦）取「都不拦」：都拦会改掉老板现网可用入口，
     //   有把人锁在门外的风险，故不擅自加拦。
     // 判定逻辑（含 defer 放行）完整保留在 consentBypass()，拍板要「都拦」时：
     //   ① 放开下面这行注释；② 让 *.html 也走本中间件（否则直连 .html 仍能绕过门）。
     //   if (req.path !== '/login' && !consentBypass(req)) return res.redirect('/consent');
-  const page = routeMap[req.path] || 'dashboard.html';
+  const page = routeMap[req.path] || 'ledger/today.html';
   return res.sendFile(path.join(__dirname, 'public', page));
   }
   next();

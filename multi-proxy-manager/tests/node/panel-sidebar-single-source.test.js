@@ -45,6 +45,17 @@ function styleBlocks(html) {
   return out;
 }
 
+// 2026-12-29 域重构：页面迁入 ledger/behavior/config/ops 子目录，顶层已无 HTML。
+// 必须递归收集（返回绝对路径），否则本守卫扫空 = 假绿。
+function allHtmlFiles(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) allHtmlFiles(p, out);
+    else if (e.name.endsWith('.html')) out.push(p);
+  }
+  return out;
+}
+
 // 侧栏组件类：只能由 nav.js 提供
 const FORBIDDEN = [
   { re: /(^|[};\s])\.nav-item\s*[{,:]/m, name: '.nav-item' },
@@ -52,8 +63,8 @@ const FORBIDDEN = [
   { re: /(^|[};\s])\.sidebar-nav\s+a\s*[{,:]/m, name: '.sidebar-nav a' },
 ];
 
-test('public/*.html 的内联样式不许再定义侧栏组件类（真源只能是 nav.js）', () => {
-  const files = fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.html'));
+test('public/**/*.html 的内联样式不许再定义侧栏组件类（真源只能是 nav.js）', () => {
+  const files = allHtmlFiles(PUBLIC).map((f) => path.relative(PUBLIC, f));
   assert.ok(files.length >= 8, 'public 下的 html 数量异常，扫描范围可能失效');
 
   const bad = [];
@@ -114,8 +125,8 @@ function stripJsHtmlComments(s) {
 
 test('代理名单只能由 nav.js 生成（页面/视图不许自己拼 proxy-nav-item）', () => {
   const targets = [];
-  for (const f of fs.readdirSync(PUBLIC).filter((x) => x.endsWith('.html'))) {
-    targets.push({ name: f, file: path.join(PUBLIC, f) });
+  for (const f of allHtmlFiles(PUBLIC)) {
+    targets.push({ name: path.relative(PUBLIC, f), file: f });
   }
   const viewsDir = path.join(PUBLIC, 'views');
   for (const f of fs.readdirSync(viewsDir).filter((x) => x.endsWith('.js'))) {

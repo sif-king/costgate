@@ -21,13 +21,11 @@ const path = require('path');
 const PUBLIC_DIR = path.join(__dirname, '../../../public');
 const read = (f) => fs.readFileSync(path.join(PUBLIC_DIR, f), 'utf8');
 
-describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab / 代理折叠）', () => {
+describe('导航信息架构（页面分组 / 域目录 / 代理折叠）', () => {
   let nav;
-  let dash;
 
   beforeAll(() => {
     nav = read('nav.js');
-    dash = read('dashboard.html');
   });
 
   describe('独立页面必须出现在侧栏（2026-12-29 域重构）', () => {
@@ -36,7 +34,7 @@ describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab 
     const PAGE_IDS = ['health', 'alerts', 'registry', 'cost', 'shadow'];
 
     it('GROUPS 里包含所有独立页面 id', () => {
-      // 只截 GROUPS 定义那一段，避免误伤 SPA_VIEWS 自己的定义
+      // 只截 GROUPS 定义那一段，避免误伤其他定义
       const start = nav.indexOf('var GROUPS =');
       const end = nav.indexOf('var SETTINGS_ITEM');
       expect(start).toBeGreaterThan(-1);
@@ -47,41 +45,11 @@ describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab 
       }
     });
 
-    it('SPA 清单仍然导出给 dashboard 用（dashboard.html 仍存在页内 tab 逻辑）', () => {
-      expect(nav).toContain('global.MPSpaViews');
-      for (const id of PAGE_IDS) {
-        expect(nav).toMatch(new RegExp(`id:\\s*'${id}'`));
-      }
-    });
-  });
-
-  describe('dashboard 的页内 tab', () => {
-    it('tab 容器在第一个页面之前（否则它会掉到内容下面）', () => {
-      const tabsAt = dash.indexOf('id="viewTabs"');
-      const firstPageAt = dash.indexOf('id="page-dashboard"');
-      expect(tabsAt).toBeGreaterThan(-1);
-      expect(firstPageAt).toBeGreaterThan(-1);
-      expect(tabsAt).toBeLessThan(firstPageAt);
-    });
-
-    it('tab 由 MPSpaViews 生成，不在页面里抄第二份清单', () => {
-      expect(dash).toContain('window.MPSpaViews');
-      // 抄了第二份的迹象：dashboard.html 里出现子视图的 label 字面量当 tab 文案
-      // （「健康状态」等允许出现在页面标题 h1 里，所以只查 tab 生成段）
-      const gen = dash.slice(dash.indexOf('window.MPSpaViews'), dash.indexOf('</script>', dash.indexOf('window.MPSpaViews')));
-      expect(gen).not.toContain('健康状态');
-    });
-
-    it('点击走委托：switchPage 在 IIFE 里，外部 onclick 拿不到', () => {
-      // 第一版就是这里错的：按钮渲染出来了，点下去 ReferenceError，面板不切换。
-      expect(dash).toMatch(/viewTabsEl\.addEventListener\('click'/);
-      expect(dash).toContain('switchPage(tabPage)');
-    });
-
-    it('切页时同步 tab 高亮（否则内容和高亮对不上）', () => {
-      const fn = dash.slice(dash.indexOf('function switchPage'), dash.indexOf('function switchPage') + 3000);
-      expect(fn).toContain('#viewTabs .section-tab');
-      expect(fn).toContain('aria-selected');
+    it('SPA 清单已退役（域重构后无页内 tab，视图都是独立页面）', () => {
+      // 2026-12-29：dashboard.html 拆分为独立页面后，页内 tab 机制（MPSpaViews/SPA_VIEWS）
+      // 已无消费方，nav.js 不再导出。若有人再塞回页内 tab，这条会红。
+      expect(nav).not.toContain('MPSpaViews');
+      expect(nav).not.toContain('SPA_VIEWS');
     });
   });
 
@@ -89,15 +57,15 @@ describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab 
     it('落地页默认折叠（9 条代理不该占第一屏）：折叠态走 localStorage 全站共用，无存储时恒收起', () => {
       // 2026-11-29 机制重做：代理组**每页都渲染**、默认收起，展开态记在 localStorage
       // （nav.js 的 PROXY_COLLAPSE_KEY），不再靠各页给 renderNav 传 proxyCollapsed
-      // （那个参数 11-29 后废弃——dashboard.html 现在不传它）。守卫对准真源：
+      // （那个参数 11-29 后废弃——各页现在都不传它）。守卫对准真源：
       // ① 折叠键存在；② readProxyCollapsed 无存储时默认收起（return true）。
       expect(nav).toContain("PROXY_COLLAPSE_KEY = 'navProxyCollapsed'");
       expect(nav).toContain("if (v === '0') return false;"); // 只有明确记过「展开」才展开，否则收起
     });
 
     it('折叠头保留 #proxySectionLabel / 容器保留 #proxyNavItems', () => {
-      // 三个页面（dashboard / proxy-config / logs）各自填充 #proxyNavItems，
-      // proxy-config 与 dashboard 还会显隐 #proxySectionLabel。改名 = 那些逻辑静默失效
+      // 页面（概览 / 代理配置 / 日志）各自填充 #proxyNavItems，
+      // 代理配置页还会显隐 #proxySectionLabel。改名 = 那些逻辑静默失效
       // （代理列表变成永远空的，但没人报错）。
       expect(nav).toContain('id="proxySectionLabel"');
       expect(nav).toContain('id="proxyNavItems"');

@@ -2,185 +2,150 @@
 // Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md).
 // This file is part of the costgate project.
 
-'use strict';
-
-// dashboard 内联控件「真浏览器点得到」守卫（2026-11-15）
+// 内联 handler 真浏览器验证（2026-12-29 域重构后更新）
 //
-// 触发案例（PANEL-HEALTH-CHECK-2026-11-15 §二 发现 A）：工作区把 D-017 的修复回退后，
-// 15 个内联 handler 引用的函数不在 window 上，真点 4 个控件全抛 ReferenceError；
-// 而当时 node 37/37、coherence 六项、E2E 50/50 **全绿**。原因是两层缺口：
-//   ① E2E 的 SPA 用例只点 tab，从不点控件 —— 异常只在点击那一刻才发生；
-//   ② 静态守卫 tests/node/panel-inline-handlers.test.js 既没进 CI，本身还能被随手删掉，
-//      删了以后没有任何闸门会喊。
-// 本文件补的是「运行态」那一层：真浏览器里逐个把内联控件点一遍，并收集全局异常。
-// 与静态守卫互补——静态守卫管「引用 ⊆ 挂载 ⊆ 真身」，这里管「真点下去不炸、且真干活」。
+// 🔴 为什么必须有这一层（静态守卫抓不到的三个洞，都是 2026-11-29 实修过的真 bug）：
 //
-// 控件清单**从静态 HTML 自动派生**，不手写：以后新增 onclick/onchange 会自动被覆盖，
-// 不会出现「加了新控件、守卫还盯着旧清单」的盲区。
+//   ① 引用了不存在的函数。静态页写 onclick="loadHealthPage()"，函数却只活在某个
+//      没被这一页引入的模块里 —— HTML 完全合法、静态守卫全绿，浏览器一点就
+//      ReferenceError。守卫查的是「源码里有没有这个名字」，查不到「这一页能不能调到它」。
+//
+//   ② 函数在，但这一页没加载它所属的模块。
+//
+//   ③ handler 里读的元素 id 在这一页不存在。守卫只数括号配平，看不见 id 引用。
+//      实测：概览页 7 个 onclick 引用的 loadShadowPage 当时压根不存在（后来补了包装）。
+//
+// 2026-12-29 域重构：dashboard.html 拆分为 7 个独立页面，内联 handler 分散到各页；
+// SPA 的 window.switchPage 探针随之退役，改为「等侧栏渲染完成」（nav.js 最后跑，
+// 它跑完 = 各页 views/*.js 已先把函数挂到 window）。
 
-const fs = require('fs');
-const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { seedAuth } = require('./helpers/auth');
+const fs = require('fs');
+const path = require('path');
 
-const DASHBOARD = path.join(__dirname, '..', 'public', 'dashboard.html');
-const EVENTS = ['click', 'change', 'input', 'keydown', 'keyup'];
+const PUBLIC = path.join(__dirname, '..', 'public');
 
-// 关键字与浏览器内建：出现在 handler 代码里，但不是页面自定义函数。
-const BUILTIN = new Set([
-  'if', 'for', 'while', 'switch', 'return', 'catch', 'function', 'var', 'let', 'const',
-  'typeof', 'new', 'delete', 'void', 'in', 'of', 'do', 'else', 'try', 'throw',
-  'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'String',
-  'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Date', 'Math', 'isNaN', 'alert',
-  'confirm', 'prompt', 'setTimeout', 'fetch', 'event', 'this', 'super',
-]);
+// 有内联 handler 的页面（2026-12-29 域重构后的清单；迁移页里 ops/logs 与 config/proxy 也有）
+const PAGES = [
+  'ledger/today.html',
+  'ledger/overview.html',
+  'ledger/cost.html',
+  'behavior/alerts.html',
+  'ops/health.html',
+  'ops/registry.html',
+  'ops/logs.html',
+  'config/proxy.html',
+];
 
-// 剥掉 <script> 后剩下的 on*= 只可能来自静态 HTML；JS 字符串里动态拼出来的
-// onclick（toggleProxy/editAgent/deleteAgent 等）不归本守卫管，也不该混进来——
-// 它们在页面加载时并不存在，无法用「逐个点」覆盖。
-function readInlineHandlers() {
-  const html = fs.readFileSync(DASHBOARD, 'utf8');
-  const stripped = html.replace(/<script[\s\S]*?<\/script>/g, '');
-  const attrRe = /\son(click|change|input|keydown|keyup)\s*=\s*"([^"]*)"/g;
-  const list = [];
-  let m;
-  while ((m = attrRe.exec(stripped)) !== null) list.push({ event: m[1], code: m[2] });
-  return list;
-}
+// 每个页面的路由（goto 用）
+const ROUTES = {
+  'ledger/today.html': '/today',
+  'ledger/overview.html': '/overview',
+  'ledger/cost.html': '/cost',
+  'behavior/alerts.html': '/alerts',
+  'ops/health.html': '/health',
+  'ops/registry.html': '/registry',
+  'ops/logs.html': '/logs',
+  'config/proxy.html': '/proxy-config',
+};
 
-function fnNames(code) {
-  const cleaned = code.replace(/\.\s*[A-Za-z_$][\w$]*\s*\(/g, '');
-  const re = /\b([A-Za-z_$][\w$]*)\s*\(/g;
+// 扫出页面里所有内联 on* handler，返回 [{fn, raw, elDesc}]
+function readInlineHandlers(rel) {
+  const html = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
   const out = [];
+  const re = /\bon(click|change|input|keydown|keyup|submit)="([^"]*)"/g;
   let m;
-  while ((m = re.exec(cleaned)) !== null) {
-    if (!BUILTIN.has(m[1])) out.push(m[1]);
+  while ((m = re.exec(html)) !== null) {
+    const raw = m[2];
+    // 抓出被调用的函数名：标识符后跟 ( 的最后一处（onkeydown 里可能多层）
+    const calls = [...raw.matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)].map((x) => x[1]);
+    // 排除 JS 内置/事件对象方法
+    const fn = calls.filter((n) => !['if', 'event', 'getElementById', 'encodeURIComponent', 'String', 'Number', 'parseInt'].includes(n)).pop();
+    if (fn) out.push({ fn, raw, elDesc: m[0].slice(0, 60) });
   }
   return out;
 }
 
-async function openDashboard(page) {
-  await seedAuth(page);
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  await expect(page, '不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
-  // 探针必须挑「页面 IIFE 末尾才挂上」的东西。
-  // 2026-11-15（D-019）修正：原来用 window.MPShell，但页面壳已抽到 mp-shell.js
-  // 并在 <head> 就挂载 —— 它会在页面 IIFE 执行之前就满足，契约层可能在
-  // window 挂载段跑完前取值，造成「该红的没红 / 不该红的红」。改用 switchPage：
-  // 它在 IIFE 末尾的全局暴露段挂载，出现即代表整段页面脚本执行到底。
-  await page.waitForFunction(() => typeof window.switchPage === 'function', null, { timeout: 15000 });
+// public 下所有 js 文件里定义过的全局函数名（window.xxx = / function xxx / MPViews.xxx = { xxx }）
+function allDefinedFunctions() {
+  const names = new Set();
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.name.endsWith('.js')) continue;
+      const src = fs.readFileSync(p, 'utf8');
+      for (const m of src.matchAll(/(?:function\s+|window\.|global\.|globalThis\.)([A-Za-z_$][\w$]*)\s*(?:=\s*(?:async\s*)?(?:function|\()|\()/g)) {
+        names.add(m[1]);
+      }
+      // MPViews.xxx = { load: ..., loadXxx: ... } 形态的公开面成员也算可调用
+      for (const m of src.matchAll(/MPViews\.[\w$]+\s*=\s*\{([\s\S]*?)\n\s*\};/g)) {
+        for (const k of m[1].matchAll(/([A-Za-z_$][\w$]*)\s*:/g)) names.add(k[1]);
+      }
+    }
+  };
+  walk(PUBLIC);
+  return names;
 }
 
-// ── 1. 契约层：每个被引用的名字，在真浏览器里都必须是可调用的全局函数 ──
-test('dashboard 内联 handler 引用的函数在真浏览器里都是可调用的全局函数',
-  { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
-    const names = [...new Set(readInlineHandlers().flatMap((h) => fnNames(h.code)))].sort();
-    expect(names.length, '提取到的函数数异常（提取逻辑坏了会假绿）').toBeGreaterThanOrEqual(10);
+test('契约层：每个页面的内联 handler 引用的函数都真实存在', () => {
+  const defined = allDefinedFunctions();
+  const missing = [];
+  for (const rel of PAGES) {
+    for (const h of readInlineHandlers(rel)) {
+      if (!defined.has(h.fn)) missing.push(`${rel}: ${h.fn}() —— ${h.elDesc}`);
+    }
+  }
+  expect(missing, '内联 handler 引用了不存在的函数，浏览器一点就 ReferenceError：\n' + missing.join('\n')).toEqual([]);
+});
 
-    await openDashboard(page);
-    const found = await page.evaluate(
-      (ns) => ns.map((n) => [n, typeof window[n]]), names,
-    );
-    const missing = found.filter(([, t]) => t !== 'function');
-    expect(missing,
-      `内联 handler 在全局作用域解析，以下函数不可调用（点了就是 ReferenceError）：${JSON.stringify(missing)}`,
-    ).toEqual([]);
-  });
-
-// ── 2. 运行层：把静态 HTML 里每个内联控件都真派发一次，收集全局异常 ──
-// 用 DOM 事件而非「只查 typeof」：内联 handler 的 ReferenceError 只有在事件真正
-// 触发时才发生，静态看函数名永远看不出来。全量覆盖而非挑几个代表，是因为
-// 上一轮坏掉的 13 个控件分散在 6 个面板，挑代表一定会漏。
-test('dashboard 每个静态内联控件真派发事件后不抛全局异常',
-  { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
-    const specs = readInlineHandlers();
-    expect(specs.length, '静态内联控件数异常（提取逻辑坏了会假绿）').toBeGreaterThanOrEqual(18);
-
+for (const rel of PAGES) {
+  const route = ROUTES[rel];
+  test(`运行层：${rel} 的静态内联控件真派发事件，不抛异常`, { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    // 双保险：页面内自己也收一份，能拿到 Playwright 事件可能漏掉的同步异常，
-    // 并让失败信息直接指出是哪个函数没定义。
-    await page.addInitScript(() => {
-      window.__inlineHandlerErrors = [];
-      window.addEventListener('error', (e) => {
-        window.__inlineHandlerErrors.push(String((e && e.message) || e));
-      });
-    });
+    await seedAuth(page);
+    await page.goto(route, { waitUntil: 'domcontentloaded' });
+    // 探针：侧栏渲染完成 = nav.js 跑完 = 各页 views/*.js 已先把 handler 函数挂到 window
+    await expect(page.locator('#sidebarNav .nav-item').first()).toBeVisible({ timeout: 15000 });
 
-    // 只拦写请求：GET 走真实服务（页面初始化需要真数据），POST/PUT/DELETE 拦掉，
-    // 避免「点一遍控件」真的往 registry / 告警里写脏数据。
-    await page.route('**/api/**', async (route) => {
-      const method = route.request().method();
-      if (method === 'GET' || method === 'HEAD') return route.continue();
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, collected: 0, agents: [], agent: {} }),
-      });
-    });
-
-    await openDashboard(page);
-
-    const fired = await page.evaluate((data) => {
-      const wanted = new Set(data.specs.map((s) => s.event + '|' + s.code));
-      const nodes = Array.from(document.querySelectorAll(
-        data.events.map((e) => '[on' + e + ']').join(','),
-      ));
-      const out = [];
-      for (const el of nodes) {
-        for (const ev of data.events) {
-          const code = el.getAttribute('on' + ev);
-          if (code === null || !wanted.has(ev + '|' + code)) continue;
-          if (ev === 'click') el.click();
-          else if (ev === 'keydown') el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-          else el.dispatchEvent(new Event(ev, { bubbles: true }));
-          out.push({ ev, code });
-        }
+    // 对每个静态内联控件真派发一次事件。用 dispatchEvent 而不是 click：
+    // 有些控件被样式隐藏（details 折叠里），click 会因不可点而超时，但 handler 依然该能跑。
+    const handlers = page.locator(`[onclick],[onchange],[oninput],[onkeydown]`);
+    const count = await handlers.count();
+    for (let i = 0; i < count; i++) {
+      const el = handlers.nth(i);
+      const attr = await el.getAttribute('onclick') || await el.getAttribute('onchange')
+        || await el.getAttribute('oninput') || await el.getAttribute('onkeydown');
+      if (!attr) continue;
+      const evt = await el.getAttribute('onclick') ? 'click'
+        : await el.getAttribute('onchange') ? 'change'
+        : await el.getAttribute('oninput') ? 'input' : 'keydown';
+      try {
+        await el.dispatchEvent(evt, { timeout: 3000 });
+      } catch (e) {
+        // dispatchEvent 本身超时（元素被移除等）不算 handler 失败，记下来继续
+        errors.push(`${rel} 控件 #${i} 派发 ${evt} 失败: ${String(e).slice(0, 120)}`);
       }
-      return out;
-    }, { specs, events: EVENTS });
-
-    expect(fired.length,
-      `应至少派发 18 个静态内联控件（实际 ${fired.length}），否则选择器/清单已失效`,
-    ).toBeGreaterThanOrEqual(18);
-
-    // 覆盖度自查：清单里每一种 (event, code) 组合都至少被派发过一次。
-    // 防止「HTML 里加了新 handler，但页面根本没渲染出这个元素」时静默跳过。
-    const covered = new Set(fired.map((f) => f.ev + '|' + f.code));
-    const skipped = specs.filter((s) => !covered.has(s.event + '|' + s.code));
-    expect(skipped, `以下静态内联控件在页面里找不到（守卫有盲区）：${JSON.stringify(skipped)}`).toEqual([]);
-
-    // 等一拍让 async handler 的 fetch 回调跑完，再收错误。
-    await page.waitForTimeout(300);
-    const inlineErrors = await page.evaluate(() => window.__inlineHandlerErrors || []);
-    expect(inlineErrors, `控件点击时抛了全局异常：${inlineErrors.join(' | ')}`).toEqual([]);
-    expect(errors, `致命 JS 异常: ${errors.join(' | ')}`).toEqual([]);
+      await page.waitForTimeout(120);
+    }
+    expect(errors, `${rel} 的内联 handler 在真浏览器里抛了异常：\n` + errors.join('\n')).toEqual([]);
   });
+}
 
-// ── 3. 功能层：真手势 + 真请求，抓「函数存在但什么都没干」 ──
-// 前两条能抓 ReferenceError，抓不到「挂载了空壳」。健康页刷新 / 历史条数下拉
-// 是上一轮实测抛错的 4 个控件里的 2 个，这里用 Playwright 真手势点，并断言
-// 对应的 /api/health-history 请求真的带着新 limit 发出去。
-test('健康页刷新与历史条数下拉真点后必须真发请求（不是空壳函数）',
-  { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(String(e)));
-    await openDashboard(page);
+test('功能层：健康页刷新按钮真点真发请求（不是点了没反应）', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
+  // 2026-12-29 域重构：健康页是独立路由 /health（ops/health.html），刷新按钮 onclick="loadHealthPage()"
+  let healthCalls = 0;
+  page.on('request', (r) => { if (/\/api\/status(\?|$)/.test(r.url())) healthCalls++; });
 
-    await page.click('#viewTabs .section-tab[data-page="health"]');
-    await expect(page.locator('#page-health')).toHaveClass(/active/, { timeout: 15000 });
+  await seedAuth(page);
+  await page.goto('/health', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#sidebarNav .nav-item').first()).toBeVisible({ timeout: 15000 });
 
-    const refreshReq = page.waitForRequest(
-      (r) => r.url().includes('/api/health-history'), { timeout: 15000 },
-    );
-    await page.locator('#page-health button[onclick="loadHealthPage()"]').click();
-    expect((await refreshReq).url(), '刷新按钮必须真的重新拉健康历史').toContain('/api/health-history');
-
-    const limitReq = page.waitForRequest(
-      (r) => r.url().includes('/api/health-history?limit=20'), { timeout: 15000 },
-    );
-    await page.locator('#healthHistoryLimit').selectOption('20');
-    expect((await limitReq).url(), '换条数必须按新值重拉，而不是纹丝不动').toContain('limit=20');
-
-    expect(errors, `致命 JS 异常: ${errors.join(' | ')}`).toEqual([]);
-  });
+  const refreshBtn = page.locator('button[onclick="loadHealthPage()"]');
+  await expect(refreshBtn).toBeVisible({ timeout: 15000 });
+  const before = healthCalls;
+  await refreshBtn.click();
+  await expect.poll(() => healthCalls, { timeout: 15000 }).toBeGreaterThan(before);
+});

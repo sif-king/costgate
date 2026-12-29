@@ -79,9 +79,18 @@ function stripWholeLineComments(blocks) {
 }
 
 function listPages() {
-  return fs.readdirSync(PUBLIC)
-    .filter(f => f.endsWith('.html'))
-    .sort();
+  // 2026-12-29 域重构：页面迁入 ledger/behavior/config/ops 子目录，顶层已无 HTML。
+  // 必须递归收集（返回相对路径），否则本守卫跑空 = 假绿。
+  const out = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.html')) out.push(path.relative(PUBLIC, p));
+    }
+  };
+  walk(PUBLIC);
+  return out.sort();
 }
 
 test('横向守卫：public/ 下每个 .html 的每个 <script> 块都必须可解析', () => {

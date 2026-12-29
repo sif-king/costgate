@@ -130,13 +130,20 @@ describe('esc() — 前端页面源码契约', () => {
   // 契约随之改口径：页面**要么**自带完整实现，**要么**引用 MPKernel.esc；
   // 引用者不得再留第二份本地实现（留一份就留了一条分叉路）。
   // 光看源码文本已经不成立——真正的保证改成下面那组「真跑 kernel」的行为用例。
-  // 2026-12-29 域重构：页面已迁入 ledger/behavior/config/ops 四目录
-  const htmlFiles = [
-    'dashboard.html', 'ledger/floor.html', 'ops/sessions.html', 'ops/logs.html',
+  // 2026-12-29 域重构：页面已迁入 ledger/behavior/config/ops 四目录；
+  // 原 dashboard.html 拆分为 7 个壳页（业务逻辑在 views/*.js，页面内联不做 HTML 拼接），
+  // 壳页不要求页面级 esc，只要求引用 mp-kernel.js（视图层经它拿 esc/fetchJSON）。
+  const escPages = [
+    'ledger/floor.html', 'ops/sessions.html', 'ops/logs.html',
     'ops/knowledge.html', 'config/proxy.html', 'ops/skills.html',
   ];
+  const shellPages = [
+    'ledger/today.html', 'ledger/overview.html', 'ledger/cost.html',
+    'behavior/alerts.html', 'behavior/shadow.html',
+    'ops/health.html', 'ops/registry.html',
+  ];
 
-  test.each(htmlFiles)('%s 有可用的 esc（自带实现或引用 MPKernel）', (file) => {
+  test.each(escPages)('%s 有可用的 esc（自带实现或引用 MPKernel）', (file) => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', file), 'utf8');
     const m = src.match(/function\s+esc\s*\([^)]*\)\s*\{/);
     if (m) {
@@ -156,7 +163,7 @@ describe('esc() — 前端页面源码契约', () => {
     expect(src).toMatch(/(var|let|const)\s+esc\s*=\s*(window\.)?MPKernel\.esc\s*;/);
   });
 
-  test.each(htmlFiles)('%s 的 <script> 引了 mp-kernel.js（引用者必备）', (file) => {
+  test.each([...escPages, ...shellPages])('%s 的 <script> 引了 mp-kernel.js（引用者必备）', (file) => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', file), 'utf8');
     const ownImpl = /function\s+esc\s*\([^)]*\)\s*\{/.test(src);
     if (ownImpl) return; // 自己带实现的不要求引 kernel

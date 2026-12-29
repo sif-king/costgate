@@ -1057,7 +1057,7 @@ body::after {
           sessionStorage.setItem('auth_token', data.token);
           showSuccess(els.setupSuccess);
           setTimeout(function() {
-            window.location.href = 'dashboard.html';
+            window.location.href = '/dashboard';
           }, 1500);
         } else {
           showError(els.setupError, data.error || '设置失败，请重试。');
@@ -1105,7 +1105,7 @@ body::after {
         if (data.success) {
           recordAttempt(false);
           sessionStorage.setItem('auth_token', data.token);
-          window.location.href = 'dashboard.html';
+          window.location.href = '/dashboard';
         } else {
           recordAttempt(true);
           updateRateLimitDisplay();
@@ -1149,7 +1149,7 @@ body::after {
       // 以前这里照旧显示「登录」态，用户随手输的密码会被服务端当成「首启设密码」落盘，
       // 于是本机下次开面板就凭空多出一道登录门（2026-11-15 实测：密码文件里躺着 E2E 的测试密码）。
       if (data.loopbackBypass && !data.hasPassword) {
-        window.location.replace('/dashboard.html');
+        window.location.replace('/dashboard');
         return;
       }
       if (data.needsSetup) {

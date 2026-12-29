@@ -11,6 +11,15 @@ const { seedAuth } = require('./helpers/auth');
 
 // 统一壳页（带侧栏 .nav）；login/consent 是独立 overlay，不在此列（由 jest login/consent suite 覆盖）
 const shellPages = [
+  // 2026-12-29 域重构：dashboard 拆分为 7 个独立页面，全部纳入壳页渲染守卫
+  '/today',
+  '/overview',
+  '/cost',
+  '/alerts',
+  '/shadow',
+  '/health',
+  '/registry',
+  '/routing',
   '/dashboard',
   '/floor',
   '/logs',

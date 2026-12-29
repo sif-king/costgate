@@ -9,8 +9,12 @@
  *   ① 喂 mock 假数据（getMockStatus / generateMockLogs）
  *   ② 兜底成空数组（events:[] / agents:[] / sessions:[]）
  * 两者都让「读不到」长得像「没有」。本测试用一个最小 DOM stub 真实执行
- * dashboard.html / logs.html 的 script 块，断言读失败时界面显示的是
+ * 面板的取数函数，断言读失败时界面显示的是
  * 「读取失败」而不是假数据或空态。
+ *
+ * 2026-12-29 域重构：dashboard.html 已拆分为独立页面，取数函数都在视图模块
+ * （views/*.js）的 MPViews 公开面里。本测试不再依赖 dashboard.html 的内联脚本，
+ * 而是加载视图模块后直接从 sandbox 导出；logs.html 仍有内联逻辑，按子目录路径加载。
  *
  * 为什么不用 jsdom：manager 未装 jsdom，且不为一个测试往生产 node_modules 加依赖。
  * 这里只 stub 到被测函数真正会碰的属性（innerHTML / textContent / classList / style）。
@@ -109,20 +113,18 @@ const storageStub = {
   removeItem(k) { this._d.delete(k); }
 };
 
-// dashboard.html / logs.html 的 script 都是 `(function(){ 'use strict'; ... init(); })();`
-// 的 IIFE，且末尾会真的调 init()。直接 `new Function` 包住它拿不到内部函数，
-// 而且 init() 会在 stub DOM 上炸。所以：剥掉 init() 调用，在 IIFE 收尾前把内部函数
-// 挂到 window.__panel 上，再从外面取。
-// 注意区分两种形态：函数声明直接 shorthand；挂在 window 上的（window.collectAlerts = ...）
-// 必须写成 `collectAlerts: window.collectAlerts`，否则 shorthand 解析不到（ReferenceError）。
+// 2026-12-29 域重构：dashboard.html 已拆分为独立页面，取数函数都在视图模块的
+// MPViews 公开面里（headScripts 加载后即可用）。导出表改为点路径。
+// file=null 时不提取内联脚本，直接从 sandbox 导出；logs.html 仍有内联逻辑，
+// 走 extractScript + IIFE 注入（见 runPanel）。
 const PANEL_EXPORTS =
-  'fetchJSON: fetchJSON, showReadError: showReadError, loadHealthPage: loadHealthPage,' +
-  ' loadAlertsPage: loadAlertsPage, loadSessions: loadSessions, loadStatus: loadStatus,' +
-  ' loadVersion: loadVersion,' +
-  ' loadRegistryPage: loadRegistryPage, loadProviderHealth: loadProviderHealth,' +
-  ' loadCostPage: loadCostPage, loadWatchtower: loadWatchtower,' +
-  ' loadOnboarding: loadOnboarding,' +
-  ' collectAlerts: window.collectAlerts, abortSessionFromDashboard: window.abortSessionFromDashboard';
+  'fetchJSON: fetchJSON, showReadError: showReadError, ' +
+  'loadHealthPage: MPViews.health.load, loadAlertsPage: MPViews.alerts.load, ' +
+  'loadSessions: MPViews.sessions.load, loadStatus: MPViews.overview.loadStatus, ' +
+  'loadVersion: MPViews.overview.loadVersion, loadRegistryPage: MPViews.registry.load, ' +
+  'loadProviderHealth: MPViews.providerHealth.load, loadCostPage: MPViews.cost.loadPage, ' +
+  'loadWatchtower: MPViews.cost.loadWatchtower, loadOnboarding: MPViews.onboarding.load, ' +
+  'collectAlerts: collectAlerts, abortSessionFromDashboard: abortSessionFromDashboard';
 
 function extractScript(file) {
   const html = fs.readFileSync(path.join(PUBLIC, file), 'utf8');
@@ -132,94 +134,83 @@ function extractScript(file) {
 }
 
 function runPanel(file, fetchStub, exportList) {
-  let code = extractScript(file);
-  const names = exportList || PANEL_EXPORTS;
-  // 用 vm + 真 global 跑：面板里 `window.applyFilters = function(){}` 之后又裸调用
-  // `applyFilters()`——浏览器里 window 就是全局所以能解析，普通对象 window 不能
-  // （实测 ReferenceError: applyFilters is not defined）。把 window 设成 context 的
-  // globalThis，`window.X = f` 即 `globalThis.X = f`，两种调用形式都通。
-  const injected = '\n  window.__panel = {' + names + '};\n})();';
-  const before = code;
-  code = code.replace(/\n\s*init\(\);\s*\n\s*\}\)\(\);\s*$/, injected);
-  if (code === before) code = code.replace(/\}\)\(\);\s*$/, injected);
+  // file=null：dashboard 场景——视图模块加载后直接从 sandbox 导出（点路径回捞）。
+  // file 提供：logs.html 等仍有内联逻辑的页面——提取内联脚本 + IIFE 注入导出。
+  let code = '';
+  if (file) {
+    code = extractScript(file);
+    // 去掉 init(); 调用（会在 stub DOM 上炸），但保留函数定义
+    code = code.replace(/\binit\(\);/g, '');
+    // 在 IIFE 收尾 `})();` 前注入导出；找不到收尾就追加到末尾
+    const names = exportList || PANEL_EXPORTS;
+    const inject = '\nwindow.__panel = { ' + names + ' };\n})();';
+    const idx = code.lastIndexOf('})();');
+    if (idx !== -1) {
+      code = code.slice(0, idx) + inject + code.slice(idx + 5);
+    } else {
+      code += '\nwindow.__panel = { ' + names + ' };';
+    }
+  }
 
   const sandbox = {
-    document: documentStub,
-    console: console,
-    CustomEvent: function () { return { type: 'x' }; },
+    console,
+    fetch: fetchStub,
+    setTimeout: (fn) => { fn(); return 0; },
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+    requestAnimationFrame: (fn) => fn(),
     localStorage: storageStub,
     sessionStorage: storageStub,
+    document: documentStub,
+    matchMedia: () => ({ matches: false, addEventListener: () => {}, addListener: () => {} }),
     navigator: { userAgent: 'node-test' },
-    fetch: fetchStub,
+    location: { href: '' },
+    addEventListener: () => {},
     confirm: () => true,
     alert: () => {},
-    setTimeout: (f) => { try { f(); } catch (e) {} return 1; },
-    clearTimeout: () => {},
-    setInterval: () => 1,
-    clearInterval: () => {},
-    // states.js 在浏览器里先于页面脚本加载，把空态/错误态四件套挂在 window.MPStates。
-    // 面板（dashboard 的成本卡）现在用它渲染空态与错误态，测试不 stub 就会
-    // ReferenceError: MPStates is not defined —— 这是 2026-11-14 修掉的假失败之一。
-    MPStates: {
-      empty: function (o) { return '[empty]' + ((o && o.title) || ''); },
-      error: function (o) { return '[error]' + ((o && o.title) || '') + ((o && (o.message || o.error)) || ''); },
-      registerRetry: function () {}
-    }
+    BroadcastChannel: function () { return { onmessage: null, postMessage: () => {}, close: () => {} }; }
   };
-  // window 必须指向 sandbox 自身，且 location 可写（面板会 window.location.href = ...）
   sandbox.window = sandbox;
-  sandbox.location = { href: '' };
   vm.createContext(sandbox);
-  // 2026-11-15：按 dashboard.html <head> 的**真实顺序**加载共享件与视图模块。
-  // 之前这里只跑 mp-kernel.js + views/alerts.js，并写着「MPShell 在 IIFE 末尾挂载，
-  // 页面脚本跑完就有了」——抽 registry / 把 MPShell 归位到 mp-shell.js 之后，
-  // 那句话过期了：页面薄包装里的 `window.MPShell.showLoading()` 会在沙箱里
-  // TypeError，registry 读失败用例也因为实现在外链模块里而测不到（假红 5 条）。
-  // 判据：沙箱的加载顺序必须和浏览器一致，否则测的是另一套装配方式。
+
+  // 加载外链模块（与页面 <script src> 顺序一致）
   const headScripts = [
     'mp-kernel.js',
     'mp-shell.js',
-    // 2.3b 第六片（2026-11-15）：代理配置只读仓 / reasonText / Provider 隔离渲染
-    // 归位到 mp-shared.js，views/health.js 加载时即取 global.MPShared。
     'mp-shared.js',
     'views/shadow.js',
     'views/alerts.js',
     'views/today.js',
     'views/registry.js',
-    // 2.3b 第五片（2026-11-15）：成本页 / 周报 / 账本 Hero 搬到 views/cost.js。
-    // 与 browser 同序——迟一步，页面薄包装就只剩 console.error 分支。
     'views/cost.js',
     'views/health.js',
-    // 2.3b 第七片（2026-11-15）：概览取数 / 首屏渲染 / 启停搬到 views/overview.js。
-    // 页面 loadStatus / loadVersion 只是薄包装 ⇒ 这个文件不进沙箱，
-    // 下面「读失败不许喂 mock 三代理」两条就测的是转发层而不是实现。
     'views/overview.js',
-    // 2.3b 第八片（2026-11-15）：首屏 onboarding 三步判定 / 关闭 / 复制搬到
-    // views/onboarding.js。下面三条 onboarding 用例走页面薄包装 loadOnboarding，
-    // 不加载它测到的只是 console.error 分支（旧版会「读失败但 body 空」假绿）。
     'views/onboarding.js',
-    // 2.3b 第九片（2026-11-15）：运行中任务卡 / Provider 隔离卡也各自成模块。
-    // 下面「sessions 读失败」「loadProviderHealth 不说所有 Provider 健康」
-    // 两条用例走页面薄包装，不加载这两个文件就只测到 console.error 分支。
-    'views/sessions.js',
     'views/provider-health.js',
+    'views/sessions.js',
+    'states.js'
   ];
   for (const rel of headScripts) {
     vm.runInContext(fs.readFileSync(path.join(PUBLIC, rel), 'utf8'), sandbox, { filename: rel });
   }
-  vm.runInContext(code, sandbox, { filename: file });
-  // 注入兜底：logs.html 把函数挂在 window 上（window.loadLogs = function(){}），
-  // 且它的 IIFE 收尾形态与 dashboard 不同，上面两条正则都匹配不到 →
-  // __panel 为 undefined，三个日志用例因此常年报 "reading 'loadLogs'"。
-  // 这里按导出表从 window/global 回捞一次，保证两种写法都能被测到。
-  if (!sandbox.__panel && names) {
+
+  // 内联脚本（仅 logs.html 等仍有内联逻辑的页面；dashboard 场景 file=null 跳过）
+  if (code) {
+    vm.runInContext(code, sandbox, { filename: file });
+  }
+
+  // __panel 兜底：内联注入没挂上时（视图模块场景 / IIFE 结构不同），
+  // 按导出表从 sandbox 回捞一次，支持点路径（MPViews.overview.loadStatus）与裸名。
+  if (!sandbox.__panel) {
+    const names = exportList || PANEL_EXPORTS;
     const obj = {};
     names.split(',').forEach(function (pair) {
       const parts = pair.split(':');
       const key = (parts[0] || '').trim();
       const expr = (parts[1] || '').trim() || key;
-      const name = expr.replace(/^window\./, '').trim();
-      if (typeof sandbox[name] === 'function') obj[key] = sandbox[name];
+      const val = expr.split('.').reduce((o, k) => (o ? o[k] : undefined), sandbox);
+      if (typeof val === 'function') obj[key] = val;
     });
     sandbox.__panel = obj;
   }
@@ -234,7 +225,7 @@ async function settle() {
 }
 
 function runLogsPanel(fetchStub, retExpr) {
-  return runPanel('logs.html', fetchStub, retExpr);
+  return runPanel('ops/logs.html', fetchStub, retExpr);
 }
 
 // ===== fetch stub：按路由决定返回什么 =====
@@ -279,7 +270,7 @@ test('health 页：/api/status 500 → 显示「读取失败」，不出 pid 123
     { match: /\/api\/provider-health/, response: () => ({ ok: true, status: 200, json: async () => ({ isolated: [], isolateEnabled: true }) }) },
     { match: /\/api\/health-history/, response: () => ({ ok: true, status: 200, json: async () => ({ history: [] }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadHealthPage();
   await settle();
   const html = getEl('healthProxyList').innerHTML;
@@ -296,7 +287,7 @@ test('health 页：provider-health 500 → 不说「所有 Provider 健康」', 
     { match: /\/api\/provider-health/, response: () => ({ ok: false, status: 503, json: async () => ({ error: 'provider 探测超时' }) }) },
     { match: /\/api\/health-history/, response: () => ({ ok: true, status: 200, json: async () => ({ history: [] }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadHealthPage();
   await settle();
   const html = getEl('healthPagePhList').innerHTML;
@@ -312,7 +303,7 @@ test('总览 loadProviderHealth：provider-health 500 → 不说「所有 Provid
   const fetchStub = makeFetch([
     { match: /\/api\/provider-health/, response: () => ({ ok: false, status: 503, json: async () => ({ error: 'provider 探测超时' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadProviderHealth();
   await settle();
   const html = getEl('phList').innerHTML;
@@ -329,7 +320,7 @@ test('alerts 页：/api/alert 500 → 显示「读取失败」，不说「暂无
     { match: /\/api\/alert\/config/, response: () => ({ ok: true, status: 200, json: async () => ({ gateOpen: true }) }) },
     { match: /\/api\/alert/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '告警存储损坏' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadAlertsPage();
   await settle();
   const html = getEl('alertList').innerHTML;
@@ -344,7 +335,7 @@ test('alerts 页：/api/alert/config 500 → 门控显示「读取失败」而�
     { match: /\/api\/alert\/config/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '配置读不到' }) }) },
     { match: /\/api\/alert/, response: () => ({ ok: true, status: 200, json: async () => ({ events: [], count: 0 }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadAlertsPage();
   await settle();
   const gate = getEl('alertGateStatus').innerHTML;
@@ -357,7 +348,7 @@ test('sessions 页：读失败 → 显示读取失败（过去是静默 catch，
   const fetchStub = makeFetch([
     { match: /\/api\/sessions\/running/, response: () => ({ ok: false, status: 500, json: async () => ({ error: 'session store 锁冲突' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadSessions();
   await settle();
   // 2026-11-14：断言目标从 sessionsListFull 改成 sessionsList。
@@ -376,7 +367,7 @@ test('registry 页：读失败 → 显示读取失败，不说「暂无 Agent」
   const fetchStub = makeFetch([
     { match: /\/api\/registry\/agents/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '注册表文件被占用' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadRegistryPage();
   await settle();
   const html = getEl('registryGrid').innerHTML;
@@ -390,7 +381,7 @@ test('总览 loadStatus：读失败 → 不喂 mock 三代理', async () => {
   const fetchStub = makeFetch([
     { match: /\/api\/status/, response: () => ({ ok: false, status: 500, json: async () => ({ error: 'status 挂了' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadStatus();
   await settle();
   // proxyStatus 应保持为空，且面板任何位置都不该出现 mock 的 pid / uptime
@@ -406,7 +397,7 @@ test('loadVersion：读失败 → 版本显示「读取失败」，不显示假 
   const fetchStub = makeFetch([
     { match: /\/api\/version/, response: () => ({ ok: false, status: 500, json: async () => ({ error: 'version 挂了' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadVersion();
   await settle();
   const html = getEl('versionInfo').innerHTML;
@@ -423,7 +414,7 @@ test('写操作 collectAlerts：后端 200 但 ok:false → 有错误提示（�
     { match: /\/api\/alert\/config/, response: () => ({ ok: true, status: 200, json: async () => ({ gateOpen: false }) }) },
     { match: /\/api\/alert$/, response: () => ({ ok: true, status: 200, json: async () => ({ events: [], count: 0 }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.collectAlerts();
   await settle();
   // showToast 里 setTimeout 立即执行了，我们改为直接检查 DOM 里 toast 容器内容
@@ -438,7 +429,7 @@ test('写操作 abortSession：后端 200 但 ok:false → 有错误提示，不
   const fetchStub = makeFetch([
     { match: /\/api\/sessions\/.+\/abort/, response: () => ({ ok: true, status: 200, json: async () => ({ ok: false, error: '任务已结束' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.abortSessionFromDashboard('sess-1');
   await settle();
   if (!(true)) throw new Error('abortSessionFromDashboard 未抛异常');
@@ -449,7 +440,7 @@ test('logs 页：空日志 → 显示「暂无日志」，不生成假日志', a
   const fetchStub = makeFetch([
     { match: /\/api\/logs/, response: () => ({ ok: true, status: 200, json: async () => ({ logs: '' }) }) }
   ]);
-  const api = runPanel('logs.html', fetchStub, 'loadLogs: window.loadLogs');
+  const api = runPanel('ops/logs.html', fetchStub, 'loadLogs: window.loadLogs');
   api.loadLogs();
   await settle();
   const html = getEl('logViewer').innerHTML;
@@ -463,7 +454,7 @@ test('logs 页：读失败 → 显示「日志读取失败」，不生成假日�
   const fetchStub = makeFetch([
     { match: /\/api\/logs/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '日志文件被锁' }) }) }
   ]);
-  const api = runPanel('logs.html', fetchStub, 'loadLogs: window.loadLogs');
+  const api = runPanel('ops/logs.html', fetchStub, 'loadLogs: window.loadLogs');
   api.loadLogs();
   await settle();
   const html = getEl('logViewer').innerHTML;
@@ -477,7 +468,7 @@ test('logs 页 clearLogs：后端失败 → 不显示「日志已清除」', asy
   const fetchStub = makeFetch([
     { match: /\/api\/logs\/clear/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '清除失败' }) }) }
   ]);
-  const api = runPanel('logs.html', fetchStub, 'clearLogs: window.clearLogs');
+  const api = runPanel('ops/logs.html', fetchStub, 'clearLogs: window.clearLogs');
   api.clearLogs();
   await settle();
   const html = getEl('logViewer').innerHTML;
@@ -489,7 +480,7 @@ test('cost 页 watchtower：读失败 → 显示读取失败，不显示空账�
   const fetchStub = makeFetch([
     { match: /\/api\/cost\/watchtower/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '账本读取失败' }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadWatchtower();
   await settle();
   const html = getEl('watchtowerSummary').innerHTML;
@@ -509,7 +500,7 @@ test('alerts 页：403 alert-gate-closed（真实默认态）→ 显示「未开
         hint: 'PROXY_HEALTH_ALERT 未开启（默认 off）。开灰度：PROXY_HEALTH_ALERT=1 node server.js'
       }) }) }
   ]);
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadAlertsPage();
   await settle();
   const html = getEl('alertList').innerHTML;
@@ -524,7 +515,7 @@ test('logs 页：读失败时带出后端 error 而非只说 HTTP 500', async ()
   const fetchStub = makeFetch([
     { match: /\/api\/logs/, response: () => ({ ok: false, status: 500, json: async () => ({ error: '日志文件被锁' }) }) }
   ]);
-  const api = runPanel('logs.html', fetchStub, 'loadLogs: window.loadLogs');
+  const api = runPanel('ops/logs.html', fetchStub, 'loadLogs: window.loadLogs');
   api.loadLogs();
   await settle();
   const html = getEl('logViewer').innerHTML;
@@ -542,7 +533,7 @@ test('onboarding：/api/readyz 读失败 → 显示「读不到」+ 重试，绝
   const fetchStub = makeFetch([
     { match: /\/api\/readyz/, response: () => ({ ok: false, status: 500, json: async () => ({ error: 'readyz 挂了' }) }) }
   ], { ok: true });
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadOnboarding();
   await settle();
   const body = getEl('onboardingBody').innerHTML;
@@ -564,7 +555,7 @@ test('onboarding：全没跑（配了但 0 在跑）→ 明说「这不是故障
           details: [{ name: 'codex', reachable: false, reason: 'ECONNREFUSED' }] } }) }) },
     { match: /\/api\/cost\/watchtower/, response: () => ({ ok: true, status: 200, json: async () => ({ spend: { requestCount: 0 } }) }) }
   ], { ok: true });
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadOnboarding();
   await settle();
   const body = getEl('onboardingBody').innerHTML;
@@ -582,7 +573,7 @@ test('onboarding：已发过请求 → 收成一行「已跑通 N 笔」，不�
         status: 'ready', proxies: { total: 3, reachable: 3, down: 0, details: [] } }) }) },
     { match: /\/api\/cost\/watchtower/, response: () => ({ ok: true, status: 200, json: async () => ({ spend: { requestCount: 12 } }) }) }
   ], { ok: true });
-  const api = runPanel('dashboard.html', fetchStub);
+  const api = runPanel(null, fetchStub);
   api.loadOnboarding();
   await settle();
   const body = getEl('onboardingBody').innerHTML;
@@ -591,5 +582,3 @@ test('onboarding：已发过请求 → 收成一行「已跑通 N 笔」，不�
   // 已跑通时「不再提示」按钮隐藏（整卡收小，不打扰老用户）。
   if (getEl('onboardingDismiss').style.display !== 'none') throw new Error('已跑通应隐藏「不再提示」');
 });
-
-

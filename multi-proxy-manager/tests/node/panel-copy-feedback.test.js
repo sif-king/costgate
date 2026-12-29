@@ -30,7 +30,7 @@ const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const NEEDLE = 'navigator.clipboard.writeText(';
 
 // 允许直接调 writeText 的例外（新增必须在此登记并说明理由）
-const ALLOWED = new Set(['mp-kernel.js', 'login.html']);
+const ALLOWED = new Set(['mp-kernel.js', 'config/login.html']);
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -66,7 +66,7 @@ test('kernel.copyText 必须接住拒绝并导出', () => {
 });
 
 test('login.html（不加载 kernel）的复制调用必须自带拒绝分支', () => {
-  const login = fs.readFileSync(path.join(PUBLIC, 'login.html'), 'utf8');
+  const login = fs.readFileSync(path.join(PUBLIC, 'config', 'login.html'), 'utf8');
   const idx = login.indexOf(NEEDLE);
   assert.ok(idx > 0, 'login.html 里没有 writeText 调用，守卫前提失效（核对该页是否已改用 kernel）');
   const tail = login.slice(idx, idx + 400);

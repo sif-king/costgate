@@ -34,12 +34,9 @@ test('剪贴板被拒时复制按钮必须报失败并给出可手抄的内容�
   });
 
   await seedAuth(page);
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+  // 2026-12-29 域重构：统一入口卡在独立概览页 /overview（原 dashboard 页内 tab 已退役）
+  await page.goto('/overview', { waitUntil: 'domcontentloaded' });
   await expect(page, '不应被踢到登录页').not.toHaveURL(/\/login/, { timeout: 15000 });
-
-  // 默认视图是「今天」，统一入口卡在总览页 —— 先切过去，否则按钮不可见。
-  await page.click('#viewTabs .section-tab[data-page="dashboard"]');
-  await expect(page.locator('#page-dashboard')).toHaveClass(/active/, { timeout: 15000 });
 
   // 2026-11-28 首屏降噪（204d356）：统一接入 Hero 收进了折叠区
   // <details class="ov-more">（接入方式与版本信息），点 summary 展开后按钮才可见。

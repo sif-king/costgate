@@ -2,40 +2,29 @@
 // Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md).
 // This file is part of the costgate project.
 
-'use strict';
-
-// 自动刷新调度归属（2026-11-15，2.3b 收口后第一片「壳」）
-//
-// 为什么要这条静态守卫：运行态由 e2e/auto-refresh.spec.js 守着，但那条要起真浏览器、
-// 只跑在 tier0 闸门；而这一个 bug 的形态是「多了一个 clearInterval / 少了一次 apply」
-// 这种一行之差的写法回潮，静态能秒判。两者不是重复：E2E 证明「用户看到的是对的」，
-// 这里证明「没人把生命周期重新拆成两家」。
-//
-// 被守的那次事故（真跑量到的）：
-//   switchPage 里写着「离开概览就 clearInterval」，但回来时没人重建 ⇒ 点一次别的 tab
-//   再回来，自动刷新永久死掉，开关还画着 ON，数字只是停住不动。
-//   同族的另外两个：拨开关关掉不落盘（刷新页面又自己开）；存进去的间隔不在选项里
-//   ⇒ parseInt('') = NaN ⇒ setInterval(fn, NaN) 被当成 0 ⇒ 实测 1.5 秒 212 次请求。
-//
-// 判据全部落在**代码**上（不是散文）：先按行剥注释，再断言结构与调用。
-// D-018 / D-022 两个方向的教训都吃过：散文既能满足判据，也能弄红判据。
+/**
+ * 自动刷新调度守卫（2026-12-29 域重构后更新）
+ *
+ * 原载体是 dashboard.html 的内联脚本；域重构后自动刷新搬进 views/overview.js
+ * （概览页是独立页面，刷新只剩一套取数）。本测试从「页面内联脚本」改为
+ * 「视图模块源码」，判据不变——它们都是被真 bug 换来的：
+ *   ① 定时器建与清只在 applyRefreshInterval 一处（两家各管生命周期必出「清掉没人重建」）；
+ *   ② 合法档位只认 <select> 真实选项，不写死数组（写死会在改选项时过期 → NaN → 请求风暴）；
+ *   ③ 「间隔 0」与「开关关」是同一条状态（一处状态两种表示，不许自相矛盾）；
+ *   ④ 控件绑 change 不绑 click（键盘/读屏触发 change，click 绑法会漏）。
+ */
 const fs = require('fs');
 const path = require('path');
+const assert = require('assert');
 const { test } = require('node:test');
-const assert = require('node:assert');
 
-const PAGE = path.join(__dirname, '..', '..', 'public', 'dashboard.html');
+const PUBLIC = path.join(__dirname, '..', '..', 'public');
+const PAGE = path.join(PUBLIC, 'views', 'overview.js');
 
-// 按行过滤（只丢纯注释行，不跨行）：D-022 那次用整段正则剥 /* */，被页面里一处
-// 不平衡的 /* 吞掉了后半页 JS（89k→49k），于是「不许出现 X」在真注入之后仍然通过。
 function stripCommentLines(src) {
   return src
     .split('\n')
-    .filter((line) => {
-      const t = line.trim();
-      if (t.startsWith('//') || t.startsWith('/*') || t.startsWith('*')) return false;
-      return true;
-    })
+    .filter((line) => !/^\s*\/\//.test(line))
     .join('\n');
 }
 
@@ -57,19 +46,9 @@ function functionBody(code, name) {
   return null;
 }
 
-// 只取页面自己的内联脚本：外链模块（mp-kernel / views/*）本来就不该碰壳调度。
-function inlineScript(html) {
-  const out = [];
-  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
-  let m;
-  while ((m = re.exec(html)) !== null) out.push(m[1]);
-  return out.join('\n');
-}
+const code = stripCommentLines(fs.readFileSync(PAGE, 'utf8'));
 
-const html = fs.readFileSync(PAGE, 'utf8');
-const code = stripCommentLines(inlineScript(html));
-
-test('定时器的建与清只在 applyRefreshInterval 一处（壳里不许出现第二个调度者）', () => {
+test('定时器的建与清只在 applyRefreshInterval 一处（视图里不许出现第二个调度者）', () => {
   const body = functionBody(code, 'applyRefreshInterval');
   assert.ok(body, 'applyRefreshInterval 不见了：调度入口被改名或删除，本判据与 E2E 同时失效');
   assert.match(body, /setInterval\(/, 'applyRefreshInterval 不再建定时器（那刷新是谁在管？）');
@@ -77,17 +56,19 @@ test('定时器的建与清只在 applyRefreshInterval 一处（壳里不许出�
 
   const creates = (code.match(/setInterval\(/g) || []).length;
   assert.strictEqual(creates, 1,
-    `页面内联脚本里出现了 ${creates} 处 setInterval：调度只许有一个出口，`
+    `视图模块里出现了 ${creates} 处 setInterval：调度只许有一个出口，`
     + '多出来的那处就是「两家各管一段生命周期」，早晚出现清掉没人重建');
 });
 
-test('switchPage 不许再碰定时器（离开页只该停刷，不该把调度者一起杀掉）', () => {
-  const body = functionBody(code, 'switchPage');
-  assert.ok(body, 'switchPage 不见了：SPA 分支表被改名或删除');
-  assert.ok(!body.includes('__statusInterval'),
-    'switchPage 又碰 __statusInterval 了 —— 这正是那次「点一次别的 tab 再回来就不刷了」的写法。'
-    + '切页只管切页，刷哪一屏由 refreshTick 看活动页决定');
-  assert.ok(!/clearInterval\s*\(/.test(body), 'switchPage 里出现 clearInterval：调度者又变成两家了');
+test('refreshTick 只刷概览取数（代理状态 + 版本 + Provider 失败记录）', () => {
+  const body = functionBody(code, 'refreshTick');
+  assert.ok(body, 'refreshTick 不见了：刷新内容被删，定时器空转');
+  assert.match(body, /loadStatus\(/, 'refreshTick 不再刷代理状态');
+  assert.match(body, /loadVersion\(/, 'refreshTick 不再刷版本');
+  // 域重构后概览页是独立页面，SPA 的 .page.active 分支已不存在；
+  // 若有人把 switchPage 式分支塞回来，说明又在往页面里堆 SPA 逻辑。
+  assert.ok(!body.includes('.page.active'),
+    'refreshTick 又出现 .page.active 分支：域重构后页面是独立的，不该再猜「当前哪一屏」');
 });
 
 test('关/开必须落盘，且「开关」与「关闭档」是同一条状态', () => {
@@ -113,7 +94,33 @@ test('合法档位来自 <select> 的选项，不是写死的数组', () => {
   assert.match(body, /\.options/, '合法档位不再从 select.options 读 —— 写死数组会在下次改选项时悄悄过期，'
     + '旧值变非法 ⇒ select.value 变空串 ⇒ parseInt(\'\') = NaN ⇒ setInterval(fn, NaN) 被当成 0 延迟 ⇒ 请求风暴');
 
-  // 页面上不该出现「把档位写死成常量表」的写法（[5,10,30,60] / [5, 10, 30, 60]）。
+  // 视图里不该出现「把档位写死成常量表」的写法（[5,10,30,60] / [5, 10, 30, 60]）。
   assert.ok(!/\[\s*5\s*,\s*10\s*,\s*30\s*,\s*60\s*\]/.test(code),
-    '页面里出现了写死的档位数组 [5,10,30,60]：档位真源应是 DOM 选项，两处各说一套必然漂移');
+    '视图里出现了写死的档位数组 [5,10,30,60]：档位真源应是 DOM 选项，两处各说一套必然漂移');
+});
+
+test('调度入口 load 存在且接上自动刷新（缺了它页面打开后不取数、控件无人绑）', () => {
+  const body = functionBody(code, 'load');
+  assert.ok(body, 'load 不见了：页面入口被删，概览页打开后不会取数');
+  assert.match(body, /initAutoRefresh\(/, 'load 不再初始化自动刷新：控件是死的');
+  assert.match(body, /loadStatus\(/, 'load 不再加载代理状态');
+  assert.match(body, /loadVersion\(/, 'load 不再加载版本');
+});
+
+test('toggle / select 绑 change，不绑 click（键盘与读屏触发的是 change）', () => {
+  const body = functionBody(code, 'initAutoRefresh');
+  assert.ok(body, 'initAutoRefresh 不见了：控件绑定被删');
+  const changeCount = (body.match(/addEventListener\('change'/g) || []).length;
+  assert.ok(changeCount >= 2,
+    `initAutoRefresh 里 change 绑定只有 ${changeCount} 处：toggle 与 select 都必须绑 change`);
+  assert.ok(!/addEventListener\('click'/.test(body),
+    'initAutoRefresh 出现 click 绑定：键盘/读屏触发的是 change，click 绑法会漏');
+});
+
+test('控件同步方向：状态 → UI（不许把控件值当存储读）', () => {
+  const body = functionBody(code, 'applyRefreshInterval');
+  assert.ok(body, 'applyRefreshInterval 不见了');
+  // UI 同步必须是「写控件」（sel.value = / toggle.checked =），不是「读控件当状态」
+  assert.match(body, /sel\.value\s*=/, 'applyRefreshInterval 不再把状态写回 select（UI 与存储会脱节）');
+  assert.match(body, /toggle\.checked\s*=/, 'applyRefreshInterval 不再把状态写回 toggle');
 });

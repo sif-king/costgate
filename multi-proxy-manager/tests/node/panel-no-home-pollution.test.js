@@ -87,11 +87,11 @@ test('回环 + 无密码时，登录端点 400 且不落盘密码（真跑路由
 });
 
 test('登录页：回环 + 无密码必须直跳面板，不渲染表单', () => {
-  const login = read(path.join(MANAGER, 'public', 'login.html'));
+  const login = read(path.join(MANAGER, 'public', 'config', 'login.html'));
   // 判据落在会执行的分支上：这条 if 的条件表达式本身就是行为，散文注释满足不了。
   assert.match(login, /if\s*\(\s*data\.loopbackBypass\s*&&\s*!data\.hasPassword\s*\)/,
     'login.html 少了「回环且无密码 → 直接进面板」的分支');
-  assert.match(login, /location\.replace\(\s*['"]\/dashboard\.html['"]\s*\)/,
+  assert.match(login, /location\.replace\(\s*['"]\/dashboard['"]\s*\)/,
     'login.html 的回环分支必须真的跳转（只判断不跳 = 用户仍面对空表单）');
 });
 

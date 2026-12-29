@@ -1025,3 +1025,14 @@ body {
   height: 100%;
   display: block;
 }
+
+/* ============================================
+   Reduced Motion（2026-12-29 域重构收口：原 dashboard.html 内联，
+   现归设计系统层，全站生效——动画敏感用户不被 spinner/过渡骚扰）
+   ============================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -364,6 +364,111 @@
       });
   }
 
+  // ===== 自动刷新（2026-12-29 域重构：原 dashboard.html 内联，随概览页迁移）=====
+  // 与旧实现同构，保留全部防退化判据：
+  //   ① 合法档位只认 <select> 真实选项，不写死 [5,10,30,60]（写死会在改选项时过期 → NaN → 请求风暴）；
+  //   ② 「间隔 0」与「开关关」是同一条状态（一处状态两种表示，不许自相矛盾）；
+  //   ③ 定时器建与清只在 applyRefreshInterval 一处（两家各管生命周期必出「清掉没人重建」）。
+  // 与旧实现的差异：SPA 的 refreshTick 按 .page.active 分支刷新已不需要——概览页是独立页面，
+  // 刷新只剩一套取数：代理状态 + 版本 + Provider 失败记录。
+  // 定时器句柄用 window.__statusInterval（e2e 探针，见 applyRefreshInterval）。
+  var REFRESH_INTERVAL_KEY = 'autoRefreshInterval';
+  var REFRESH_ENABLED_KEY = 'autoRefreshEnabled';
+  var REFRESH_DEFAULT_INTERVAL = 10;
+
+  function refreshIntervals() {
+    var sel = document.getElementById('autoRefreshInterval');
+    var out = [];
+    if (sel && sel.options) {
+      for (var i = 0; i < sel.options.length; i++) {
+        var v = parseInt(sel.options[i].value, 10);
+        if (!isNaN(v)) out.push(v);
+      }
+    }
+    return out.length ? out : [REFRESH_DEFAULT_INTERVAL];
+  }
+
+  function readRefreshState() {
+    var allowed = refreshIntervals();
+    var interval = NaN;
+    var enabled = true;
+    try {
+      interval = parseInt(localStorage.getItem(REFRESH_INTERVAL_KEY), 10);
+      var rawEnabled = localStorage.getItem(REFRESH_ENABLED_KEY);
+      // 升级前只存了间隔、没有开关这个键：缺省按「开」，与升级前行为一致。
+      if (rawEnabled !== null) enabled = rawEnabled === '1';
+    } catch (e) { /* 隐私模式下 localStorage 会抛：按默认值走，不因为读不到存储就不刷新 */ }
+    if (isNaN(interval) || allowed.indexOf(interval) === -1) interval = REFRESH_DEFAULT_INTERVAL;
+    // 间隔 0 = 「关闭」这一档的语义，与开关同义：一处状态，两种表示。
+    if (interval === 0) enabled = false;
+    return { enabled: enabled, interval: interval };
+  }
+
+  function saveRefreshState(patch) {
+    var next = readRefreshState();
+    patch = patch || {};
+    if (patch.interval !== undefined) {
+      var v = parseInt(patch.interval, 10);
+      next.interval = isNaN(v) ? REFRESH_DEFAULT_INTERVAL : v;
+      // 选「关闭」这一档就是关；选别的档不擅自把开关打开。
+      if (next.interval <= 0) next.enabled = false;
+    } else if (patch.enabled !== undefined) {
+      next.enabled = !!patch.enabled;
+      // 从「关闭」档拨回开启时得给一个真能用的间隔（否则 0 秒 = 还是关）。
+      if (next.enabled && next.interval <= 0) next.interval = REFRESH_DEFAULT_INTERVAL;
+    }
+    try {
+      localStorage.setItem(REFRESH_INTERVAL_KEY, String(next.interval));
+      localStorage.setItem(REFRESH_ENABLED_KEY, next.enabled ? '1' : '0');
+    } catch (e) { /* 存不了就只在本次会话生效，但不能因此不刷新 */ }
+    return next;
+  }
+
+  function refreshTick() {
+    loadStatus();
+    loadVersion();
+    if (global.MPViews && global.MPViews.providerHealth) global.MPViews.providerHealth.load();
+  }
+
+  function applyRefreshInterval(patch) {
+    var state = saveRefreshState(patch);
+
+    // UI 是显示面，不许反过来当存储：把控件拨到状态上，而不是从控件里读状态。
+    var sel = document.getElementById('autoRefreshInterval');
+    if (sel && sel.value !== String(state.interval)) sel.value = String(state.interval);
+    var toggle = document.getElementById('autoRefreshToggle');
+    if (toggle) toggle.checked = state.enabled;
+
+    // 定时器句柄挂 window.__statusInterval：e2e（auto-refresh.spec.js）用它探针
+    // 「开关亮着就必须真在刷」。局部变量探针不到，这是跨进程/跨脚本的唯一观测口。
+    if (global.__statusInterval) { clearInterval(global.__statusInterval); global.__statusInterval = null; }
+    if (!state.enabled || state.interval <= 0) return;
+    global.__statusInterval = setInterval(refreshTick, state.interval * 1000);
+  }
+
+  function initAutoRefresh() {
+    var toggle = document.getElementById('autoRefreshToggle');
+    var sel = document.getElementById('autoRefreshInterval');
+    if (!toggle || !sel) return;
+    // 从存储恢复状态 + 同步 UI + 起定时器（applyRefreshInterval({}) = 只读不写）
+    applyRefreshInterval({});
+    // toggle/select 都绑 change（不是 click）：键盘/读屏触发 change，click 绑法会漏
+    toggle.addEventListener('change', function () {
+      applyRefreshInterval({ enabled: toggle.checked });
+    });
+    sel.addEventListener('change', function () {
+      applyRefreshInterval({ interval: parseInt(sel.value, 10) });
+    });
+  }
+
+  // ===== 页面入口（overview.html 的内联脚本调它；缺了它页面打开后不取数）=====
+  function load() {
+    loadStatus();
+    loadVersion();
+    checkProxyConflicts();
+    initAutoRefresh();
+  }
+
   // ===== 全局暴露（内联 handler 在全局作用域解析，见 D-017）=====
   // 概览卡里的 onclick="toggleProxy('name')" 是动态拼进 innerHTML 的，静态 HTML 里
   // 搜不到（panel-inline-handlers 守卫也只看静态属性），所以这一挂必须由生成处负责。
@@ -372,6 +477,7 @@
 
   global.MPViews = global.MPViews || {};
   global.MPViews.overview = {
+    load: load,
     loadStatus: loadStatus,
     loadVersion: loadVersion,
     checkProxyConflicts: checkProxyConflicts,
