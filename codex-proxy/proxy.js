@@ -262,6 +262,9 @@ let routingPolicy = null;
 // 三态（exact/degraded/open）的语义与快照字段说明见 budget-check.js 头注释。
 const budgetCheck = require('./budget-check');
 const BUDGET_GUARD_GATE = ['1', 'true', 'on', 'yes'].includes(String(process.env.PROXY_BUDGET_GUARD || '').toLowerCase());
+// N-2（2026-12-29）：上游限额信号采集门控（opt-in 默认关）。关 ⇒ 零上报，响应路径逐字不变。
+// 与 manager 侧 lib/limit-signal.js 的 gateOpen / gates.js 登记同一 env。
+const LIMIT_SIGNAL_GATE = ['1', 'true', 'on', 'yes'].includes(String(process.env.PROXY_LIMIT_SIGNAL || '').toLowerCase());
 
 function loadRoutingPolicy() {
   if (!ROUTING_POLICY_GATE) { routingPolicy = null; return; }
@@ -1100,10 +1103,15 @@ app.post('/v1/chat/completions', requireAuth, async (req, res) => {
       // Log the raw upstream error internally for debugging
       const err = await response.text();
       console.error(`Chat upstream error (status ${response.status}): ${err}`);
+      // N-2：限额信号上报（429 带 body 解析错误码）。fire-and-forget，门控关时零动作。
+      reportLimitSignal(provider, response, err);
       // Sanitize: never leak provider diagnostic details to the client
       if (!canWrite(res)) return;
       return res.status(response.status).json({ success: false, error: 'Upstream error', code: 'UPSTREAM_ERROR' });
     }
+
+    // N-2：成功响应的限额信号（只报 x-ratelimit 头，不读 body，不干扰流式）。
+    reportLimitSignal(provider, response, null);
 
     feedCircuit(provider, 'success');
 
@@ -1291,9 +1299,13 @@ app.post('/v1/responses', requireAuth, async (req, res) => {
       feedCircuit(provider, classifyUpstreamStatus(response.status));
       const err = await response.text();
       console.error(`[responses] upstream error (status ${response.status}): ${err.slice(0, 300)}`);
+      // N-2：限额信号上报（429 带 body）。fire-and-forget，门控关时零动作。
+      reportLimitSignal(provider, response, err);
       if (!canWrite(res)) return;
       return res.status(response.status).json({ success: false, error: 'Upstream error', code: 'UPSTREAM_ERROR' });
     }
+    // N-2：成功响应的限额信号（只报 x-ratelimit 头）。
+    reportLimitSignal(provider, response, null);
     feedCircuit(provider, 'success');
     const { outcome, acc } = await pipeUpstreamBytes(res, response, '[responses]', upstreamSignal);
     if (outcome === 'completed' && acc && !upstreamSignal.aborted) {
@@ -1412,6 +1424,48 @@ function reportUsage(raw, latencyMs, agent, model, providerName) {
   });
 }
 let reportWarned = false;
+
+// ===== N-2（2026-12-29）：上游限额信号上报（只读观测，不参与拦截）=====
+// 把上游响应里的官方限额信号报给 manager 的信号账（POST /api/limit-signals/report）。
+// 与 reportUsage 同一条红线：上报是**旁路**，fire-and-forget + 全 catch，manager 挂了 /
+// 格式认不出都不能让主路径失败或变慢。门控 LIMIT_SIGNAL_GATE 关 ⇒ 直接 return（零上报）。
+//
+// 只采官方一手信号（方案 §二已核实，别猜）：x-ratelimit-* 响应头 + 429 错误码。
+// 429 才读 body（解析错误码）；其它状态不读 body（省流量、不干扰流式转发）。
+function reportLimitSignal(provider, response, bodyText) {
+  if (!LIMIT_SIGNAL_GATE || !response) return;
+  const url = String(process.env.MANAGER_URL || 'http://127.0.0.1:18792').replace(/\/$/, '');
+  const agentToken = process.env.MANAGER_AGENT_TOKEN || process.env.PROXY_AUTH_TOKEN;
+  const headers = { 'content-type': 'application/json' };
+  if (agentToken) headers['x-agent-token'] = agentToken;
+  // 提取 x-ratelimit-* 头（大小写不敏感）。Headers.forEach 在 Node fetch 可用。
+  const rlHeaders = {};
+  try {
+    response.headers.forEach((v, k) => {
+      if (String(k).toLowerCase().startsWith('x-ratelimit')) rlHeaders[k] = v;
+    });
+  } catch (e) { /* headers 不可枚举就不报头，别拖累主路径 */ }
+  const payload = {
+    provider: (provider && provider.name) || 'unknown',
+    status: response.status,
+    headers: rlHeaders,
+  };
+  if (response.status === 429 && bodyText) {
+    try { payload.body = JSON.parse(bodyText); } catch (e) { /* body 非 JSON 就不带 */ }
+  }
+  fetch(`${url}/api/limit-signals/report`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  }).catch((e) => {
+    // 全 catch（不拖累主路径），但只警告一次——静默吞掉会让「上报没生效」变成玄学。
+    if (!limitSignalWarned) {
+      limitSignalWarned = true;
+      console.warn('[limit-signal] 上报 manager 失败（不影响主路径）:', (e && e.message) || e);
+    }
+  });
+}
+let limitSignalWarned = false;
 
 // ===== agent 维度检测（2026-10-11，dsh 成本采集）=====
 // codex-proxy 同时服务多个客户端（dsh / codex / cursor / hermes...），
@@ -1574,9 +1628,13 @@ app.post('/v1/messages', requireAuth, async (req, res) => {
       feedCircuit(provider, classifyUpstreamStatus(response.status));
       const err = await response.text();
       console.error(`[messages] upstream error (status ${response.status}): ${err.slice(0, 300)}`);
+      // N-2：限额信号上报（429 带 body）。fire-and-forget，门控关时零动作。
+      reportLimitSignal(provider, response, err);
       if (!canWrite(res)) return;
       return res.status(response.status).json({ success: false, error: 'Upstream error', code: 'UPSTREAM_ERROR' });
     }
+    // N-2：成功响应的限额信号（只报 x-ratelimit 头，不读 body）。
+    reportLimitSignal(provider, response, null);
     // 流走完再上报：把攒到的字节（非流式是整份 JSON、流式是 SSE 拼接文本）原样交给
     // manager 侧的 usage-probe 归一，这里不解析、不判 wire。
     // usage 藏在流末。客户端中途断开 ⇒ 这笔账「没跑完」⇒ 不上报：
