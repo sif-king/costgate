@@ -23,7 +23,7 @@ describe('Proxy Config Page', () => {
 
   describe('HTML Structure', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should serve the proxy-config HTML page', () => {
       expect(html).toBeDefined();
@@ -61,7 +61,7 @@ describe('Proxy Config Page', () => {
 
   describe('Tab System', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have tabs container', () => {
       expect(html).toContain('tabs-container');
@@ -112,7 +112,7 @@ describe('Proxy Config Page', () => {
 
   describe('Dynamic Tab Disable for Non-Cursor Proxies', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have providers tab button element', () => {
       expect(html).toContain('id="tab-providers-btn"');
@@ -139,7 +139,7 @@ describe('Proxy Config Page', () => {
 
   describe('Provider Tab - CRUD Operations', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have providers table', () => {
       expect(html).toContain('id="providersTable"');
@@ -210,7 +210,7 @@ describe('Proxy Config Page', () => {
 
   describe('Provider Key Visibility Toggle', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have toggleKeyVisibility function', () => {
       expect(html).toContain('function toggleKeyVisibility');
@@ -234,7 +234,7 @@ describe('Proxy Config Page', () => {
 
   describe('Model Switching', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have model select dropdown', () => {
       expect(html).toContain('id="modelSelect"');
@@ -277,7 +277,7 @@ describe('Proxy Config Page', () => {
 
   describe('Balance Display', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have balance grid container', () => {
       expect(html).toContain('id="balanceGrid"');
@@ -302,7 +302,7 @@ describe('Proxy Config Page', () => {
 
   describe('Switching History', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have history table', () => {
       expect(html).toContain('id="historyBody"');
@@ -340,7 +340,7 @@ describe('Proxy Config Page', () => {
 
   describe('Fetch Models Feature', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    beforeAll(() => { html = readHtml('config/proxy.html'); });
 
     it('should have fetchAndShowModels function', () => {
       expect(html).toContain('fetchAndShowModels');
@@ -414,9 +414,10 @@ describe('Proxy Config Page', () => {
     });
   });
 
-  describe('Routing Mode Selection', () => {
+  describe('Routing Mode Selection (2026-12-29 拆出到 behavior/routing.html)', () => {
     let html;
-    beforeAll(() => { html = readHtml('proxy-config.html'); });
+    // 路由模式已从 config/proxy.html 拆出到独立的 behavior/routing.html
+    beforeAll(() => { html = readHtml('behavior/routing.html'); });
 
     it('should have routing mode select', () => {
       expect(html).toContain('id="routingModeSelect"');

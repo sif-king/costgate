@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>costgate - 代理配置</title>
-<link rel="icon" href="./favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./colors_and_type.css">
-    <link rel="stylesheet" href="./shared-styles.css">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../colors_and_type.css">
+    <link rel="stylesheet" href="../shared-styles.css">
     <!-- 设计系统 v1.0（2026-10-16 迁移）：新 token + 新组件层；旧两 CSS 保留作别名桥；新层最后加载＝视觉默认 -->
-    <link rel="stylesheet" href="./tokens.css">
-    <link rel="stylesheet" href="./components.css">
-  <script src="./theme.js"></script>
-  <script src="./mp-kernel.js"></script>
-  <script src="./mp-auth.js"></script>
-  <link rel="stylesheet" href="./unify.css">
+    <link rel="stylesheet" href="../tokens.css">
+    <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <script src="../mp-auth.js"></script>
+  <link rel="stylesheet" href="../unify.css">
 </head>
 <style>
 /* ============================================
@@ -571,15 +571,7 @@
               <span class="info-label">当前模型</span>
               <span class="info-value" id="configCurrentModel">—</span>
             </div>
-            <div class="info-item" id="routingModeItem" style="display:none;">
-              <span class="info-label">路由模式</span>
-              <div class="select-wrapper">
-                <select id="routingModeSelect" onchange="changeRoutingMode(this.value)" class="form-select">
-                  <option value="failover" selected title="故障转移，主 Provider 失败自动切换到备用">Failover</option>
-                  <option value="round-robin" title="轮询分发请求">Round Robin</option>
-                </select>
-              </div>
-            </div>
+            <!-- 2026-12-29 域重构：路由模式拆出到 behavior/routing.html（属旅程②「改行为」） -->
           </div>
         </div>
       </div>
@@ -1162,7 +1154,7 @@
       fetchProxyConfigs();
       highlightActiveNav();
       setupDynamicTabs();
-      setupRoutingModeVisibility();
+      // 2026-12-29 域重构：setupRoutingModeVisibility 已移除（路由模式拆出到 behavior/routing.html）
 
       var tabName = getTabFromHash();
       var tabEl = document.querySelector('.section-tab[data-tab="' + tabName + '"]');
@@ -1215,18 +1207,7 @@
       }
     }
 
-    function setupRoutingModeVisibility() {
-      // Routing mode is only available for Cursor proxy
-      var routingItem = document.getElementById('routingModeItem');
-      var routingSelect = document.getElementById('routingModeSelect');
-      if (currentProxyName === 'cursor') {
-        if (routingItem) routingItem.style.display = '';
-        if (routingSelect) routingSelect.disabled = false;
-      } else {
-        if (routingItem) routingItem.style.display = 'none';
-        if (routingSelect) routingSelect.disabled = true;
-      }
-    }
+    // 2026-12-29 域重构：setupRoutingModeVisibility 已移除（路由模式拆出到 behavior/routing.html）
 
     function highlightActiveNav() {
       var items = document.querySelectorAll('.nav-item');
@@ -1382,10 +1363,7 @@
             }
           }
         }
-        if (s.routing_mode) {
-          var sel2 = document.getElementById('routingModeSelect');
-          if (sel2) sel2.value = s.routing_mode;
-        }
+        // 2026-12-29 域重构：routing_mode 读取已移除（路由模式拆出到 behavior/routing.html）
       } catch (e) {
         // 2026-10-24：原 catch {} 静默吞错——配置读失败时 modelSelect / 当前模型显示
         // 停在旧值或空白，用户无从得知。现改为显式报错：toast 提示 + 当前模型标「读取失败」。
@@ -2243,21 +2221,7 @@
       }
     }
 
-    async function changeRoutingMode(mode) {
-      try {
-        await fetchAdminApi('/settings', {
-          method: 'PUT',
-          body: JSON.stringify({ key: 'routing_mode', value: mode }),
-        });
-        showToast('路由模式已切换为 ' + mode, 'success');
-      } catch (e) {
-        // 2026-10-16：过去这里失败时也弹「路由模式已切换为 xxx」，只是把
-        // success 降成 info——**连错误字样都没有**。用户以为路由改了，
-        // 实际没改，然后发现请求还走老路由，完全对不上。现在如实报错。
-        showToast('切换路由模式失败: ' + (e.message || '未知错误'), 'error', 5000);
-        if (e.hint) showToast(e.hint, 'info', 6000);
-      }
-    }
+    // 2026-12-29 域重构：changeRoutingMode 已移除（路由模式拆出到 behavior/routing.html）
 
     // 实现已收到 mp-kernel.js（全站一套观感）。原先这份连图标都没有、时长 2500，
     // 与 dashboard / logs 的长相并不相同——这正是「长得像就以为是一件事」的陷阱。
@@ -2517,10 +2481,10 @@
       }
     });
   </script>
-    <script src="./icons.js"></script>
-<script src="./nav.js"></script>
-<script src="./states.js"></script>
-<script src="./gatebar.js"></script>
+    <script src="../icons.js"></script>
+<script src="../nav.js"></script>
+<script src="../states.js"></script>
+<script src="../gatebar.js"></script>
   <script>
     // 统一导航接管 #sidebarNav；代理名单容器与填充都在 nav.js 里（2026-11-29 收口），
     // 本页不再自己回填。#proxy=xxx 由 nav.js 读 URL 标 active（原来只有本页标得出来）。

@@ -242,7 +242,8 @@ app.use((req, res, next) => {
       // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回 dashboard.html（实测 <title>Dashboard</title>）。
       '/login': 'config/login.html',
       '/logs': 'ops/logs.html',
-      '/proxy-config': 'proxy-config.html',
+      '/proxy-config': 'config/proxy.html',
+      '/routing': 'behavior/routing.html',
       '/sessions': 'ops/sessions.html',
       '/knowledge': 'ops/knowledge.html',
       '/floor': 'ledger/floor.html',

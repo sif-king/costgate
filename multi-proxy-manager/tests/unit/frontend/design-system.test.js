@@ -505,7 +505,7 @@ describe('Design System', () => {
 
     it('should reference shared-styles.css in applicable pages', () => {
       // dashboard.html, ops/logs.html, proxy-config.html should reference it
-      ['dashboard.html', 'ops/logs.html', 'proxy-config.html'].forEach(name => {
+      ['dashboard.html', 'ops/logs.html', 'config/proxy.html'].forEach(name => {
         const content = fs.readFileSync(path.join(CSS_DIR, name), 'utf8');
         expect(content).toContain('shared-styles.css');
       });

@@ -61,7 +61,8 @@ describe('Dashboard Page', () => {
       expect(html).toContain('renderNav');      // 运行时注入调用
       expect(html).toContain('proxyConfigNames'); // 代理名单走动态真源（不再 .html 直链）
       var nav = fs.readFileSync(path.join(PUBLIC_DIR, 'nav.js'), 'utf8');
-      expect(nav).toContain("id: 'dashboard'"); // 真源覆盖：总览/日志/代理配置
+      // 2026-12-29 域重构：/dashboard 现在指向 ledger/overview.html，nav.js 的 id 从 'dashboard' 改为 'overview'
+      expect(nav).toContain("id: 'overview'"); // 真源覆盖：概览/日志/代理配置
       expect(nav).toContain("id: 'logs'");
       expect(nav).toContain("/proxy-config");   // 代理配置页路由（SPA，nav.js 单一真源）
     });

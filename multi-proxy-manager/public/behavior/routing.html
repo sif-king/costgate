@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 路由模式</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <script src="../mp-auth.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-subtitle { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; max-width: 600px; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .info-grid { display: flex; flex-direction: column; gap: 16px; }
+  .info-item { display: flex; align-items: center; gap: 12px; }
+  .info-label { font-size: 13px; color: var(--color-text-secondary); min-width: 80px; }
+  .form-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; flex: 1; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .notice { padding: 12px 16px; border-radius: 8px; background: var(--color-bg-secondary); border: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); margin-bottom: 20px; max-width: 600px; }
+  .notice code { background: var(--color-bg); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'routing'});}</script>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">路由模式</h1>
+      <p class="page-subtitle">控制请求在多个 Provider 之间的分发策略（仅 Cursor 代理支持）</p>
+    </div>
+
+    <div class="notice">
+      <b>说明：</b>路由模式仅对 <code>cursor</code> 代理生效。其他代理（codex / hermes 等）暂不支持多 Provider 路由，此设置对它们无影响。
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">当前路由模式</div>
+          <div class="hig-card-subtitle">切换后立即生效，影响后续请求的分发</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-label">路由模式</span>
+            <select id="routingModeSelect" class="form-select" onchange="changeRoutingMode(this.value)">
+              <option value="failover" selected title="故障转移，主 Provider 失败自动切换到备用">Failover（故障转移）</option>
+              <option value="round-robin" title="轮询分发请求">Round Robin（轮询）</option>
+            </select>
+          </div>
+          <div class="info-item">
+            <span class="info-label">当前代理</span>
+            <span id="currentProxyDisplay" style="font-size:13px;font-weight:600;">cursor</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">模式说明</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div style="font-size:13px;line-height:1.8;color:var(--color-text-secondary);">
+          <p style="margin:0 0 12px 0;"><b>Failover（故障转移）：</b>默认模式。请求始终发给主 Provider，只有当主 Provider 失败时才切换到备用 Provider。适合有明确主备关系的场景。</p>
+          <p style="margin:0;"><b>Round Robin（轮询）：</b>请求轮流发给各个健康的 Provider，实现负载均衡。适合多个 Provider 能力相当、需要分摊流量的场景。</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../icons.js"></script>
+<script src="../nav.js"></script>
+<script src="../states.js"></script>
+<script src="../gatebar.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  var CURRENT_PROXY = 'cursor'; // 路由模式仅对 cursor 代理生效
+
+  async function fetchAdminApi(path, options = {}) {
+    const prefix = '/api';
+    const fwdUrl = '/api/' + CURRENT_PROXY + prefix + path;
+    const headers = { 'Content-Type': 'application/json' };
+    const token = sessionStorage.getItem('auth_token');
+    if (token) headers['x-auth-token'] = token;
+
+    let res;
+    try {
+      res = await fetch(fwdUrl, { headers, ...options });
+    } catch (e) {
+      const err = new Error('无法连接管理端（' + e.message + '）');
+      err.networkError = true;
+      throw err;
+    }
+    let body = null;
+    try { body = await res.json(); } catch (_) { body = null; }
+    if (!res.ok) {
+      const err = new Error((body && (body.error || body.message)) || ('HTTP ' + res.status));
+      err.httpStatus = res.status;
+      if (body && body.hint) err.hint = body.hint;
+      throw err;
+    }
+    return body;
+  }
+
+  async function loadRoutingMode() {
+    try {
+      const s = await fetchAdminApi('/config');
+      if (s && s.routing_mode) {
+        var sel = document.getElementById('routingModeSelect');
+        if (sel) sel.value = s.routing_mode;
+      }
+    } catch (e) {
+      console.error('[routing] loadRoutingMode failed:', e);
+      MPKernel.showToast('读取路由模式失败：' + ((e && e.message) || '未知错误'), 'error', 5000);
+    }
+  }
+
+  window.changeRoutingMode = async function(mode) {
+    try {
+      await fetchAdminApi('/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ key: 'routing_mode', value: mode }),
+      });
+      MPKernel.showToast('路由模式已切换为 ' + mode, 'success');
+    } catch (e) {
+      MPKernel.showToast('切换路由模式失败: ' + (e.message || '未知错误'), 'error', 5000);
+      if (e.hint) MPKernel.showToast(e.hint, 'info', 6000);
+    }
+  };
+
+  // 页面加载后初始化
+  document.addEventListener('DOMContentLoaded', function() {
+    loadRoutingMode();
+  });
+})();
+</script>
+</body>
+</html>

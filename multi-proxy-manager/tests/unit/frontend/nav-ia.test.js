@@ -3,13 +3,15 @@
 // This file is part of the costgate project.
 
 /**
- * 导航信息架构守卫（2026-11-13 立，老板选「方案 2」重排后）
+ * 导航信息架构守卫（2026-11-13 立；2026-12-29 域重构后更新）
  *
- * 重排前的形状：侧栏 8 个页面 + 5 个页内子视图 + 9 条代理入口全平铺，一屏 22 个入口，
- * 老板的原话是「功能还是很杂」。重排把三类东西分开：页面分组留在侧栏、子视图回页内 tab、
- * 代理列表折叠。
+ * 2026-11-13 重排：侧栏 8 个页面 + 5 个页内子视图 + 9 条代理入口全平铺 → 页面分组留侧栏、
+ * 子视图回页内 tab、代理列表折叠。
  *
- * 这些断言守的是「回退」而不是「好看」：结构一旦被人顺手改回去，用户又会看到 22 个入口，
+ * 2026-12-29 域重构：原 5 个「页内子视图」（health/alerts/registry/cost/shadow）已拆成
+ * 独立页面，按业务域归入 ledger/behavior/config/ops 四目录。它们现在应该出现在侧栏 GROUPS 里。
+ *
+ * 这些断言守的是「回退」而不是「好看」：结构一旦被人顺手改回去，用户又会看到混乱的入口，
  * 而这件事没有任何运行时症状——页面照样能点，只是又开始杂。所以必须静态判。
  */
 
@@ -28,26 +30,26 @@ describe('导航信息架构（方案 2：页面分组 / 子视图进页内 tab 
     dash = read('dashboard.html');
   });
 
-  describe('页内子视图不许回到侧栏', () => {
-    // 这 5 个是 dashboard 内部视图，不是页面。放回侧栏的症状是「点了地址不变、
-    // 右边换一块」，用户分不清它和真页面的区别。
-    const SPA_IDS = ['health', 'alerts', 'registry', 'cost', 'shadow'];
+  describe('独立页面必须出现在侧栏（2026-12-29 域重构）', () => {
+    // 这 5 个原是 dashboard 页内子视图，2026-12-29 已拆成独立页面。
+    // 它们现在应该出现在 GROUPS 里（按业务域归入 ledger/behavior/config/ops）。
+    const PAGE_IDS = ['health', 'alerts', 'registry', 'cost', 'shadow'];
 
-    it('GROUPS 里不含任何子视图 id', () => {
+    it('GROUPS 里包含所有独立页面 id', () => {
       // 只截 GROUPS 定义那一段，避免误伤 SPA_VIEWS 自己的定义
       const start = nav.indexOf('var GROUPS =');
       const end = nav.indexOf('var SETTINGS_ITEM');
       expect(start).toBeGreaterThan(-1);
       expect(end).toBeGreaterThan(start);
       const groupsBlock = nav.slice(start, end);
-      for (const id of SPA_IDS) {
-        expect(groupsBlock).not.toMatch(new RegExp(`id:\\s*'${id}'`));
+      for (const id of PAGE_IDS) {
+        expect(groupsBlock).toMatch(new RegExp(`id:\\s*'${id}'`));
       }
     });
 
-    it('SPA 清单仍然导出给 dashboard 用（不是删掉了）', () => {
+    it('SPA 清单仍然导出给 dashboard 用（dashboard.html 仍存在页内 tab 逻辑）', () => {
       expect(nav).toContain('global.MPSpaViews');
-      for (const id of SPA_IDS) {
+      for (const id of PAGE_IDS) {
         expect(nav).toMatch(new RegExp(`id:\\s*'${id}'`));
       }
     });

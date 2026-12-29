@@ -133,7 +133,7 @@ describe('esc() — 前端页面源码契约', () => {
   // 2026-12-29 域重构：页面已迁入 ledger/behavior/config/ops 四目录
   const htmlFiles = [
     'dashboard.html', 'ledger/floor.html', 'ops/sessions.html', 'ops/logs.html',
-    'ops/knowledge.html', 'proxy-config.html', 'ops/skills.html',
+    'ops/knowledge.html', 'config/proxy.html', 'ops/skills.html',
   ];
 
   test.each(htmlFiles)('%s 有可用的 esc（自带实现或引用 MPKernel）', (file) => {
@@ -160,7 +160,8 @@ describe('esc() — 前端页面源码契约', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', file), 'utf8');
     const ownImpl = /function\s+esc\s*\([^)]*\)\s*\{/.test(src);
     if (ownImpl) return; // 自己带实现的不要求引 kernel
-    expect(src).toMatch(/<script\s+src="\.\/mp-kernel\.js"><\/script>/);
+    // 2026-12-29 域重构：页面迁入子目录后引用路径从 ./ 变为 ../，正则需匹配两种
+    expect(src).toMatch(/<script\s+src="(\.\.\/|\.\/)mp-kernel\.js"><\/script>/);
   });
 
   // 审计备注（2026-10-14）：public/ 下其余页面已逐个人工审计——

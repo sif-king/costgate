@@ -42,24 +42,34 @@
   // 全平铺在侧栏，一屏 22 个入口，老板的原话是「功能还是很杂」。改法是把三种不同性质的
   // 东西分开：**页面**按用途分组留在侧栏，**页内子视图**回到页面里做 tab，**代理列表**折叠
   // 成一行（要用时展开）。功能一个没删，只是不再同时出现在第一屏。
+  // 2026-12-29 域重构：按业务域分组（ledger/behavior/config/ops）
   var GROUPS = [
     {
       label: '',            // 首组不额外加标题，紧跟在品牌区下面
       items: [
-        { id: 'dashboard', label: '总览',     href: '/dashboard', icon: ICON.overview },
-        // 2026-11-14：补回上下文构成。这页一直有路由（server.js 的 /context）却没有导航入口，
-        // 用户只能手敲 URL —— 是 11-13 重排侧栏时漏掉的，不是有意隐藏。
-        // 归属：它答的是「这笔钱由哪几类 token 组成」，和总览/盘面同属看账面，所以放首组。
-        { id: 'context',   label: '上下文构成', href: '/context',  icon: ICON.context },
-        { id: 'floor',     label: '实时盘面', href: '/floor',     icon: ICON.floor }
+        { id: 'today',      label: '今天',     href: '/today',      icon: ICON.today },
+        { id: 'overview',   label: '概览',     href: '/overview',   icon: ICON.overview },
+        { id: 'cost',       label: '成本',     href: '/cost',       icon: ICON.cost },
+        { id: 'context',    label: '上下文构成', href: '/context',  icon: ICON.context },
+        { id: 'floor',      label: '实时盘面', href: '/floor',      icon: ICON.floor }
+      ]
+    },
+    {
+      label: '改行为',      // 2026-12-29 新增：旅程②「改行为」的入口
+      items: [
+        { id: 'routing',    label: '路由模式', href: '/routing',    icon: ICON.proxy },
+        { id: 'alerts',     label: '告警中心', href: '/alerts',     icon: ICON.alerts },
+        { id: 'shadow',     label: '路由预演', href: '/shadow',     icon: ICON.shadow }
       ]
     },
     {
       label: '运行',
       items: [
-        { id: 'proxy',    label: '代理配置', href: '/proxy-config', icon: ICON.proxy },
-        { id: 'sessions', label: '任务管理', href: '/sessions',     icon: ICON.sessions },
-        { id: 'logs',     label: '日志',     href: '/logs',         icon: ICON.logs }
+        { id: 'proxy',      label: '代理配置', href: '/proxy-config', icon: ICON.proxy },
+        { id: 'sessions',   label: '任务管理', href: '/sessions',     icon: ICON.sessions },
+        { id: 'logs',       label: '日志',     href: '/logs',         icon: ICON.logs },
+        { id: 'health',     label: '健康状态', href: '/health',       icon: ICON.health },
+        { id: 'registry',   label: 'Agent 清单', href: '/registry',   icon: ICON.registry }
       ]
     },
     {
