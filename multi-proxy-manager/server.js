@@ -238,7 +238,8 @@ app.use((req, res, next) => {
       '/cost': 'ledger/cost.html',
       '/alerts': 'behavior/alerts.html',
       '/shadow': 'behavior/shadow.html',
-      '/health': 'ops/health.html',
+      // /health 是服务健康检查 API（返 JSON，外部监控依赖），页面路由让位用 /health-status
+      '/health-status': 'ops/health.html',
       '/registry': 'ops/registry.html',
       // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回主页面（实测 <title>Dashboard</title>）。
       '/login': 'config/login.html',

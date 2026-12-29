@@ -250,6 +250,7 @@
 <script src="../views/overview.js"></script>
 <script src="../views/provider-health.js"></script>
 <script src="../views/onboarding.js"></script>
+<script src="../views/cost.js"></script>
 <script>
   // 页面加载后初始化 overview 视图
   if (window.MPViews && window.MPViews.overview) {
@@ -258,11 +259,17 @@
   if (window.MPViews && window.MPViews.onboarding) {
     window.MPViews.onboarding.load();
   }
+  // 薄包装：静态 HTML 的 onclick="copyUnifiedIngressUrl()" 按全局作用域解析（D-017）。
+  // views/onboarding.js 的公开面叫 copyUnifiedUrl，页面保留同名薄包装是它注释里的约定。
+  window.copyUnifiedIngressUrl = function () {
+    if (window.MPViews && window.MPViews.onboarding) return window.MPViews.onboarding.copyUnifiedUrl();
+  };
 </script>
 <script src="../icons.js"></script>
 <script src="../nav.js"></script>
 <script src="../states.js"></script>
 <script src="../gatebar.js"></script>
 <script>if(window.renderNav){renderNav(document.getElementById("sidebar"),{current:"overview"});}</script>
+<div class="toast-container" id="toastContainer"></div>
 </body>
 </html>

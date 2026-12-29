@@ -8,7 +8,7 @@
 // 两条用例：
 //   ① 门控关（默认测试服 18801）：/services 显示「未开启」三态，调用卡不渲染——
 //      门控关时 DOM 里根本没有卡，这是正确行为（零出网零行为回归），不是缺陷。
-//   ② 门控开（副实例 18899，PROXY_SERVICE_INVOKE=1、不开 review 门）：
+//   ② 门控开（副实例，端口按 worker 错开，PROXY_SERVICE_INVOKE=1、不开 review 门）：
 //      真浏览器点「调用 ocr」卡 → multipart 请求落地（请求侧契约：文件走 FormData、
 //      元数据走 query、前端不设 Content-Type 由浏览器自填 boundary）→ 服务端拦截
 //      （无凭证 424 / review 关 403，两层都零出网）→ UI 照实显示「✗ 被拦」不崩。
@@ -20,7 +20,12 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { seedAuth } = require('./helpers/auth.js');
 
-const SUB_PORT = 18899;
+// 🔴 副实例端口按 worker 错开（2026-12-29 全量 tier0 连红两次后定位）：
+// fullyParallel 下同一文件会被多个 worker 各加载一次，各自跑一遍 beforeAll/afterAll。
+// 固定端口 ⇒ Worker A 的 afterAll 会杀掉 Worker B 正在用的副实例（B 的 beforeAll
+// poll 恰好命中 A 的实例而提前通过），test 里 goto 扑空 → ERR_CONNECTION_REFUSED。
+// 单跑能过、全量必炸，就是这个竞态。端口 = 18899 + workerIndex，worker 间不碰撞。
+let SUB_PORT = null;
 const E2E_DATA_DIR = require('../playwright.config').E2E_DATA_DIR;
 
 // 1×1 PNG（合法最小图片，OCR 入参形状对即可，review 门在出网前就会拦，不会真解析）
@@ -31,9 +36,10 @@ const TINY_PNG = Buffer.from(
 
 let subServer = null;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({}, testInfo) => {
   // 副实例与主测试服共用同一隔离数据目录 + 同一 home JWT 密钥（seedAuth 同源，
   // 见 helpers/auth.js 头注）；只多开服务调用门，review 门保持关。
+  SUB_PORT = 18899 + testInfo.workerIndex;
   subServer = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
     env: {

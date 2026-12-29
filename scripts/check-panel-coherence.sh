@@ -49,7 +49,7 @@ ledger/floor:floor:yes
 behavior/alerts:alerts:yes
 behavior/shadow:shadow:yes
 behavior/routing:routing:yes
-ops/health:health:yes
+ops/health:health-status:yes
 ops/registry:registry:yes
 ops/logs:logs:yes
 ops/sessions:sessions:yes

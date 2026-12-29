@@ -37,10 +37,12 @@ async function stubOverviewApis(page) {
   await one('**/api/installed', []);
 }
 
-// 打开概览页并等首屏取数落地（代理状态卡出现非 loading 内容）
+// 打开概览页并等首屏取数落地。
+// 🔴 探针用 #autoRefreshPanel（容器可见），不用 #autoRefreshToggle——
+// toggle 的 input 被 CSS 隐藏（opacity:0，自定义开关的常见做法），toBeVisible 永远红。
 async function openOverview(page) {
   await page.goto('/overview', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#autoRefreshToggle')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#autoRefreshPanel')).toBeVisible({ timeout: 15000 });
 }
 
 test('自动刷新要跨页活着：去别的页再回来，数字仍按间隔刷新（开关亮着就必须真在刷）', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
@@ -75,9 +77,9 @@ test('自动刷新「关掉」要记住：拨开关关掉后刷新页面，仍�
   page.on('request', (r) => { if (REFRESH_URL_RE.test(r.url())) statusCalls++; });
   const baseline = statusCalls;
 
-  // 拨开关关掉（change 事件触发，不是 click）
-  const toggle = page.locator('#autoRefreshToggle');
-  await toggle.uncheck();
+  // 拨开关关掉：点可见的 .toggle-switch（label 包裹隐藏 input，点它触发 input 的 change）。
+  // 🔴 不能用 toggle.uncheck()——input 被 CSS 隐藏（opacity:0），playwright 视为不可交互。
+  await page.locator('.toggle-switch').click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('autoRefreshEnabled')), { timeout: 5000 })
     .toBe('0');
@@ -89,9 +91,15 @@ test('自动刷新「关掉」要记住：拨开关关掉后刷新页面，仍�
     .poll(() => page.evaluate(() => window.__statusInterval), { timeout: 5000 })
     .toBeFalsy();
 
+  // 🔴 reload 会重新发一发首屏 /api/status（页面加载取数，不是自动刷新）。
+  // 等首屏落地后重记基线，再观察「关掉之后」是否真的不再刷——
+  // 否则首屏那一发会被误计成「关了还在刷」。
+  await expect.poll(() => statusCalls, { timeout: 15000 }).toBeGreaterThan(baseline);
+  const baselineAfterReload = statusCalls;
+
   // 关掉之后就不许再刷：观察 12s（比最大间隔 10s 还长），/api/status 不许新增
   await page.waitForTimeout(12000);
-  expect(statusCalls - baseline, '开关已关，/api/status 却还在发——关了个假的').toBe(0);
+  expect(statusCalls - baselineAfterReload, '开关已关，/api/status 却还在发——关了个假的').toBe(0);
 });
 
 test('存进去的间隔不在选项里（旧版本残留/手改）时必须回落默认，不许变成请求风暴', { tag: ['@tier0', '@pr-gate'] }, async ({ page }) => {
@@ -129,7 +137,8 @@ test('自动刷新「关掉」有两条路径，行为必须一致：拨开关 /
   await expect(page.locator('#autoRefreshInterval')).toHaveValue('0', { timeout: 15000 });
 
   // 路径 B：从「关闭」档拨回开启 ⇒ 必须给一个真能用的间隔（否则 0 秒 = 还是关着）
-  await toggle.check();
+  // 同样点可见的 .toggle-switch（input 隐藏，check() 不可用）
+  await page.locator('.toggle-switch').click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('autoRefreshInterval')), { timeout: 5000 })
     .not.toBe('0');

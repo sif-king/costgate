@@ -127,8 +127,10 @@
 <script src="../mp-shared.js"></script>
 <script src="../views/cost.js"></script>
 <script>
+  // views/cost.js 的公开面是 loadPage/loadWatchtower/loadSovereignty（没有 load）——
+  // 页面入口调 loadPage（成本页主取数），别写成 load()（undefined 会抛 TypeError）。
   if (window.MPViews && window.MPViews.cost) {
-    window.MPViews.cost.load();
+    window.MPViews.cost.loadPage();
   }
 </script>
 <script src="../icons.js"></script>
@@ -136,5 +138,6 @@
 <script src="../states.js"></script>
 <script src="../gatebar.js"></script>
 <script>if(window.renderNav){renderNav(document.getElementById("sidebar"),{current:"cost"});}</script>
+<div class="toast-container" id="toastContainer"></div>
 </body>
 </html>

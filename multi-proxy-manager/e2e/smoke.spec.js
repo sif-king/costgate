@@ -17,7 +17,7 @@ const shellPages = [
   '/cost',
   '/alerts',
   '/shadow',
-  '/health',
+  '/health-status',
   '/registry',
   '/routing',
   '/dashboard',

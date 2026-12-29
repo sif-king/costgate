@@ -68,7 +68,7 @@
         { id: 'proxy',      label: '代理配置', href: '/proxy-config', icon: ICON.proxy },
         { id: 'sessions',   label: '任务管理', href: '/sessions',     icon: ICON.sessions },
         { id: 'logs',       label: '日志',     href: '/logs',         icon: ICON.logs },
-        { id: 'health',     label: '健康状态', href: '/health',       icon: ICON.health },
+        { id: 'health',     label: '健康状态', href: '/health-status', icon: ICON.health },
         { id: 'registry',   label: 'Agent 清单', href: '/registry',   icon: ICON.registry }
       ]
     },
