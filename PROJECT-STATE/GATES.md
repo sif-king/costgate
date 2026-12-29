@@ -1,4 +1,4 @@
-TIER=L2 BASELINE=2026-12-03
+TIER=L2 BASELINE=2026-12-29
 <!--
 costgate — 项目门禁台账（由 agent-infra/dev-evolution 机制生成）
 本文件是「这个项目现在过没过门」的唯一真源。改代码前先看这里，改完必须回填。
@@ -8,6 +8,7 @@ BASELINE=2026-12-03 表示这是存量项目接入基线的第一次登记，不
 
 > 机制真源：`~/Documents/AI项目/agent-infra/dev-evolution/AGENTS.md`（DISCIPLINES D19）
 > 初次登记：2026-12-03，HEAD `b5a2896`。**判据全部可回源，未核的标 🟡 并写明原因。**
+> 基线刷新：2026-12-29，HEAD `b26124c`（gates.js nature 复核注释 commit 后全量复验）。
 > 本文件自 2026-12-03 起进版本库（它记账，不属于「过程日志」）：公开仓读者可忽略 `READ-DATA` 行——
 > 那些指向本机跨项目机制目录的判据原文，是给本机 agent 复核用的；符号含义见机制 `02-验收标准.md`。
 
@@ -15,7 +16,7 @@ READ-DATA: 01-门禁与判据.md::「没有命令、没有输出、没有 exit c
 READ-DATA: 01-门禁与判据.md::「说不清谁在什么场景用」
 READ-DATA: 05-存量项目体检.md::「候选≠该删」
 
-GATE-DATA: P1=✅ A1=✅ A4=✅ U1=✅（三条旅程已实测走通，见 §一 与 E2E 证据） C1=✅（本轮范围声明四件套见 §零，已按此执行） D1=✅ T2=✅（jest 130 套件 / 1906 用例全通过，2026-12-03 07:30 复跑） S1=✅
+GATE-DATA: P1=✅ A1=✅ A4=✅ U1=✅（三条旅程已实测走通，见 §一 与 E2E 证据） C1=✅（本轮范围声明四件套见 §零，已按此执行） D1=✅ T2=✅（manager 132 套件 / 1924 用例 + cursor-proxy 27 套件 / 286 用例全通过，2026-12-29 10:50 复跑） S1=✅
 
 RUN-DATA: cmd=`node scripts/stale-map-check.js docs/00-codebase-map.md` exit=0 at=2026-12-03T06:55
 RUN-DATA: cmd=`bash scripts/verify.sh`（用户侧自检，只读） exit=0 at=2026-12-03T07:00（门控 21 项：开 4 / 关 14 / 读不到 3；账本 1108 笔）
@@ -31,6 +32,12 @@ RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent` exit=0 a
 RUN-DATA: cmd=`curl -s 127.0.0.1:18792/api/floor` exit=0 at=2026-12-03T07:37（codex-proxy cost=5.365161，unpricedTokens=16098；claude-proxy 74 tok 无价）
 RUN-DATA: cmd=`for i in $(seq 1 20); do npx jest --forceExit --silent; done`（baseline 偶发率） exit=0 at=2026-12-03T23:42（20 轮中 3 轮出现偶发红；受害文件每次不同：provider-health-api / registry / api / cost-watchtower-route）
 RUN-DATA: cmd=`python3 dev-evolution/tools/check_project.py . --run`（连跑 5 次） exit=0 at=2026-12-03T23:45（第 3 次命中偶发：首跑 FAIL、复跑通过 → 记为 WARN 而非 FAIL，首跑日志 /var/folders/.../verify-cmd-20261203-234545-060237.log）
+RUN-DATA: cmd=`node scripts/stale-map-check.js docs/00-codebase-map.md` exit=0 at=2026-12-29T10:50（地图落后 12 提交，HEAD b26124c）
+RUN-DATA: cmd=`bash scripts/verify.sh` exit=0 at=2026-12-29T10:50（门控 22 项：开 4 / 关 15 / 读不到 3；账本 1108 笔；unified-ingress 18880 在跑）
+RUN-DATA: cmd=`python3 dev-evolution/tools/check_project.py . --run` exit=0 at=2026-12-29T10:50（0 FAIL / 0 WARN / 0 SKIP）
+RUN-DATA: cmd=`cd multi-proxy-manager && npx jest --forceExit --silent` exit=0 at=2026-12-29T10:50（132 suites / 1924 tests / 12.783s）
+RUN-DATA: cmd=`cd cursor-proxy && NODE_OPTIONS="--experimental-vm-modules" npx jest --forceExit --silent` exit=0 at=2026-12-29T10:51（27 suites / 286 tests / 1.965s）
+RUN-DATA: cmd=`for f in tests/shell/*.test.bats; do bats "$f"; done` exit=0 at=2026-12-29T10:51（22 守卫文件全过）
 
 VERIFY-CMD: cd multi-proxy-manager && npx jest --forceExit --silent
 
