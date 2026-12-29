@@ -115,7 +115,7 @@ describe('接线 —— 法务可达入口存在', () => {
   const readPub = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
 
   test('legal.html 存在且为自包含可达页（fetch /api/legal + 双 tab + 深链 ?tab=）', () => {
-    const h = readPub('legal.html');
+    const h = readPub('config/legal.html');
     expect(h).toMatch(/\/api\/legal/);
     expect(h).toMatch(/data-type="terms"/);
     expect(h).toMatch(/data-type="privacy"/);
@@ -124,21 +124,22 @@ describe('接线 —— 法务可达入口存在', () => {
   });
 
   test('consent.html 脚注含可达 /legal 链接（不再指向打不开的 docs 路径）', () => {
-    const h = readPub('consent.html');
+    const h = readPub('config/consent.html');
     expect(h).toMatch(/href="\/legal"/);
     // 旧的「随 v1.0 补齐」死承诺文案应已改为可达链接
     expect(h).toMatch(/打开法务页/);
   });
 
   test('settings.html 关于 tab 含法务入口 /legal', () => {
-    const h = readPub('settings.html');
+    const h = readPub('ops/settings.html');
     expect(h).toMatch(/id="goLegal"/);
     expect(h).toMatch(/href="\/legal"/);
   });
 
   test('server.js routeMap 含 /legal，且 /api/legal 路由已挂载', () => {
     const s = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-    expect(s).toMatch(/'\/legal':\s*'legal\.html'/);
+    // 2026-12-29 域重构：legal.html 已迁入 config/ 目录
+    expect(s).toMatch(/'\/legal':\s*'config\/legal\.html'/);
     expect(s).toMatch(/app\.get\('\/api\/legal'/);
     expect(s).toMatch(/require\('\.\/lib\/legal'\)/);
   });

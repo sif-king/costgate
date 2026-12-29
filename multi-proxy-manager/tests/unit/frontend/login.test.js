@@ -23,7 +23,7 @@ describe('Login Page', () => {
 
   describe('HTML Structure', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should serve the login HTML page', () => {
       expect(html).toBeDefined();
@@ -92,7 +92,7 @@ describe('Login Page', () => {
 
   describe('Password Validation Logic', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should have password length check in setup form', () => {
       // Verify the JS validates password length >= 8
@@ -114,7 +114,7 @@ describe('Login Page', () => {
 
   describe('Password Strength Calculator', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should define calculateStrength function', () => {
       expect(html).toContain('function calculateStrength');
@@ -148,7 +148,7 @@ describe('Login Page', () => {
 
   describe('Rate Limiting Display', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should define max attempts per minute constant', () => {
       expect(html).toContain('MAX_ATTEMPTS_PER_MINUTE');
@@ -169,7 +169,7 @@ describe('Login Page', () => {
 
   describe('Password Visibility Toggle', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should toggle password field type between text and password', () => {
       expect(html).toContain("input.type = 'text'");
@@ -184,7 +184,7 @@ describe('Login Page', () => {
 
   describe('Forgot Password Modal', () => {
     let html;
-    beforeAll(() => { html = readHtml('login.html'); });
+    beforeAll(() => { html = readHtml('config/login.html'); });
 
     it('should have reset command steps', () => {
       expect(html).toContain('multi-proxy-manager/password');

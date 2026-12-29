@@ -130,9 +130,10 @@ describe('esc() — 前端页面源码契约', () => {
   // 契约随之改口径：页面**要么**自带完整实现，**要么**引用 MPKernel.esc；
   // 引用者不得再留第二份本地实现（留一份就留了一条分叉路）。
   // 光看源码文本已经不成立——真正的保证改成下面那组「真跑 kernel」的行为用例。
+  // 2026-12-29 域重构：页面已迁入 ledger/behavior/config/ops 四目录
   const htmlFiles = [
-    'dashboard.html', 'floor.html', 'sessions.html', 'logs.html',
-    'knowledge.html', 'proxy-config.html', 'skills.html',
+    'dashboard.html', 'ledger/floor.html', 'ops/sessions.html', 'ops/logs.html',
+    'ops/knowledge.html', 'proxy-config.html', 'ops/skills.html',
   ];
 
   test.each(htmlFiles)('%s 有可用的 esc（自带实现或引用 MPKernel）', (file) => {

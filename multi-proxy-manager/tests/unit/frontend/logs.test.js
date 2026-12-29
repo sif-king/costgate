@@ -29,7 +29,7 @@ describe('Logs Page', () => {
 
   describe('HTML Structure', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should serve the logs HTML page', () => {
       expect(html).toBeDefined();
@@ -66,7 +66,7 @@ describe('Logs Page', () => {
 
   describe('Log Filters', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should have proxy filter dropdown', () => {
       expect(html).toContain('id="proxyFilter"');
@@ -104,7 +104,7 @@ describe('Logs Page', () => {
 
   describe('Log Rendering & Parsing', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should have parseRawLogs function with regex for log format', () => {
       expect(html).toContain('function parseRawLogs');
@@ -143,7 +143,7 @@ describe('Logs Page', () => {
 
   describe('Log Actions', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should have loadLogs function on window', () => {
       expect(html).toContain('window.loadLogs');
@@ -185,7 +185,7 @@ describe('Logs Page', () => {
 
   describe('Clear Logs Interaction', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should prompt confirmation before clearing', () => {
       expect(html).toContain("confirm('确定要清除所有日志吗？')");
@@ -202,7 +202,7 @@ describe('Logs Page', () => {
 
   describe('Copy Logs', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should copy via MPKernel.copyText and report failure too', () => {
       // 2026-11-15（D-020）：复制收口到 kernel.copyText。原来直接在页面里写
@@ -227,7 +227,7 @@ describe('Logs Page', () => {
 
   describe('Auto Refresh', () => {
     let html;
-    beforeAll(() => { html = readHtml('logs.html'); });
+    beforeAll(() => { html = readHtml('ops/logs.html'); });
 
     it('should have autoRefreshInterval state variable', () => {
       expect(html).toContain('autoRefreshInterval');

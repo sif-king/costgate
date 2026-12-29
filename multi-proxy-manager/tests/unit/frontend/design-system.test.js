@@ -415,7 +415,7 @@ describe('Design System', () => {
       );
       sharedCss = readCss('shared-styles.css');
       logsHtml = fs.readFileSync(
-        path.join(CSS_DIR, 'logs.html'),
+        path.join(CSS_DIR, 'ops', 'logs.html'),
         'utf8'
       );
     });
@@ -448,7 +448,7 @@ describe('Design System', () => {
 
     it('should have @media query for max-width 480px in login', () => {
       let loginHtml = fs.readFileSync(
-        path.join(CSS_DIR, 'login.html'),
+        path.join(CSS_DIR, 'config', 'login.html'),
         'utf8'
       );
       expect(loginHtml).toContain('@media (max-width: 480px)');
@@ -504,8 +504,8 @@ describe('Design System', () => {
     });
 
     it('should reference shared-styles.css in applicable pages', () => {
-      // dashboard.html, logs.html, proxy-config.html should reference it
-      ['dashboard.html', 'logs.html', 'proxy-config.html'].forEach(name => {
+      // dashboard.html, ops/logs.html, proxy-config.html should reference it
+      ['dashboard.html', 'ops/logs.html', 'proxy-config.html'].forEach(name => {
         const content = fs.readFileSync(path.join(CSS_DIR, name), 'utf8');
         expect(content).toContain('shared-styles.css');
       });

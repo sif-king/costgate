@@ -192,7 +192,7 @@ app.post('/api/consent/revoke', (_req, res) => {
     res.status(500).json({ success: false, error: String((e && e.message) || e) });
    }
 });
-app.get('/consent', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'consent.html')));
+app.get('/consent', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'config', 'consent.html')));
 // 法务文本可达页（D1，2026-10-19 首启信任页评审 §3-P2#6 / §6-P1#1）：本地 docs/legal 定稿文本
 // + 服务端安全渲染（零网络、零第三方读）。/api/legal 在 :proxy wildcard 前挂载避免被误捕获；
 // /legal 经下方 routeMap 在同意门内可达。type 非法/缺文件 → 200 + fallback，不 500、不抛。
@@ -228,27 +228,28 @@ app.use((err, _req, res, _next) => {
 app.use((req, res, next) => {
   if (req.method === 'GET' && !req.path.startsWith('/api/') && req.path.indexOf('.') === -1) {
     // Map routes to HTML files
+    // 2026-12-29 域重构：页面按业务域归入 ledger/behavior/config/ops 四目录
     const routeMap = {
       '/': 'dashboard.html',
       '/dashboard': 'dashboard.html',
       // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回 dashboard.html（实测 <title>Dashboard</title>）。
-      '/login': 'login.html',
-      '/logs': 'logs.html',
+      '/login': 'config/login.html',
+      '/logs': 'ops/logs.html',
       '/proxy-config': 'proxy-config.html',
-      '/sessions': 'sessions.html',
-      '/knowledge': 'knowledge.html',
-      '/floor': 'floor.html',
+      '/sessions': 'ops/sessions.html',
+      '/knowledge': 'ops/knowledge.html',
+      '/floor': 'ledger/floor.html',
       // context-breakdown 面板页（只读聚合，与 /floor 同模式）
-      '/context': 'context.html',
+      '/context': 'ledger/context.html',
       // P0 修：dashboard 侧栏跳 /skills，routeMap 缺此项 ⇒ 点击被回落成 dashboard（无反应）。
-      '/skills': 'skills.html',
+      '/skills': 'ops/skills.html',
       // B 类独立服务调用页（2026-11-28）：/api/services 的 UI 入口（ocr/asr 文件上传走
       // POST /api/services/:kind/invoke 的 multipart 分支，JSON 类走同一路径的 JSON body）。
-      '/services': 'services.html',
+      '/services': 'config/services.html',
       // 法务文本可达页（D1）：首启页「法务条款」链接指向此页，与 /consent 同处同意门内
-      '/legal':    'legal.html',
+      '/legal':    'config/legal.html',
       // v1.0 补 settings 页：外观/关于/更新与备份（本地优先，内嵌在管理组路由）
-      '/settings': 'settings.html',
+      '/settings': 'ops/settings.html',
       };
     // 首启同意门（2026-10-22 保守处置 · 是否在主入口启用待老板拍板）：
     // 【2026-10-23 决策 D 更新】static 已改为 index:false（见文件上方静态挂载处），
