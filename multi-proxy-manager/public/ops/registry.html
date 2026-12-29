@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - Agent 清单</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .page-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .filter-bar { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+  .form-input { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; flex: 1; min-width: 200px; }
+  .form-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; }
+  .cstat { font-size: 12px; color: var(--color-text-tertiary); margin-left: auto; white-space: nowrap; }
+  .cstat b { font-weight: 600; color: var(--color-text); }
+  .registry-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .empty-state { text-align: center; padding: 32px; color: var(--color-text-tertiary); grid-column: 1/-1; }
+  .empty-text { font-size: 13px; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .icon-svg { width: 14px; height: 14px; }
+  .icon-svg-sm { width: 12px; height: 12px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'registry'});}</script>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Agent 清单</h1>
+      </div>
+      <button class="btn btn-primary" onclick="showAddAgentModal()">
+        <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        新增 Agent
+      </button>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" class="form-input" id="registrySearch" placeholder="搜索 Agent..." oninput="filterRegistry()" aria-label="搜索 Agent...">
+      <select class="form-select" id="registryTypeFilter" aria-label="Agent 类型" onchange="filterRegistry()">
+        <option value="">全部类型</option>
+        <option value="codex">Codex</option>
+        <option value="hermes">Hermes</option>
+        <option value="cursor">Cursor</option>
+        <option value="custom">Custom</option>
+      </select>
+      <button class="btn btn-outline btn-sm" onclick="loadRegistryPage()">
+        <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        刷新
+      </button>
+      <div class="cstat">
+        共 <b id="registryTotalCount">0</b> ·
+        Codex <b id="registryCodexCount">0</b> ·
+        Hermes <b id="registryHermesCount">0</b> ·
+        Cursor <b id="registryCursorCount">0</b>
+      </div>
+    </div>
+
+    <div class="registry-grid" id="registryGrid">
+      <div class="empty-state">
+        <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <div class="empty-text">暂无 Agent · 点击「新增 Agent」创建</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../views/registry.js"></script>
+<script>
+  if (window.MPViews && window.MPViews.registry) {
+    window.MPViews.registry.load();
+  }
+</script>
+</body>
+</html>

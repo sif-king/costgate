@@ -230,8 +230,15 @@ app.use((req, res, next) => {
     // Map routes to HTML files
     // 2026-12-29 域重构：页面按业务域归入 ledger/behavior/config/ops 四目录
     const routeMap = {
-      '/': 'dashboard.html',
-      '/dashboard': 'dashboard.html',
+      '/': 'ledger/today.html',
+      '/dashboard': 'ledger/overview.html',
+      '/today': 'ledger/today.html',
+      '/overview': 'ledger/overview.html',
+      '/cost': 'ledger/cost.html',
+      '/alerts': 'behavior/alerts.html',
+      '/shadow': 'behavior/shadow.html',
+      '/health': 'ops/health.html',
+      '/registry': 'ops/registry.html',
       // P0 修：/login 缺映射 ⇒ 落进下面的默认分支返回 dashboard.html（实测 <title>Dashboard</title>）。
       '/login': 'config/login.html',
       '/logs': 'ops/logs.html',

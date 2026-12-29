@@ -305,10 +305,11 @@ describe('Dashboard Page', () => {
   });
 
   describe('API Endpoints (supertest)', () => {
-    it('should serve dashboard HTML at /dashboard route', async () => {
+    it('should serve overview HTML at /dashboard route', async () => {
       const res = await request(app).get('/dashboard');
       expect(res.status).toBe(200);
-      expect(res.text).toContain('Dashboard');
+      // 2026-12-29 域重构：/dashboard 现在指向 ledger/overview.html，标题是「概览」
+      expect(res.text).toContain('概览');
     });
 
     it('should have /api/status endpoint returning proxy status data', async () => {

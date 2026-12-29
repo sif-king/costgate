@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 健康状态</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .cstat { font-size: 12px; color: var(--color-text-tertiary); margin-left: 8px; }
+  .cstat b { font-weight: 600; color: var(--color-text); }
+  .empty-state { text-align: center; padding: 32px; color: var(--color-text-tertiary); }
+  .empty-text { font-size: 13px; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .icon-svg { width: 14px; height: 14px; }
+  .icon-svg-sm { width: 12px; height: 12px; }
+  .health-row { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
+  .health-row:last-child { border-bottom: none; }
+  .health-row-header { font-size: 11px; color: var(--color-text-tertiary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .health-provider { min-width: 120px; font-weight: 600; }
+  .form-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'health'});}</script>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">健康状态</h1>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">代理健康状态
+            <span class="cstat">健康 <b id="healthOkCount">-</b> · 降级 <b id="healthDegradedCount">-</b> · 故障 <b id="healthDownCount">-</b></span>
+          </div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="loadHealthPage()">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          刷新
+        </button>
+      </div>
+      <div class="hig-card-body">
+        <div class="health-row health-row-header">
+          <span class="health-provider">代理</span>
+          <span style="flex:1;">状态</span>
+          <span style="min-width:80px;text-align:right;">延迟</span>
+          <span style="min-width:100px;text-align:right;">运行时间</span>
+        </div>
+        <div id="healthProxyList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+            <div class="empty-text">正在加载健康状态...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">网关熔断器
+            <span class="cstat" id="circuitSummary">读取中</span>
+          </div>
+          <div class="hig-card-subtitle">代理进程内的真实熔断状态；与下方「Provider 失败记录」不是同一套</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="health-row health-row-header">
+          <span class="health-provider">代理</span>
+          <span style="flex:1;">熔断器</span>
+          <span style="min-width:120px;text-align:right;">状态 / 统计</span>
+        </div>
+        <div id="healthCircuitList">
+          <div class="empty-state"><div class="empty-text">正在读取熔断状态...</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">Provider 失败记录</div>
+          <div class="hig-card-subtitle" id="healthPagePhSubtitle">建议隔离 · 不改行为；不是网关熔断状态</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="healthPagePhList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+            <div class="empty-text">所有 Provider 健康</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">健康历史
+            <span class="cstat"><b id="healthHistoryCount">-</b> 条记录</span>
+          </div>
+        </div>
+        <select class="form-select" id="healthHistoryLimit" aria-label="历史记录显示条数" onchange="loadHealthHistory()">
+          <option value="20">20 条</option>
+          <option value="50" selected>50 条</option>
+          <option value="100">100 条</option>
+        </select>
+      </div>
+      <div class="hig-card-body">
+        <div id="healthHistoryList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+            <div class="empty-text">暂无健康历史</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../views/health.js"></script>
+<script>
+  if (window.MPViews && window.MPViews.health) {
+    window.MPViews.health.load();
+  }
+</script>
+</body>
+</html>

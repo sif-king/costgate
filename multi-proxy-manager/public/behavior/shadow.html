@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 路由预演</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-subtitle { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+  .badge { display:inline-block; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:600; background:var(--color-bg-secondary); border:1px solid var(--color-border); color:var(--color-text); }
+  .shadow-card { padding:14px; border-radius:10px; border:1px solid var(--color-border); background:var(--color-bg); }
+  .shadow-card-ok { border-left:4px solid var(--color-success); }
+  .shadow-card-warn { border-left:4px solid var(--color-warning); }
+  .shadow-card-bad { border-left:4px solid #ef4444; }
+  .shadow-card-type { font-size:15px; font-weight:700; margin-bottom:6px; color:var(--color-text); }
+  .shadow-card-chosen { font-size:13px; color:var(--color-primary); font-weight:600; margin-bottom:4px; }
+  .shadow-card-meta { font-size:12px; color:var(--color-text-tertiary); }
+  .banner { padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; }
+  .banner-warn { background:var(--color-warning-light); color:var(--color-warning-deep); border:1px solid var(--color-warning); }
+  .runbox { margin-top:16px; padding:14px; border-radius:10px; border:1px solid var(--color-border); background:var(--color-bg); }
+  .runbox label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+  .runbox textarea { width:100%; min-height:64px; resize:vertical; padding:8px 10px; border:1px solid var(--color-border); border-radius:6px; background:var(--color-bg); color:var(--color-text); font-size:13px; font-family:inherit; box-sizing:border-box; }
+  .runbox-actions { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .runbox-result { margin-top:10px; font-size:12.5px; line-height:1.6; color:var(--color-text-secondary); }
+  .runbox-result .rt-row { display:flex; gap:8px; padding:2px 0; }
+  .runbox-result .rt-id { font-weight:600; }
+  .runbox-result .rt-st-done { color:var(--color-success); }
+  .runbox-result .rt-st-failed { color:#ef4444; }
+  .runbox-result .rt-st-skipped, .runbox-result .rt-st-blocked { color:var(--color-text-tertiary); }
+  .runbox-hint { margin-top:10px; font-size:12.5px; line-height:1.6; color:var(--color-warning-deep); background:var(--color-warning-light); border:1px solid var(--color-warning); border-radius:8px; padding:10px 12px; }
+  .runbox-hint code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--color-bg); padding:1px 5px; border-radius:4px; }
+  .runbox.orch-gated { border-style:dashed; background:var(--color-bg-secondary,var(--color-bg)); }
+  .runbox.orch-gated textarea { opacity:.55; cursor:not-allowed; }
+  .runbox.orch-gated #orchRunBtn { background:var(--color-bg-tertiary,#f1f5f9); color:var(--color-text-secondary); border:1px solid var(--color-border); }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'shadow'});}</script>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">路由预演 · 编排能力可视化</h1>
+      <p class="page-subtitle">只算不跑：不发请求、不联网</p>
+    </div>
+    
+    <div class="shadow-summary" id="shadowSummary" style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 16px;">
+      <span class="badge" id="shadowPolicy">策略：—</span>
+      <span class="badge" id="shadowCapCount">能力标签：—</span>
+      <span class="badge" id="shadowGapCount">无候选缺口：—</span>
+    </div>
+    
+    <div id="shadowAlert" class="banner" style="display:none;"></div>
+    <div class="shadow-grid" id="shadowGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+    
+    <div class="runbox" id="orchRunBox">
+      <label for="orchRunInput">发起一次编排（shadow · 只调度不触下游）</label>
+      <textarea id="orchRunInput" placeholder="用一句话描述要拆的任务，例如：先检索文档、再生成摘要、最后归档"></textarea>
+      <div class="runbox-actions">
+        <button class="btn btn-primary btn-sm" id="orchRunBtn" type="button">发起编排</button>
+        <span id="orchRunMeta" style="font-size:12px;color:var(--color-text-tertiary);"></span>
+      </div>
+      <div id="orchRunResult" class="runbox-result" style="display:none;"></div>
+      <div id="orchRunHint" class="runbox-hint" style="display:none;"></div>
+    </div>
+    
+    <details id="routingPolicyWrap" style="margin-top:16px;font-size:12.5px;">
+      <summary style="cursor:pointer;color:var(--color-text-secondary);">模型白名单（routing-policy）当前状态</summary>
+      <div id="routingPolicyList" style="margin-top:8px;color:var(--color-text-tertiary);">展开时读取...</div>
+    </details>
+    
+    <p class="page-subtitle" style="margin-top:18px;font-size:12px;color:var(--color-text-tertiary);">
+      观察态下的路由预演：只算决策、不发请求。切到 reject 之前，用它确认每个能力标签都有 adapter 承接。
+    </p>
+  </main>
+</div>
+
+<script src="../views/shadow.js"></script>
+<script>
+  if (window.MPViews && window.MPViews.shadow) {
+    window.MPViews.shadow.load();
+  }
+</script>
+</body>
+</html>

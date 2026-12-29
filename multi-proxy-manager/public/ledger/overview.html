@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 概览</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .page-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .auto-refresh-panel { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+  .auto-refresh-label { color: var(--color-text-secondary); }
+  .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 24px; }
+  .toggle-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+  input:checked + .toggle-slider { background-color: var(--color-primary); }
+  input:checked + .toggle-slider:before { transform: translateX(20px); }
+  .auto-refresh-interval { display: flex; align-items: center; gap: 6px; }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .cstat { font-size: 12px; color: var(--color-text-tertiary); margin-left: 8px; }
+  .cstat b { font-weight: 600; color: var(--color-text); }
+  .empty-state { text-align: center; padding: 32px; color: var(--color-text-tertiary); }
+  .empty-text { font-size: 13px; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .btn-ghost { background: transparent; border: none; color: var(--color-primary); }
+  .ov-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; }
+  .ov-more { margin-top: 20px; }
+  .ov-more summary { cursor: pointer; padding: 12px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; font-weight: 600; }
+  .ov-more-body { padding: 20px 0; }
+  .proxy-list { display: flex; flex-direction: column; gap: 12px; }
+  .version-list { display: flex; flex-direction: column; gap: 8px; }
+  .version-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--color-border); }
+  .ver-label { font-size: 13px; color: var(--color-text-secondary); }
+  .ver-value { font-size: 13px; font-weight: 600; }
+  .loading-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--color-border); border-top-color: var(--color-primary); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'overview'});}</script>
+
+  <main class="main">
+    <div class="page-header ov-head">
+      <div>
+        <h1 class="page-title">概览</h1>
+      </div>
+      <div class="auto-refresh-panel" id="autoRefreshPanel">
+        <label class="auto-refresh-label" for="autoRefreshToggle">自动刷新</label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="autoRefreshToggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="auto-refresh-interval">
+          <label class="auto-refresh-label" for="autoRefreshInterval">间隔</label>
+          <select id="autoRefreshInterval">
+            <option value="5">5 秒</option>
+            <option value="10" selected>10 秒</option>
+            <option value="30">30 秒</option>
+            <option value="60">60 秒</option>
+            <option value="0">关闭</option>
+          </select>
+        </span>
+      </div>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">代理状态
+            <span class="cstat"><b id="proxyStatusCount">-</b> 运行中 · <b id="alertCount">0</b> 告警</span>
+          </div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="proxy-list" id="proxyStatusList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
+            <div class="empty-text">正在加载代理服务状态...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ov-grid2">
+      <div class="hig-card" id="onboardingCard" style="margin-bottom:20px;">
+        <div class="hig-card-header">
+          <div>
+            <div class="hig-card-title">快速开始 · 下一步</div>
+            <div class="hig-card-subtitle" id="onboardingSubtitle"></div>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="onboardingDismiss" type="button">不再提示</button>
+        </div>
+        <div class="hig-card-body" id="onboardingBody">
+          <div class="empty-state"><div class="empty-text">正在读取运行状态…</div></div>
+        </div>
+      </div>
+
+      <div class="hig-card" id="costSovereigntyCard" style="margin-bottom:20px;">
+        <div class="hig-card-header">
+          <div>
+            <div class="hig-card-title">上周花了多少</div>
+            <div class="hig-card-subtitle">明细（按工具 / 模型拆）在「成本」页</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="loadCostSovereignty()">刷新</button>
+        </div>
+        <div class="hig-card-body">
+          <div id="costSovereigntyBody">
+            <div class="empty-state"><div class="empty-text">正在加载账本…</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hig-card" style="margin-bottom:20px;">
+        <div class="hig-card-header">
+          <div>
+            <div class="hig-card-title">运行中任务
+              <span class="cstat"><b id="sessionCount">0</b></span>
+            </div>
+          </div>
+        </div>
+        <div class="hig-card-body">
+          <div id="sessionsList">
+            <div class="empty-state">
+              <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+              <div class="empty-text">暂无运行中任务</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hig-card">
+        <div class="hig-card-header">
+          <div>
+            <div class="hig-card-title">Provider 失败记录</div>
+            <div class="hig-card-subtitle" id="phSubtitle">建议隔离 · 不改行为；不是网关熔断状态</div>
+          </div>
+        </div>
+        <div class="hig-card-body">
+          <div id="phList">
+            <div class="empty-state">
+              <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+              <div class="empty-text">暂无隔离 Provider</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <details class="ov-more">
+      <summary>接入方式与版本信息</summary>
+      <div class="ov-more-body">
+        <div class="hig-card" id="unifiedIngressCard" style="margin-bottom:20px;">
+          <div class="hig-card-header">
+            <div>
+              <div class="hig-card-title">统一接入 · 单端点</div>
+              <div class="hig-card-subtitle">所有 agent 指这一个地址；各代理专属端口仍可用</div>
+            </div>
+          </div>
+          <div class="hig-card-body">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <code id="unifiedIngressUrl" style="background:var(--color-bg-secondary);padding:8px 14px;border-radius:8px;font-family:'SF Mono',Menlo,monospace;font-size:14px;color:var(--color-text);">http://127.0.0.1:18880/v1</code>
+              <button class="btn btn-outline btn-sm" onclick="copyUnifiedIngressUrl()">复制</button>
+            </div>
+            <div style="font-size:13px;color:var(--color-text-secondary);line-height:1.7;">
+              <div style="margin-bottom:6px;"><b>按协议自动分发：</b></div>
+              <div style="background:var(--color-bg-secondary);border-radius:10px;padding:12px 14px;margin-top:4px;">
+                <div style="line-height:2.05;">· <code>/v1/messages</code>（Anthropic / Claude Code）→ claude 18791</div>
+                <div style="line-height:2.05;">· <code>/v1/responses</code> · <code>/v1/chat/completions</code> · <code>/v1/models</code>（OpenAI / Codex）→ codex 18790</div>
+                <div style="line-height:2.05;">· <code>/api/*</code> · <code>/health</code>（管理面）→ manager 18792</div>
+              </div>
+              <div style="margin-top:10px;color:var(--color-text-tertiary);font-size:12px;line-height:1.7;">纯转发层，不改协议语义、不合并架构。这是可选前门——你仍可直连各 agent 专属端口（18790 / 18791 / …）。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hig-card" style="margin-bottom:20px;">
+          <div class="hig-card-header">
+            <div>
+              <div class="hig-card-title">版本信息</div>
+            </div>
+          </div>
+          <div class="hig-card-body">
+            <div class="version-list" id="versionInfo">
+              <div class="version-item">
+                <span class="ver-label">管理器版本</span>
+                <span class="ver-value"><span class="loading-spinner"></span></span>
+              </div>
+              <div class="version-item">
+                <span class="ver-label">Codex Proxy</span>
+                <span class="ver-value"><span class="loading-spinner"></span></span>
+              </div>
+              <div class="version-item">
+                <span class="ver-label">Hermes Proxy</span>
+                <span class="ver-value"><span class="loading-spinner"></span></span>
+              </div>
+              <div class="version-item">
+                <span class="ver-label">Cursor Proxy</span>
+                <span class="ver-value"><span class="loading-spinner"></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script src="../views/overview.js"></script>
+<script src="../views/onboarding.js"></script>
+<script>
+  // 页面加载后初始化 overview 视图
+  if (window.MPViews && window.MPViews.overview) {
+    window.MPViews.overview.load();
+  }
+  if (window.MPViews && window.MPViews.onboarding) {
+    window.MPViews.onboarding.load();
+  }
+</script>
+</body>
+</html>

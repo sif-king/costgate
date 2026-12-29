@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 今天</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .page-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .today-tools { display: flex; align-items: center; gap: 12px; }
+  .today-mode { font-size: 12px; color: var(--color-text-tertiary); }
+  .form-select { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .offline-banner { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 16px; }
+  .offline-banner.hidden { display: none; }
+  .offline-banner-icon { flex-shrink: 0; }
+  .today-banner-link { margin-left: auto; padding: 4px 8px; border: none; background: transparent; color: var(--color-primary); cursor: pointer; font-size: 12px; }
+  .today-banner-link.hidden { display: none; }
+  .ov-strip { display: flex; gap: 0; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+  .ov-strip-item { flex: 1; padding: 16px; text-align: center; border-right: 1px solid var(--color-border); }
+  .ov-strip-item:last-child { border-right: none; }
+  .ov-strip-item b { display: block; font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+  .ov-strip-item span { font-size: 12px; color: var(--color-text-tertiary); }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+  .hig-card.hidden { display: none; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .empty-state { text-align: center; padding: 32px; color: var(--color-text-tertiary); }
+  .empty-text { font-size: 13px; }
+  .form-input { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; }
+  .btn-ghost { background: transparent; border: none; color: var(--color-primary); }
+  .loading-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--color-border); border-top-color: var(--color-primary); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'today'});}</script>
+
+  <main class="main">
+    <div class="page-header today-head">
+      <h1 class="page-title">今天</h1>
+      <div class="today-tools">
+        <span id="todayModeHint" class="today-mode"></span>
+        <select class="form-select" id="todayDayPicker" aria-label="选择日期" onchange="loadTodayPage(this.value)">
+          <option value="">今天</option>
+        </select>
+        <button class="btn btn-outline btn-sm" type="button" onclick="loadTodayPage(document.getElementById('todayDayPicker').value)">刷新</button>
+      </div>
+    </div>
+
+    <div class="offline-banner today-banner hidden" id="todayBanner" role="status">
+      <span class="offline-banner-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+      <span id="todayBannerText"></span>
+      <button class="today-banner-link hidden" id="todayBannerLink" type="button">怎么接入 →</button>
+    </div>
+
+    <div class="ov-strip">
+      <div class="ov-strip-item">
+        <b id="todayRequests"><span class="loading-spinner"></span></b>
+        <span>请求次数</span>
+      </div>
+      <div class="ov-strip-item">
+        <b id="todayTokens"><span class="loading-spinner"></span></b>
+        <span>tokens（入+出）</span>
+      </div>
+      <div class="ov-strip-item">
+        <b id="todayFiles"><span class="loading-spinner"></span></b>
+        <span>文件改动</span>
+      </div>
+      <div class="ov-strip-item">
+        <b id="todayUnattributed">0</b>
+        <span>未归因文件</span>
+      </div>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">按 agent 分</div>
+          <div class="hig-card-subtitle" id="todayAgentSub"></div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="todayAgentList"><div class="empty-state"><div class="empty-text">正在读取…</div></div></div>
+      </div>
+    </div>
+
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">文件账 · 最近改动</div>
+          <div class="hig-card-subtitle" id="todayFileSub">按时间倒序，最近 30 条</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="form-input" id="todayWhoInput" placeholder="查某个文件被谁动过…" aria-label="查某个文件被谁动过"
+                 style="width:220px;" onkeydown="if(event.key==='Enter')lookupWho()">
+          <button class="btn btn-ghost btn-sm" type="button" onclick="lookupWho()">查</button>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="todayWhoResult"></div>
+        <div id="todayFileList"><div class="empty-state"><div class="empty-text">正在读取…</div></div></div>
+      </div>
+    </div>
+
+    <div class="hig-card hidden" id="todayAlertsCard">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">要注意</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="todayAlertList"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../views/today.js"></script>
+<script>
+  // 页面加载后初始化 today 视图
+  if (window.MPViews && window.MPViews.today) {
+    window.MPViews.today.load();
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 成本</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-subtitle { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .empty-state { text-align: center; padding: 32px; color: var(--color-text-tertiary); }
+  .empty-text { font-size: 13px; }
+  .btn { padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-outline { background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .icon-svg { width: 14px; height: 14px; }
+  .icon-svg-sm { width: 12px; height: 12px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+  <script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'cost'});}</script>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">成本</h1>
+      <p class="page-subtitle">余额为实时查询；预算为判级快照，只显示不拦截请求</p>
+    </div>
+    
+    <details style="margin-bottom:16px;padding:8px 14px;border-radius:8px;font-size:12px;line-height:1.6;background:var(--color-bg-secondary);border:1px solid var(--color-border);color:var(--muted-foreground);">
+      <summary style="cursor:pointer;">这些数字是怎么来的？</summary>
+      <div style="margin-top:8px;">只记本机。每笔<b>标明是哪个工具花的</b>；用本机模型<b>不花钱</b>；账本文件在你电脑上，可导出核对。</div>
+    </details>
+    
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">各 Provider 余额</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="loadCostPage()">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          刷新
+        </button>
+      </div>
+      <div class="hig-card-body">
+        <div id="costBalanceList">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+            <div class="empty-text">暂无余额数据</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">当前周期预算判级 <span class="hig-card-subtitle" style="margin-left:6px;">只判级 · 不拦截请求</span></div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="costBudgetInfo">
+          <div class="empty-state">
+            <div class="empty-icon"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l7 4v12l-7 4-7-4V6z"/></svg></div>
+            <div class="empty-text">未配置预算 · 零行为变更</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">上周账单</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="loadWatchtower()">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          刷新
+        </button>
+      </div>
+      <div class="hig-card-body">
+        <div id="watchtowerSummary"></div>
+        <div id="watchtowerAgents" style="margin-top:14px;"></div>
+        <div id="watchtowerCaveats" style="margin-top:12px;"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../views/cost.js"></script>
+<script>
+  if (window.MPViews && window.MPViews.cost) {
+    window.MPViews.cost.load();
+  }
+</script>
+</body>
+</html>
