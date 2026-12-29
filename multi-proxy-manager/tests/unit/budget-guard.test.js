@@ -14,18 +14,19 @@ describe('P7 budget-guard: parseBudgetConfig', () => {
   test('缺省值全部偏向「不拦」：月周期 / hardCap=0 / warnRatio=0.8', () => {
     const { ok, config } = BG.parseBudgetConfig({});
     expect(ok).toBe(true);
-    expect(config).toMatchObject({ period: 'monthly', hardCap: 0, warnRatio: 0.8, perModel: {}, perAgent: {} });
+    expect(config).toMatchObject({ period: 'monthly', hardCap: 0, warnRatio: 0.8, perModel: {}, perAgent: {}, perProvider: {} });
   });
 
   test('合法全量配置', () => {
     const { ok, config } = BG.parseBudgetConfig({
       period: 'daily', hardCap: 5, warnRatio: 0.5, timezone: 'Asia/Shanghai',
-      perModel: { 'deepseek-v4-flash': 2 }, perAgent: { dsh: 3 },
+      perModel: { 'deepseek-v4-flash': 2 }, perAgent: { dsh: 3 }, perProvider: { kimi: 20 },
     });
     expect(ok).toBe(true);
     expect(config).toMatchObject({ period: 'daily', hardCap: 5, warnRatio: 0.5, timezone: 'Asia/Shanghai' });
     expect(config.perModel).toEqual({ 'deepseek-v4-flash': 2 });
     expect(config.perAgent).toEqual({ dsh: 3 });
+    expect(config.perProvider).toEqual({ kimi: 20 });
   });
 
   test('畸形一律 ok:false + 说清哪儿不对', () => {
@@ -39,6 +40,8 @@ describe('P7 budget-guard: parseBudgetConfig', () => {
     expect(BG.parseBudgetConfig({ perModel: [] }).error).toMatch(/perModel/);
     expect(BG.parseBudgetConfig({ perModel: { m: -2 } }).error).toMatch(/perModel\.m/);
     expect(BG.parseBudgetConfig({ perAgent: { a: 'x' } }).error).toMatch(/perAgent\.a/);
+    expect(BG.parseBudgetConfig({ perProvider: [] }).error).toMatch(/perProvider/);
+    expect(BG.parseBudgetConfig({ perProvider: { kimi: -1 } }).error).toMatch(/perProvider\.kimi/);
   });
 });
 
@@ -140,6 +143,25 @@ describe('P7 budget-guard: evaluateBudget', () => {
     ], cfg({ perAgent: { codex: 3 } }), { now: NOW });
     expect(r.level).toBe('blocked');
     expect(r.exceeded).toEqual([{ scope: 'agent:codex', spent: 5, cap: 3 }]);
+  });
+
+  test('perProvider 子项上限（N-1 供应商预算门）：总账没超、单供应商超了也 blocked', () => {
+    const r = BG.evaluateBudget([
+      entry({ provider: 'deepseek', cost: 4 }),
+      entry({ provider: 'kimi', cost: 25 }),
+    ], cfg({ perProvider: { kimi: 20 }, hardCap: 100 }), { now: NOW });
+    expect(r.level).toBe('blocked');
+    expect(r.exceeded).toEqual([{ scope: 'provider:kimi', spent: 25, cap: 20 }]);
+    expect(r.perProvider).toEqual({ deepseek: 4, kimi: 25 });
+  });
+
+  test('perProvider：账本无 provider 字段（旧账）不污染判级，perProvider 为空', () => {
+    const r = BG.evaluateBudget([
+      entry({ cost: 3 }),   // 旧账本条目，无 provider 字段
+    ], cfg({ perProvider: { kimi: 20 } }), { now: NOW });
+    expect(r.level).toBe('ok');          // 总账 3 < 10，无 provider 可判 → 不 blocked
+    expect(r.perProvider).toEqual({});   // 旧账无 provider，不计入（绝不塞 <unknown>）
+    expect(r.exceeded).toEqual([]);
   });
 
   test('未定价条目：跳过累计 + 单独计数（「花了 0」和「有 N 笔没价」必须分得开）', () => {

@@ -504,6 +504,9 @@ function applyTokens(proxyName, t, latencyMs, info, givenCost) {
     localDay: localDayOf(new Date()),
     proxy: proxyName,
     agent: i.agent || proxyName,
+    // N-1（2026-12-29）：实际服务请求的上游供应商 id（per-provider 预算门归因用）。
+    // 接入方没带 → undefined → JSON 落盘时自动省略，旧账本/旧测试零影响。
+    provider: i.provider || undefined,
     model: pricingModel,
     requestModel,
     pricingSource,          // 'model' | 'proxy' | 'unknown'（P2：区分「真免费」与「没价」）
@@ -604,6 +607,7 @@ function reportUsage(opts) {
     reqId:         o.reqId,           // 幂等键（跨进程 tee 双触发靠它去重）
     agent:         o.agent,
     at:            o.at,              // P3：完成时刻（跨进程上报时带上，避免上报延迟跨档）
+    provider:      o.provider,        // N-1：实际服务请求的上游供应商 id（可选，缺省不落）
   });
   return t;
 }

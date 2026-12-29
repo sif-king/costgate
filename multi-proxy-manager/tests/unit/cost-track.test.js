@@ -289,6 +289,32 @@ describe('cost-track 持久账本 + 三模型字段', () => {
     expect(readRows()[1].prompt).toBe(100);
    });
 
+  // N-1（2026-12-29）供应商归因：per-provider 预算门的原料是「账本里每笔钱记着是谁家的供应商花的」。
+  test('reportUsage 带 provider → 账本条目落 provider 字段（供应商×agent 归因）', () => {
+    process.env.PROXY_COST_TRACK = '1';
+    CT.setPricing('codex-proxy', { input: 10, output: 20 });
+    CT.reportUsage({
+      agent: 'codex', raw: { prompt_tokens: 100, completion_tokens: 100 },
+      model: 'deepseek-v4', provider: 'kimi',
+    });
+    const rows = readRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].provider).toBe('kimi');
+    expect(rows[0].agent).toBe('codex');
+  });
+
+  test('reportUsage 不带 provider → 账本无 provider 字段（向后兼容，字段压根不落）', () => {
+    process.env.PROXY_COST_TRACK = '1';
+    CT.setPricing('codex-proxy', { input: 10, output: 20 });
+    CT.reportUsage({
+      agent: 'codex', raw: { prompt_tokens: 100, completion_tokens: 100 },
+      model: 'deepseek-v4',
+    });
+    const rows = readRows();
+    expect(rows).toHaveLength(1);
+    expect('provider' in rows[0]).toBe(false);   // 不是落个 undefined，是完全不落（旧账本/旧测试零影响）
+  });
+
   test('账本路径默认在运行时数据目录，PROXY_COST_LEDGER 可覆盖', () => {
     expect(CT.ledgerFile()).toBe(LEDGER);
     delete process.env.PROXY_COST_LEDGER;              // 文件级 beforeEach 下个用例会重新设回来

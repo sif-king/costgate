@@ -104,6 +104,9 @@ router.post('/report', requireAgentAuth, (req, res) => {
     return res.status(400).json({ ok: false, error: 'missing raw (上游 usage 原样)' });
   }
   // 口径由 lib/usage-probe 归一；这里不做解析、不猜字段 —— 认不出来就全 0 记一笔空账。
+  // provider（N-1，2026-12-29）：实际服务这笔请求的上游供应商 id。接入方可选带——
+  // 带了就落账本做「供应商 × agent」归因（per-provider 预算门的原料）；不带则照旧
+  // （账本无 provider 字段，budget-guard 的 perProvider 判级自然为空，零行为变更）。
   const t = costTrack.reportUsage({
     agent:         body.agent,
     raw:           body.raw,
@@ -112,6 +115,7 @@ router.post('/report', requireAgentAuth, (req, res) => {
     requestModel:  body.requestModel,
     pricingModel:  body.pricingModel,
     reqId:         body.reqId,
+    provider:      body.provider,
   });
   res.json({
     ok: true,

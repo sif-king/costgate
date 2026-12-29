@@ -76,6 +76,10 @@ function parseBudgetConfig(raw) {
   if (!pm.ok) return pm;
   const pa = parseScopeCaps(raw.perAgent, 'perAgent');
   if (!pa.ok) return pa;
+  // N-1（2026-12-29）：供应商级预算门。perProvider = { providerId: cap }，
+  // 让「failover 切进某供应商前先看它预算」有判级依据。与 perModel/perAgent 同构。
+  const pp = parseScopeCaps(raw.perProvider, 'perProvider');
+  if (!pp.ok) return pp;
 
   return {
     ok: true,
@@ -86,6 +90,7 @@ function parseBudgetConfig(raw) {
       timezone: raw.timezone ? raw.timezone.trim() : null,
       perModel: pm.value,
       perAgent: pa.value,
+      perProvider: pp.value,
     },
   };
 }
@@ -131,9 +136,10 @@ function canAfford(estimate, remaining) {
  * 返回：
  *   { enabled:false, reason }                      —— 没配预算（零行为变更）
  *   { enabled:true, period, level, spent, cap, remaining, ratio,
- *     perModel, perAgent, exceeded[], entryCount, unpricedCount }
+ *     perModel, perAgent, perProvider, exceeded[], entryCount, unpricedCount }
  *     level: 'ok' | 'warn'（≥warnRatio）| 'blocked'（总上限或任一子项上限越过）
- *     exceeded: [{ scope:'total'|'model:x'|'agent:y', spent, cap }]（可能多条）
+ *     exceeded: [{ scope:'total'|'model:x'|'agent:y'|'provider:p', spent, cap }]（可能多条）
+ *     perProvider: 仅当账本条目带 provider 字段时累计（N-1 供应商归因，旧账本无此字段则空）
  */
 function evaluateBudget(entries, config, opts = {}) {
   if (!config || !(config.hardCap > 0)) {
@@ -150,6 +156,7 @@ function evaluateBudget(entries, config, opts = {}) {
   let entryCount = 0;
   const perModel = {};
   const perAgent = {};
+  const perProvider = {};
 
   const list = Array.isArray(entries) ? entries : [];
   for (const e of list) {
@@ -165,6 +172,9 @@ function evaluateBudget(entries, config, opts = {}) {
     const agent = e.agent || e.proxy || '<unknown>';
     perModel[model] = (perModel[model] || 0) + cost;
     perAgent[agent] = (perAgent[agent] || 0) + cost;
+    // N-1：供应商归因只在账本带 provider 字段时累计。旧账本无此字段 → 不计入
+    // （宁可 perProvider 为空，也不把一堆账塞进 <unknown> 污染判级）。
+    if (e.provider) perProvider[e.provider] = (perProvider[e.provider] || 0) + cost;
   }
 
   const exceeded = [];
@@ -178,6 +188,10 @@ function evaluateBudget(entries, config, opts = {}) {
   for (const [a, cap] of Object.entries(config.perAgent)) {
     const s = perAgent[a] || 0;
     if (cap > 0 && s >= cap) exceeded.push({ scope: `agent:${a}`, spent: s, cap });
+  }
+  for (const [p, cap] of Object.entries(config.perProvider)) {
+    const s = perProvider[p] || 0;
+    if (cap > 0 && s >= cap) exceeded.push({ scope: `provider:${p}`, spent: s, cap });
   }
 
   let level = 'ok';
@@ -195,6 +209,7 @@ function evaluateBudget(entries, config, opts = {}) {
     warnRatio: config.warnRatio,
     perModel,
     perAgent,
+    perProvider,
     exceeded,
     entryCount,
     unpricedCount,
