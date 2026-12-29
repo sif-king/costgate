@@ -77,6 +77,35 @@ describe('budget-check 纯函数', () => {
     const blocked = bc.evaluate('deepseek-v4-flash', 1000, baseSnap({ remaining: 0.001 }));
     expect(blocked.allowed).toBe(false); expect(blocked.deficit).toBeCloseTo(0.001);
   });
+
+  // N-1（2026-12-29）：providerVerdict 只读 manager 判级表，proxy 不判级。
+  test('providerVerdict：读快照 providers 表；缺席/无快照/无 providerName → null（放行）', () => {
+    // 无快照 → null
+    expect(bc.providerVerdict('DeepSeek')).toBe(null);
+    // seed 一份带 providers 的快照
+    fs.writeFileSync(SNAP, JSON.stringify(baseSnap({
+      providers: {
+        DeepSeek: { spent: 10, cap: 5, remaining: 0, blocked: true, warn: false },
+        Kimi: { spent: 1, cap: 5, remaining: 4, blocked: false, warn: false },
+      },
+    })));
+    bc.seedStateFromFile(SNAP);
+    expect(bc.providerVerdict('DeepSeek')).toMatchObject({ blocked: true, spent: 10, cap: 5 });
+    expect(bc.providerVerdict('Kimi')).toMatchObject({ blocked: false, remaining: 4 });
+    expect(bc.providerVerdict('Nope')).toBe(null);      // 表里没有 → null（放行）
+    expect(bc.providerVerdict(null)).toBe(null);        // 无 providerName → null
+    expect(bc.providerVerdict(undefined)).toBe(null);
+  });
+
+  test('providerVerdict：快照无 providers 表（旧 manager）/ 未启用 → null（向后兼容）', () => {
+    fs.writeFileSync(SNAP, JSON.stringify(baseSnap({})));   // 不带 providers
+    bc.seedStateFromFile(SNAP);
+    expect(bc.providerVerdict('DeepSeek')).toBe(null);
+    // 未启用
+    fs.writeFileSync(SNAP, JSON.stringify(baseSnap({ enabled: false, providers: { DeepSeek: { blocked: true } } })));
+    bc.seedStateFromFile(SNAP);
+    expect(bc.providerVerdict('DeepSeek')).toBe(null);
+  });
 });
 
 describe('fetchBudgetSnapshot：超时 / 错误不抛，走 ok:false', () => {

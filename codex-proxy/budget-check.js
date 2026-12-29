@@ -135,6 +135,20 @@ function evaluate(model, maxTokens, snap) {
   };
 }
 
+// N-1（2026-12-29）：供应商级预算判级的 proxy 侧只读口。
+// 判断逻辑全在 manager（budget-guard.providerVerdicts → /api/budget 的 providers 表），
+// proxy 这里**只读一个布尔**，不做任何判级（老板原则：跨 proxy 能力放 manager）。
+//
+// 返回该供应商的判级 { spent, cap, remaining, blocked, warn }，或 null（无快照/无此供应商）。
+// 读法约定（与 manager 侧注释同源）：allowed = !v || !v.blocked —— 缺席＝没设限＝放行。
+// 降级窗口里 _state 来自上次快照文件，providers 一并带回（同一份陈旧度，可接受）。
+function providerVerdict(providerName) {
+  if (!_state || !_state.enabled || !providerName) return null;
+  const table = _state.providers;
+  if (!table || typeof table !== 'object') return null;
+  return table[providerName] || null;
+}
+
 // ==================== IO（可注入 / 可 fail）====================
 
 // 打 manager /api/budget，带超时。返回 {ok, snap} 或 {ok:false, error}。
@@ -212,6 +226,9 @@ async function decide(model, maxTokens, opts = {}) {
       accLocal: 0,                 // 精确模式拿到真剩额，pessimism buffer 清零
       prices: snap.prices,
       caps: snap.caps,
+      // N-1（2026-12-29）：供应商级判级表（manager 算好的 { [id]: {blocked,...} }）。
+      // proxy 只读不判——见 providerVerdict()。旧 manager 没这字段 → undefined，恒放行。
+      providers: snap.providers,
       enabled: true,
       mode: 'exact',
       source: 'manager',
@@ -271,6 +288,7 @@ module.exports = {
   periodMatches,
   isFresh,
   evaluate,
+  providerVerdict,
   fetchBudgetSnapshot,
   writeSnapshotFile,
   loadSnapshotFile,

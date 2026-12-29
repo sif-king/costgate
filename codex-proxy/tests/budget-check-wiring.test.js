@@ -118,6 +118,35 @@ describe('P7-2 wiring gate ON（PROXY_BUDGET_GUARD=1）', () => {
     expect(upstreamCalls().length).toBe(0);
   });
 
+  // N-1（2026-12-29）：供应商级预算门。总额过了，再读 manager 判级表的 blocked 布尔。
+  test('N-1 per-provider：总额够但目标供应商 blocked → 429 PROVIDER_BUDGET_EXCEEDED，不碰上游', async () => {
+    budgetResponse = { snap: snap({
+      remaining: 100,   // 总额充足 → 总额判级放行
+      providers: { DeepSeek: { spent: 10, cap: 5, remaining: 0, blocked: true, warn: false } },
+    }) };
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('PROVIDER_BUDGET_EXCEEDED');
+    expect(upstreamCalls().length).toBe(0);
+  });
+
+  test('N-1 per-provider：供应商未 blocked → 放行打上游（proxy 只读布尔、不判级）', async () => {
+    budgetResponse = { snap: snap({
+      remaining: 100,
+      providers: { DeepSeek: { spent: 1, cap: 5, remaining: 4, blocked: false, warn: false } },
+    }) };
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(200);
+    expect(upstreamCalls().length).toBe(1);
+  });
+
+  test('N-1 per-provider：快照无 providers 表（旧 manager）→ 放行（向后兼容）', async () => {
+    budgetResponse = { snap: snap({ remaining: 100 }) };   // 不带 providers
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(200);
+    expect(upstreamCalls().length).toBe(1);
+  });
+
   test('open：manager 不可达 + 无快照 → fail-open 放行', async () => {
     budgetResponse = { throw: true };
     const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });

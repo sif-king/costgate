@@ -380,10 +380,11 @@ async function applyRoutingPolicy(model, req, res) {
 
 // P7-2：预算预检。放在路由策略之后、熔断之前——direct/deny 的请求不该进预算账，
 // 预算也没必要为「绕开网关」的流量操心。用法同 applyRoutingPolicy：
-//   if (await applyBudgetGuard(model, req, res) !== 'continue') return;
+//   if (await applyBudgetGuard(model, req, res, provider && provider.name) !== 'continue') return;
 // 门控关 ⇒ 直接 'continue'，三条转发逐字不变（零行为变更）。
-// 返回 'handled' 时已经写过 429（BUDGET_EXCEEDED），调用方直接 return。
-async function applyBudgetGuard(model, req, res) {
+// 返回 'handled' 时已经写过 429（BUDGET_EXCEEDED / PROVIDER_BUDGET_EXCEEDED），调用方直接 return。
+// N-1（2026-12-29）：第 4 参 providerName 可选——总额过了再读 manager 判级表的供应商 blocked 布尔。
+async function applyBudgetGuard(model, req, res, providerName) {
   if (!BUDGET_GUARD_GATE) return 'continue';
   const body = req.body || {};
   const maxTokens = body.max_tokens != null ? body.max_tokens : body.max_completion_tokens;
@@ -395,15 +396,31 @@ async function applyBudgetGuard(model, req, res) {
     console.error(`[BUDGET-GUARD] 判定异常，fail-open: ${e.message}`);
     return 'continue';
   }
-  if (d.allowed) return 'continue';
-  if (canWrite(res)) {
-    res.status(429).json({
-      success: false,
-      error: `Budget guard: estimated worst-case cost ${d.estimate} CNY exceeds remaining ${d.remaining} (state=${d.state})`,
-      code: 'BUDGET_EXCEEDED',
-    });
+  if (!d.allowed) {
+    if (canWrite(res)) {
+      res.status(429).json({
+        success: false,
+        error: `Budget guard: estimated worst-case cost ${d.estimate} CNY exceeds remaining ${d.remaining} (state=${d.state})`,
+        code: 'BUDGET_EXCEEDED',
+      });
+    }
+    return 'handled';
   }
-  return 'handled';
+  // N-1（2026-12-29）：供应商级预算门。总额过了之后再读「这家供应商 blocked 没有」。
+  // 判断逻辑全在 manager（/api/budget 的 providers 表），proxy 只读布尔、不判级。
+  // 供应商没设上限 / 快照没这字段 / manager 不可达 → providerVerdict 返回 null → 放行。
+  const pv = budgetCheck.providerVerdict(providerName);
+  if (pv && pv.blocked) {
+    if (canWrite(res)) {
+      res.status(429).json({
+        success: false,
+        error: `Provider budget exceeded: ${providerName} spent ${pv.spent} / cap ${pv.cap} CNY`,
+        code: 'PROVIDER_BUDGET_EXCEEDED',
+      });
+    }
+    return 'handled';
+  }
+  return 'continue';
 }
 
 // ===== 上游熔断（2026-10-09，借鉴 cc-switch 的「错误率 + 最小样本」门控）=====
@@ -1058,7 +1075,7 @@ app.post('/v1/chat/completions', requireAuth, async (req, res) => {
     // 放在 circuitProvider 赋值之前 —— direct 的失败不该喂熔断（那不是上游健康信号）。
     if (await applyRoutingPolicy(model, req, res) !== 'continue') return;
     // P7-2：预算预检（gate 关时恒 'continue'）。放熔断之前：被预算挡的请求不算上游故障。
-    if (await applyBudgetGuard(model, req, res) !== 'continue') return;
+    if (await applyBudgetGuard(model, req, res, provider && provider.name) !== 'continue') return;
     circuitProvider = provider;
 
     // 熔断：block 模式下该 provider 已 OPEN → 快速 503，别让客户端干等上游超时
@@ -1238,7 +1255,7 @@ app.post('/v1/responses', requireAuth, async (req, res) => {
     // P6：model-id 级路由策略（deny→400 / direct→透传 takeover 真上游 / proxy→继续）
     if (await applyRoutingPolicy(model, req, res) !== 'continue') return;
     // P7-2：预算预检（gate 关时恒 'continue'）
-    if (await applyBudgetGuard(model, req, res) !== 'continue') return;
+    if (await applyBudgetGuard(model, req, res, provider && provider.name) !== 'continue') return;
     circuitProvider = provider;
     if (!circuitAllows(provider, res)) return;
 
@@ -1525,7 +1542,7 @@ app.post('/v1/messages', requireAuth, async (req, res) => {
     // P6：model-id 级路由策略（deny→400 / direct→透传 takeover 真上游 / proxy→继续）
     if (await applyRoutingPolicy(model, req, res) !== 'continue') return;
     // P7-2：预算预检（gate 关时恒 'continue'）
-    if (await applyBudgetGuard(model, req, res) !== 'continue') return;
+    if (await applyBudgetGuard(model, req, res, provider && provider.name) !== 'continue') return;
     circuitProvider = provider;
     if (!circuitAllows(provider, res)) return;
 
