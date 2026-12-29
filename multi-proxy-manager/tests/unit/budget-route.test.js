@@ -7,6 +7,12 @@
 // P7 路由测试 — /api/budget（只读判级 + 越限采集发告警）
 // 全部走 tmp：PROXY_BUDGET_FILE 指到临时预算配置、PROXY_COST_LEDGER 指到临时账本，
 // 不碰真实 ~/.multi-proxy-manager/。alert 内核 store 每个用例前 reset。
+// N-1 Phase 1c：PUT /config 走 requireAuth。设 JWT_SECRET 让 lib/auth 用测试密钥，
+// 再签一个 token 走 x-auth-token（与 config-export.test.js 同范式；回环免鉴权与否都不影响）。
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret';
+const jwt = require('jsonwebtoken');
+const AUTH_TOKEN = jwt.sign({ authenticated: true, ts: Date.now() }, process.env.JWT_SECRET, { expiresIn: '8h' });
+
 const request = require('supertest');
 const express = require('express');
 const os = require('os');
@@ -216,5 +222,68 @@ describe('P7 budget route (/api/budget)', () => {
     writeLedger([row({ cost: 3 }), row({ cost: 2 })]);   // 都不带 provider
     const res = await request(app).get('/api/budget');
     expect(res.body.providers).toEqual({});
+  });
+
+  // ==================== N-1 Phase 1c：预算配置读写（/api/budget/config）====================
+  test('GET /config：文件不存在 → configured:false', async () => {
+    const res = await request(app).get('/api/budget/config');
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.configured).toBe(false);
+    expect(res.body.config).toBeNull();
+  });
+
+  test('GET /config：已配置 → 回原始字段（供 UI 预填）', async () => {
+    writeBudget({ period: 'daily', hardCap: 50, warnRatio: 0.7, timezone: 'UTC', perProvider: { Kimi: 20 } });
+    const res = await request(app).get('/api/budget/config');
+    expect(res.body.configured).toBe(true);
+    expect(res.body.config).toMatchObject({ period: 'daily', hardCap: 50, perProvider: { Kimi: 20 } });
+  });
+
+  test('GET /config：文件畸形 → configured:true + parseError（不装「没配」）', async () => {
+    fs.writeFileSync(budgetFile, '{ this is not json');
+    const res = await request(app).get('/api/budget/config');
+    expect(res.body.configured).toBe(true);
+    expect(res.body.config).toBeNull();
+    expect(res.body.parseError).toBeTruthy();
+  });
+
+  test('PUT /config：合法配置（含 perProvider）→ 原子写入 + 回 saved', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN).send({
+      period: 'monthly', hardCap: 100, warnRatio: 0.8, timezone: 'UTC',
+      perProvider: { Kimi: 30, DeepSeek: 80 },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.saved.perProvider).toEqual({ Kimi: 30, DeepSeek: 80 });
+    // 真写进文件了（不是只回显）
+    const onDisk = JSON.parse(fs.readFileSync(budgetFile, 'utf8'));
+    expect(onDisk.perProvider).toEqual({ Kimi: 30, DeepSeek: 80 });
+    // 写后可被判级快照读到
+    const snap = await request(app).get('/api/budget');
+    expect(snap.body.enabled).toBe(true);
+    expect(snap.body.caps.perProvider).toEqual({ Kimi: 30, DeepSeek: 80 });
+  });
+
+  test('PUT /config：畸形配置 → 400 不落盘（fail-safe，不写坏文件）', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN)
+      .send({ period: 'monthly', hardCap: -5 });   // hardCap 负数 → parseBudgetConfig 拒
+    expect(res.status).toBe(400);
+    expect(res.body.ok).toBe(false);
+    expect(fs.existsSync(budgetFile)).toBe(false);   // 没写
+  });
+
+  test('PUT /config：perProvider 非 {key:cap} 对象 → 400', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN)
+      .send({ period: 'monthly', hardCap: 10, perProvider: ['Kimi'] });
+    expect(res.status).toBe(400);
+    expect(fs.existsSync(budgetFile)).toBe(false);
+  });
+
+  test('PUT /config：hardCap=0 合法（= 关预算，不拒）', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN)
+      .send({ period: 'monthly', hardCap: 0 });
+    expect(res.status).toBe(200);
+    expect(res.body.saved.hardCap).toBe(0);
   });
 });

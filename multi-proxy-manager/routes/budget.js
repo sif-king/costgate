@@ -37,8 +37,20 @@ const router = express.Router();
 const budgetGuard = require('../lib/budget-guard');
 const costTrack = require('../lib/cost-track');
 const alertSvc = require('../../l2/alert.js');
+const { requireAuth } = require('../lib/auth');
 
 const BUDGET_FILE_DEFAULT = require('../lib/data-dir').dataFile('budget.json');
+
+// N-1 Phase 1c（2026-12-29）：预算配置原子写。temp + rename，避免写一半被读到畸形 JSON
+// （budget.json 畸形时 loadBudgetConfig 会按「未配置」处理，静默丢配置比写失败更糟）。
+function writeBudgetConfigAtomic(configObj) {
+  const file = budgetFilePath();
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(configObj, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
 
 // 调用时解析（不是模块加载时）：测试用 PROXY_BUDGET_FILE 指到 tmp，
 // 与 cost-track.ledgerFile() 的 env 优先级同模式。
@@ -100,6 +112,46 @@ function evaluateNow() {
 router.get('/', (_req, res) => {
   try {
     res.json({ ok: true, ...evaluateNow() });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// N-1 Phase 1c（2026-12-29）：读原始预算配置（供面板预填表单）。
+// 与判级快照分开：快照在 hardCap=0/未配置时不回 caps，而配置表单需要回原始字段。
+// 文件不存在 = configured:false；文件畸形 = configured:true + parseError（UI 照实报，不装「没配」）。
+router.get('/config', (_req, res) => {
+  try {
+    const file = budgetFilePath();
+    if (!fs.existsSync(file)) {
+      return res.json({ ok: true, configured: false, config: null, file });
+    }
+    let raw;
+    try {
+      raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
+      return res.json({ ok: true, configured: true, config: null, parseError: e.message, file });
+    }
+    res.json({ ok: true, configured: true, config: raw, file });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// N-1 Phase 1c（2026-12-29）：写预算配置。requireAuth（本机单人面回环免鉴权，非回环走密码）。
+// 校验走 budget-guard.parseBudgetConfig（与判级同一套判据，畸形直接 400 不写）。
+// 写的是归一化后的 config（含缺省值）；hardCap=0 合法（= 关），不拒。
+router.put('/config', requireAuth, (req, res) => {
+  try {
+    const parsed = budgetGuard.parseBudgetConfig(req.body);
+    if (!parsed.ok) {
+      return res.status(400).json({ ok: false, error: parsed.error });
+    }
+    if (!parsed.config) {
+      return res.status(400).json({ ok: false, error: '配置不能为空（要一个预算配置对象）' });
+    }
+    writeBudgetConfigAtomic(parsed.config);
+    res.json({ ok: true, saved: parsed.config, file: budgetFilePath() });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }

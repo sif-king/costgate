@@ -91,8 +91,9 @@
     <div class="hig-card" style="margin-bottom:20px;">
       <div class="hig-card-header">
         <div>
-          <div class="hig-card-title">当前周期预算判级 <span class="hig-card-subtitle" style="margin-left:6px;">只判级 · 不拦截请求</span></div>
+          <div class="hig-card-title">当前周期预算判级 <span class="hig-card-subtitle" style="margin-left:6px;">判级快照 · 拦截需开预算门控</span></div>
         </div>
+        <button class="btn btn-outline btn-sm" type="button" onclick="toggleBudgetConfig()">配置预算</button>
       </div>
       <div class="hig-card-body">
         <div id="costBudgetInfo">
@@ -101,6 +102,8 @@
             <div class="empty-text">未配置预算 · 零行为变更</div>
           </div>
         </div>
+        <!-- N-1 Phase 1c：预算配置面板（点「配置预算」展开，cost.js 渲染表单） -->
+        <div id="costBudgetConfig" class="hidden" style="margin-top:16px;border-top:1px solid var(--border);padding-top:16px;"></div>
       </div>
     </div>
 

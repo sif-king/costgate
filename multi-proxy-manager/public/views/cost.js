@@ -280,15 +280,128 @@
      });
  }
 
+  // ---- N-1 Phase 1c（2026-12-29）：预算配置面板 ----
+  // 判断逻辑全在 manager（budget-guard），这里只做「读配置 → 填表 → 写回」。
+  // 保存走 PUT /api/budget/config（校验在 manager，畸形 400 不落盘）。
+  var _budgetConfigOpen = false;
+
+  function budgetEsc(s) {
+    var str = String(s == null ? '' : s);
+    return K.esc ? K.esc(str) : str;
+  }
+
+  function budgetProviderRow(name, cap) {
+    return '<div class="budget-provider-row" style="display:flex;gap:8px;margin-bottom:8px;align-items:center;">' +
+      '<input type="text" class="budget-provider-name" placeholder="供应商名（如 Kimi）" value="' + budgetEsc(name) + '" style="flex:1;min-width:120px;" />' +
+      '<input type="number" class="budget-provider-cap" placeholder="上限 ¥" min="0" step="0.01" value="' + budgetEsc(cap) + '" style="width:110px;" />' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="removeBudgetProviderRow(this)">删</button>' +
+      '</div>';
+  }
+
+  function addBudgetProviderRow() {
+    var box = document.getElementById('budgetProviderRows');
+    if (box) box.insertAdjacentHTML('beforeend', budgetProviderRow('', ''));
+  }
+
+  function removeBudgetProviderRow(btn) {
+    var row = btn.closest ? btn.closest('.budget-provider-row') : null;
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+
+  function toggleBudgetConfig() {
+    var panel = document.getElementById('costBudgetConfig');
+    if (!panel) return;
+    if (_budgetConfigOpen) {
+      panel.classList.add('hidden');
+      _budgetConfigOpen = false;
+      return;
+    }
+    _budgetConfigOpen = true;
+    panel.classList.remove('hidden');
+    panel.innerHTML = '<div class="empty-state"><div class="empty-text">加载配置…</div></div>';
+    fetchJSON('/api/budget/config', { headers: { 'x-auth-token': K.getToken() || '' } })
+      .then(function (res) { renderBudgetConfigForm(panel, res); })
+      .catch(function (e) { panel.innerHTML = '<div class="empty-state"><div class="empty-text">读配置失败：' + budgetEsc(e.message) + '</div></div>'; });
+  }
+
+  function renderBudgetConfigForm(panel, res) {
+    var cfg = (res && res.config) || {};
+    var period = cfg.period || 'monthly';
+    var hardCap = (cfg.hardCap != null) ? cfg.hardCap : '';
+    var warnRatio = (cfg.warnRatio != null) ? cfg.warnRatio : 0.8;
+    var timezone = cfg.timezone || '';
+    var perProvider = cfg.perProvider || {};
+    var entries = Object.keys(perProvider).map(function (k) { return [k, perProvider[k]]; });
+    if (entries.length === 0) entries = [['', '']];
+    var rows = '';
+    for (var i = 0; i < entries.length; i++) rows += budgetProviderRow(entries[i][0], entries[i][1]);
+
+    panel.innerHTML =
+      '<div style="font-size:13px;font-weight:600;margin-bottom:12px;">预算配置 <span style="font-weight:400;color:var(--muted-foreground);font-size:11px;">写入 budget.json · 校验在 manager</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px;">' +
+        '<label style="display:block;font-size:12px;">周期<br/><select id="budgetPeriod" style="width:100%;margin-top:4px;"><option value="monthly"' + (period === 'monthly' ? ' selected' : '') + '>月</option><option value="daily"' + (period === 'daily' ? ' selected' : '') + '>日</option></select></label>' +
+        '<label style="display:block;font-size:12px;">总上限 ¥（0=关）<br/><input type="number" id="budgetHardCap" min="0" step="0.01" value="' + budgetEsc(hardCap) + '" style="width:100%;margin-top:4px;" /></label>' +
+        '<label style="display:block;font-size:12px;">告警比例 0-1<br/><input type="number" id="budgetWarnRatio" min="0" max="1" step="0.05" value="' + budgetEsc(warnRatio) + '" style="width:100%;margin-top:4px;" /></label>' +
+        '<label style="display:block;font-size:12px;">时区（可空）<br/><input type="text" id="budgetTimezone" value="' + budgetEsc(timezone) + '" placeholder="Asia/Shanghai" style="width:100%;margin-top:4px;" /></label>' +
+      '</div>' +
+      '<div style="font-size:12px;font-weight:600;margin-bottom:8px;">供应商上限（failover 切进来前先查这家）</div>' +
+      '<div id="budgetProviderRows">' + rows + '</div>' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="addBudgetProviderRow()">+ 加一家</button>' +
+      '<div style="margin-top:16px;display:flex;gap:8px;align-items:center;">' +
+        '<button type="button" class="btn btn-primary btn-sm" onclick="saveBudgetConfig()">保存</button>' +
+        '<span id="budgetConfigMsg" style="font-size:12px;"></span>' +
+      '</div>';
+  }
+
+  function saveBudgetConfig() {
+    var msg = document.getElementById('budgetConfigMsg');
+    var period = document.getElementById('budgetPeriod').value;
+    var hardCapRaw = document.getElementById('budgetHardCap').value.trim();
+    var warnRatioRaw = document.getElementById('budgetWarnRatio').value.trim();
+    var timezone = document.getElementById('budgetTimezone').value.trim();
+    var hardCap = hardCapRaw === '' ? 0 : Number(hardCapRaw);
+    var warnRatio = warnRatioRaw === '' ? 0.8 : Number(warnRatioRaw);
+    // 收集供应商行：空名/空 cap/非法数字的行跳过（空 cap＝不设限，不写入 perProvider）
+    var perProvider = {};
+    var nameEls = document.querySelectorAll('#budgetProviderRows .budget-provider-name');
+    var capEls = document.querySelectorAll('#budgetProviderRows .budget-provider-cap');
+    for (var i = 0; i < nameEls.length; i++) {
+      var name = nameEls[i].value.trim();
+      var capRaw = capEls[i].value.trim();
+      if (!name || capRaw === '') continue;
+      var capNum = Number(capRaw);
+      if (!isFinite(capNum) || capNum < 0) continue;
+      perProvider[name] = capNum;
+    }
+    var body = { period: period, hardCap: hardCap, warnRatio: warnRatio, perProvider: perProvider };
+    if (timezone) body.timezone = timezone;
+    if (msg) { msg.textContent = '保存中…'; msg.style.color = ''; }
+    fetchJSON('/api/budget/config', {
+      method: 'PUT',
+      headers: { 'x-auth-token': K.getToken() || '', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function () {
+      if (msg) { msg.textContent = '已保存 ✓'; msg.style.color = 'var(--green-accent,#10b981)'; }
+      loadCostPage();   // 保存后刷新判级快照
+    }).catch(function (e) {
+      if (msg) { msg.textContent = '保存失败：' + e.message; msg.style.color = '#ef4444'; }
+    });
+  }
+
   // ===== 全局暴露（内联 handler 在全局作用域解析，见 D-017）=====
   global.loadCostPage = loadCostPage;
   global.loadWatchtower = loadWatchtower;
   global.loadCostSovereignty = loadCostSovereignty;
+  global.toggleBudgetConfig = toggleBudgetConfig;
+  global.addBudgetProviderRow = addBudgetProviderRow;
+  global.removeBudgetProviderRow = removeBudgetProviderRow;
+  global.saveBudgetConfig = saveBudgetConfig;
 
   global.MPViews = global.MPViews || {};
   global.MPViews.cost = {
     loadPage: loadCostPage,
     loadWatchtower: loadWatchtower,
-    loadSovereignty: loadCostSovereignty
+    loadSovereignty: loadCostSovereignty,
+    toggleBudgetConfig: toggleBudgetConfig
   };
 })(window);
