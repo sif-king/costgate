@@ -151,6 +151,9 @@ app.use('/api/agent-sessions', require('./routes/agent-sessions'));
 // 没配 budget.json ⇒ enabled:false，零行为变更。边界见 routes/budget.js 头注释：
 // 单租户本地能力，不碰账号/余额/代持（那层等公司 + 商业/法务 feasibility）。
 app.use('/api/budget', require('./routes/budget'));
+// N-2 上游限额信号（只读观测，不参与拦截）：代理上报官方响应头/429 码 → 独立信号账。
+// 门控 PROXY_LIMIT_SIGNAL 控代理侧采不采；信号账与请求账（cost-ledger）口径分离。
+app.use('/api/limit-signals', require('./routes/limit-signals'));
 // h3web Guard：外部本地服务（h3web :8731）检测 / 提醒 / 可选一键开启。
 // 与 provider-health/sessions 同模式，挂在代理 wildcard 之前（否则 /api/h3web 被 :proxy=h3web 误捕获）。
 // 分工（维护者 2026-10-10）：不替 h3web 配 launchd 常驻，只在使用侧「发现没起就提醒」+ 留门控一键开启。

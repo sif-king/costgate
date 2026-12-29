@@ -257,6 +257,19 @@ const GATES = [
     impact: '默认关（关时三条转发逐字不变，零行为变更）。开启后转发前查预算：总额越限或目标供应商 blocked → 429 拦截。',
   },
   {
+    id: 'limit-signal',
+    env: 'PROXY_LIMIT_SIGNAL',
+    label: '上游限额信号采集',
+    group: '账本主权',
+    nature: '骨架',
+    why: '可观测：官方在真实响应里白给了限额信号（响应头/429 码），采下来看得见上游这一刻说还剩多少。只读观测、不参与拦截。',
+    kind: 'opt-in',
+    // 判定落在 lib/limit-signal.js 的 gateOpen()（manager 侧）；代理侧上报前也读同一 env。
+    // 2026-12-29 随 N-2 限额信号采集登记（方案 §二/L2/R2）。
+    source: 'lib/limit-signal.js:43',
+    impact: '默认关（关时零采集，信号账不增长，零行为变更）。开启后代理上报官方响应头/429 码，落独立 limit-signals.jsonl。',
+  },
+  {
     id: 'health-alert',
     env: 'PROXY_HEALTH_ALERT',
     label: '健康告警',
