@@ -72,6 +72,16 @@ describe('P7-2 wiring gate OFF（PROXY_BUDGET_GUARD 不设）', () => {
     expect(upstreamCalls().length).toBe(1);
     expect(budgetCalls().length).toBe(0); // 门控关时根本不打 /api/budget
   });
+
+  test('N-1：上报 manager 的体里带 provider（供应商归因原料）', async () => {
+    fetchCalls = [];
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(200);
+    const reportCall = fetchCalls.find(c => c.url.includes('/api/cost/report'));
+    expect(reportCall).toBeTruthy();
+    const body = JSON.parse(reportCall.opts.body);
+    expect(body.provider).toBe('DeepSeek');   // deepseek-v4-flash → 内置 DeepSeek 供应商
+  });
 });
 
 describe('P7-2 wiring gate ON（PROXY_BUDGET_GUARD=1）', () => {

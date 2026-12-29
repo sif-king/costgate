@@ -1098,7 +1098,7 @@ app.post('/v1/chat/completions', requireAuth, async (req, res) => {
       const { outcome, acc } = await pipeUpstreamBytes(res, response, '[chat]', upstreamSignal);
       if (outcome === 'completed' && acc && !upstreamSignal.aborted) {
         captureTrace({ req, provider, rawOrObj: acc, meta: { agent: 'codex-proxy', stream: true } });
-        reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model);
+        reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model, provider && provider.name);
       }
     } else {
       const data = await response.json();
@@ -1106,7 +1106,7 @@ app.post('/v1/chat/completions', requireAuth, async (req, res) => {
       res.json(data);
       // 成本采集：chat 路由此前只有 /v1/messages 接了 reportUsage，dsh 走的这条一直没进账。
       // 流式分支暂不接（usage 藏在流末、客户端中途断开=虚账），先保非流式完整可记账。
-      reportUsage(JSON.stringify(data), Date.now() - t0, detectAgent(req), req.body && req.body.model);
+      reportUsage(JSON.stringify(data), Date.now() - t0, detectAgent(req), req.body && req.body.model, provider && provider.name);
     }
   } catch (e) {
     // 客户端拔了（canWrite=false）不算上游故障，不喂熔断；其余视为上游不可达
@@ -1284,7 +1284,7 @@ app.post('/v1/responses', requireAuth, async (req, res) => {
       // 报账：Codex CLI 的真实路径就是这条。此前这里只有 captureTrace 没有 reportUsage，
       // 结果「用 Codex CLI 的人账本一直不动」——而账本是这个项目的第一承诺。
       // 2026-11-08 对照实测：同样条件下 chat/completions 账本 +1，/v1/responses 一行不动。
-      reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model);
+      reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model, provider && provider.name);
     }
   } catch (e) {
     if (canWrite(res)) feedCircuit(circuitProvider, 'upstream');
@@ -1365,7 +1365,7 @@ function pipeUpstreamBytes(res, response, tag, signal) {
  * 🔴 纪律：上报是**旁路**，fire-and-forget + 全 catch。manager 挂了 / 格式认不出，
  * 都不能让主路径（Claude Code 的请求）失败或变慢。
  */
-function reportUsage(raw, latencyMs, agent, model) {
+function reportUsage(raw, latencyMs, agent, model, providerName) {
   if (!raw || typeof raw !== 'string') return;
   const url = String(process.env.MANAGER_URL || 'http://127.0.0.1:18792').replace(/\/$/, '');
   // 写端点不 fail-open：没 token 就不报，宁可少一笔账也不让陌生人灌假成本。
@@ -1379,6 +1379,9 @@ function reportUsage(raw, latencyMs, agent, model) {
   // 所以这里从请求体补（dsh / codex / cursor 都在 body.model 声明目标模型）。
   const body = { agent: agent || 'codex-proxy', raw, latencyMs };
   if (model) { body.model = model; body.requestModel = model; }
+  // N-1（2026-12-29）：带上实际服务请求的供应商名 → manager 账本落 provider 字段，
+  // 做「供应商 × agent」归因（per-provider 预算门的原料）。没解析到供应商就不带（照旧）。
+  if (providerName) { body.provider = providerName; }
   fetch(`${url}/api/cost/report`, {
     method: 'POST',
     headers,
@@ -1564,7 +1567,7 @@ app.post('/v1/messages', requireAuth, async (req, res) => {
     feedCircuit(provider, 'success');
     const { outcome, acc } = await pipeUpstreamBytes(res, response, '[messages]', upstreamSignal);
     if (outcome === 'completed' && acc && !upstreamSignal.aborted) {
-      reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model);
+      reportUsage(acc, Date.now() - t0, detectAgent(req), req.body && req.body.model, provider && provider.name);
       captureTrace({ req, provider, rawOrObj: acc, meta: { agent: 'codex-proxy', stream: !!req.body.stream } });
     }
   } catch (e) {
