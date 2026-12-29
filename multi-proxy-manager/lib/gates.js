@@ -241,6 +241,22 @@ const GATES = [
     impact: '关闭时不起 timer（零副作用）；开启才按 PROXY_COST_SCHEDULE_INTERVAL_MS 周期采集。',
   },
   {
+    id: 'budget-guard',
+    env: 'PROXY_BUDGET_GUARD',
+    label: '预算门控',
+    group: '账本主权',
+    nature: '骨架',
+    why: '成本主权：转发前先查预算，超了就拦——别等事后告警才发现这个月花超了。',
+    kind: 'opt-in',
+    // 判定落在 codex-proxy/proxy.js:264（BUDGET_GUARD_GATE），代理侧读同一 env
+    // ⇒ source 用仓库根基准（scope:'repo'）。manager spawn 代理时继承 env，本进程可观测。
+    // 2026-12-29 补登记：N-1 预算门（per-provider 判级 + proxy 读布尔拦截）依赖此门，
+    // 此前只读 env 不进本表 ⇒ 面板门控条看不见、用户在界面上开不了。
+    scope: 'repo',
+    source: 'codex-proxy/proxy.js:264',
+    impact: '默认关（关时三条转发逐字不变，零行为变更）。开启后转发前查预算：总额越限或目标供应商 blocked → 429 拦截。',
+  },
+  {
     id: 'health-alert',
     env: 'PROXY_HEALTH_ALERT',
     label: '健康告警',
