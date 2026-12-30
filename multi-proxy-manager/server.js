@@ -251,6 +251,8 @@ app.use((req, res, next) => {
       '/routing': 'behavior/routing.html',
       // 阶段 C：编排控制面（影子姿态 + 决策日志；发起编排在 /shadow 路由预演）
       '/orchestration': 'behavior/orchestration.html',
+      // 阶段 C：熔断控制面（开关 + 真实熔断状态；历史/失败明细在 /health-status）
+      '/circuit': 'behavior/circuit.html',
       '/sessions': 'ops/sessions.html',
       '/knowledge': 'ops/knowledge.html',
       '/floor': 'ledger/floor.html',

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>costgate - 熔断</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <link rel="stylesheet" href="../shared-styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="../theme.js"></script>
+  <script src="../mp-kernel.js"></script>
+  <script src="../mp-auth.js"></script>
+  <link rel="stylesheet" href="../unify.css">
+</head>
+<style>
+  body { margin: 0; background: var(--color-bg-secondary, #f5f6f8); color: var(--color-text); font-family: var(--font-family, -apple-system, "Segoe UI", sans-serif); }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar { width: var(--sidebar-width, 208px); flex-shrink: 0; background: var(--color-bg); border-right: 1px solid var(--color-border); }
+  .sidebar-nav { padding: 12px; }
+  .main { flex: 1; padding: 24px 28px; min-width: 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-subtitle { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+  .hig-card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 20px; overflow: hidden; max-width: 760px; }
+  .hig-card-header { padding: 16px; border-bottom: 1px solid var(--color-border); }
+  .hig-card-title { font-size: 14px; font-weight: 600; }
+  .hig-card-subtitle { font-size: 12px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .hig-card-body { padding: 16px; }
+  .notice { padding: 12px 16px; border-radius: 8px; background: var(--color-bg-secondary); border: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); margin-bottom: 20px; max-width: 760px; }
+  .notice code { background: var(--color-bg); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 24px; }
+  .toggle-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+  input:checked + .toggle-slider { background-color: var(--color-primary); }
+  input:checked + .toggle-slider:before { transform: translateX(20px); }
+  input:disabled + .toggle-slider { opacity: .5; cursor: not-allowed; }
+  .switch-row { display: flex; align-items: center; gap: 14px; }
+  .switch-state { font-size: 13px; font-weight: 600; }
+  .restart-note { margin-top: 10px; font-size: 12px; color: #b45309; background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3); border-radius: 6px; padding: 8px 12px; }
+  .proxy-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--color-border); gap: 12px; }
+  .proxy-row:last-child { border-bottom: none; }
+  .proxy-name { font-size: 13px; font-weight: 600; }
+  .circuit-badge { font-size: 11px; padding: 2px 9px; border-radius: 10px; font-weight: 600; }
+  .circuit-badge.off { background: var(--color-bg-secondary); color: var(--color-text-tertiary); }
+  .circuit-badge.observe { background: rgba(59,130,246,0.12); color: #1d4ed8; }
+  .circuit-badge.block { background: rgba(239,68,68,0.12); color: #b91c1c; }
+  .circuit-detail { font-size: 11px; color: var(--color-text-tertiary); }
+  .empty-state { padding: 24px; text-align: center; color: var(--color-text-tertiary); font-size: 13px; }
+</style>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><strong>costgate</strong></div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer"><span class="version-info" id="sidebarVersion">—</span></div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header">
+      <h1 class="page-title">熔断</h1>
+      <p class="page-subtitle">上游故障边界 · 门控 PROXY_CIRCUIT_BREAKER · 状态来自代理真实熔断器</p>
+    </div>
+
+    <div class="notice">
+      <b>说明：</b>熔断按 provider 记连续失败（5xx/429/408 才喂，4xx 不喂），把挂掉的上游摘出路由，别让客户端干等超时。
+      开关由 <code>codex-proxy</code> 持有——<b>改完需重启代理才生效</b>，本页如实标注，不假装热生效。
+      完整的熔断/失败历史在「健康状态」页。
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">熔断开关</div>
+          <div class="hig-card-subtitle">PROXY_CIRCUIT_BREAKER · 默认关</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div class="switch-row">
+          <label class="toggle-switch">
+            <input type="checkbox" id="circuitToggle" onchange="setCircuitGate(this.checked)">
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="switch-state" id="circuitState">读取中…</span>
+        </div>
+        <div id="circuitRestartNote"></div>
+        <div style="font-size:12px;color:var(--color-text-tertiary);margin-top:10px;">
+          关闭时每次转发都真打上游。开启后按 provider 记连续失败；模式 <code>observe</code> 只记账、<code>block</code> 才真拦（返回 503）。
+        </div>
+      </div>
+    </div>
+
+    <div class="hig-card">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">当前熔断状态</div>
+          <div class="hig-card-subtitle">代理进程内的真实熔断器 · 数据源 /api/status（与「健康状态」页同源）</div>
+        </div>
+      </div>
+      <div class="hig-card-body">
+        <div id="circuitStateList"><div class="empty-state">正在读取…</div></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../icons.js"></script>
+<script src="../nav.js"></script>
+<script src="../states.js"></script>
+<script src="../gatebar.js"></script>
+<script>if(window.renderNav){renderNav(document.getElementById('sidebar'),{current:'circuit'});}</script>
+<script>
+(function() {
+  'use strict';
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function authHeaders() {
+    var h = { 'Content-Type': 'application/json' };
+    var t = sessionStorage.getItem('auth_token');
+    if (t) h['x-auth-token'] = t;
+    return h;
+  }
+
+  // ---- 熔断开关（PROXY_CIRCUIT_BREAKER，走 gates/env 诚实写）----
+  async function loadCircuitGate() {
+    var stateEl = document.getElementById('circuitState');
+    var toggle = document.getElementById('circuitToggle');
+    try {
+      var res = await fetch('/api/gates', { headers: authHeaders() });
+      var data = await res.json();
+      var gates = data.gates || [];
+      var gate = gates.find(function(g) { return g.id === 'circuit-breaker'; });
+      if (!gate) {
+        if (stateEl) stateEl.textContent = '门控未登记';
+        return;
+      }
+      var on = gate.on === true;
+      if (toggle) { toggle.checked = on; }
+      if (stateEl) {
+        stateEl.textContent = on ? '已开启' : '已关闭（默认）';
+        stateEl.style.color = on ? 'var(--color-text)' : 'var(--color-text-tertiary)';
+      }
+    } catch (e) {
+      if (stateEl) stateEl.textContent = '读取失败';
+      if (toggle) toggle.disabled = true;
+    }
+  }
+
+  window.setCircuitGate = async function(on) {
+    var noteEl = document.getElementById('circuitRestartNote');
+    var stateEl = document.getElementById('circuitState');
+    try {
+      var res = await fetch('/api/gates/env', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ gateId: 'circuit-breaker', value: on ? '1' : '0' }),
+      });
+      var data = await res.json();
+      if (!res.ok || !data.success) throw new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
+      if (stateEl) {
+        stateEl.textContent = on ? '已开启' : '已关闭';
+        stateEl.style.color = on ? 'var(--color-text)' : 'var(--color-text-tertiary)';
+      }
+      // 诚实边界：跨进程 gate 要重启代理才生效，如实显示，不假装热生效
+      if (noteEl) {
+        noteEl.innerHTML = data.crossProcess && data.restartNote
+          ? '<div class="restart-note">⚠ ' + esc(data.restartNote) + '</div>'
+          : '';
+      }
+      if (window.MPKernel && MPKernel.showToast) MPKernel.showToast('熔断开关已写入（' + (data.crossProcess ? '需重启代理生效' : '已热生效') + '）', 'success');
+    } catch (e) {
+      if (window.MPKernel && MPKernel.showToast) MPKernel.showToast('切换熔断开关失败：' + ((e && e.message) || '未知错误'), 'error', 5000);
+      loadCircuitGate();   // 回滚显示到真实状态
+    }
+  };
+
+  // ---- 当前熔断状态（/api/status rawHealth.circuit，复用 health 页数据源）----
+  async function loadCircuitState() {
+    var box = document.getElementById('circuitStateList');
+    try {
+      var res = await fetch('/api/status', { headers: authHeaders() });
+      var data = await res.json();
+      var names = Object.keys(data || {});
+      if (names.length === 0) {
+        box.innerHTML = '<div class="empty-state">没有代理在运行，读不到熔断状态。</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        var s = data[name] || {};
+        var c = (s.rawHealth && s.rawHealth.circuit) || null;
+        var badge, detail;
+        if (!c) {
+          badge = '<span class="circuit-badge off">未暴露</span>';
+          detail = '该代理未上报熔断状态（不等于关着）';
+        } else if (c.enabled === false) {
+          badge = '<span class="circuit-badge off">未启用</span>';
+          detail = '熔断器未启动';
+        } else {
+          var mode = String(c.mode || 'observe').toLowerCase();
+          var totals = c.totals || {};
+          var tracked = typeof totals.tracked === 'number' ? totals.tracked : 0;
+          var open = (totals.open || []);
+          badge = '<span class="circuit-badge ' + (mode === 'block' ? 'block' : 'observe') + '">' + (mode === 'block' ? 'block · 真拦' : 'observe · 只记账') + '</span>';
+          detail = '跟踪 ' + tracked + ' 家' + (open.length > 0 ? ' · <b style="color:#b91c1c">' + open.length + ' 家 OPEN</b>' : ' · 无 OPEN');
+        }
+        html += '<div class="proxy-row"><div><div class="proxy-name">' + esc(name) + '</div>'
+          + '<div class="circuit-detail">' + detail + '</div></div>' + badge + '</div>';
+      }
+      box.innerHTML = html;
+    } catch (e) {
+      box.innerHTML = '<div class="empty-state">读不到熔断状态：' + esc((e && e.message) || '未知错误') + '（读失败 ≠ 都关着）</div>';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    loadCircuitGate();
+    loadCircuitState();
+  });
+})();
+</script>
+<div class="toast-container" id="toastContainer"></div>
+</body>
+</html>

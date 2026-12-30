@@ -58,6 +58,7 @@
       label: '改行为',      // 2026-12-29 新增：旅程②「改行为」的入口
       items: [
         { id: 'routing',        label: '路由模式', href: '/routing',        icon: ICON.proxy },
+        { id: 'circuit',        label: '熔断',     href: '/circuit',        icon: ICON.circuit },
         { id: 'orchestration',  label: '编排',     href: '/orchestration',  icon: ICON.orchestration },
         { id: 'alerts',         label: '告警中心', href: '/alerts',         icon: ICON.alerts },
         { id: 'shadow',         label: '路由预演', href: '/shadow',         icon: ICON.shadow }
