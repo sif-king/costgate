@@ -82,8 +82,15 @@ function startIsolatedServer(tmp: string, port: number): Promise<{ child: any; b
     // 故意不建 appDir/data —— 由 database.ts 自己建
     fs.symlinkSync(SRC_NODE_MODULES, path.join(appDir, 'node_modules'), 'dir');
 
+    // hermetic-db（jest setupFiles）会给测试进程设 CURSOR_PROXY_DB（每文件临时库）；
+    // fork 继承整个 process.env，子进程 DB 会跟着被劫持到 hermetic 路径——而本用例验的恰是
+    // 「data/ 目录不存在时进程按**默认路径**自建」（database.ts 的 __dirname 相对路径行为），
+    // DB 被劫持后默认路径永远不产生，断言必红（预存 bug，2026-12-30 对照实验实锤：
+    // stash 掉当日改动后旧代码同样红）。显式剔除：子进程走默认路径（appDir/data），与断言一致。
+    const forkEnv = { ...process.env, PORT: String(port), ENCRYPTION_KEY: 'test-only-key-0123456789abcdef' };
+    delete forkEnv.CURSOR_PROXY_DB;
     const child = fork(path.join(appDir, 'dist/server/start.js'), [], {
-      env: { ...process.env, PORT: String(port), ENCRYPTION_KEY: 'test-only-key-0123456789abcdef' },
+      env: forkEnv,
       silent: true,
       stdio: 'ignore',
     });
