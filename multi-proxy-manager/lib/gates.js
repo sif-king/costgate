@@ -248,13 +248,18 @@ const GATES = [
     nature: '骨架',
     why: '成本主权：转发前先查预算，超了就拦——别等事后告警才发现这个月花超了。',
     kind: 'opt-in',
-    // 判定落在 codex-proxy/proxy.js:264（BUDGET_GUARD_GATE），代理侧读同一 env
-    // ⇒ source 用仓库根基准（scope:'repo'）。manager spawn 代理时继承 env，本进程可观测。
-    // 2026-12-29 补登记：N-1 预算门（per-provider 判级 + proxy 读布尔拦截）依赖此门，
-    // 此前只读 env 不进本表 ⇒ 面板门控条看不见、用户在界面上开不了。
-    scope: 'repo',
+    // 跨进程门控（observable:false）：判定在 codex-proxy（BUDGET_GUARD_GATE，模块加载期读）
+    // 与 cursor-proxy（budget-guard.ts gateOn）各自的进程 env 里。manager 不读这个 env 做任何
+    // 判定 ⇒ 本进程读不到代理的真实门控态。此前误标「manager spawn 代理继承 env 即可观测」——
+    // 该假设不成立：① 代理独立启动（launchd/手动）时 manager env 根本没有它；② 即使 manager
+    // spawn 代理，热同步只改 manager 自己的 process.env，改不到运行中代理（codex 是模块加载期
+    // 常量、cursor 读自己进程 env），都得重启代理才生效。盲读验收 2026-12-30 P2-1 实锤：
+    // cursor 进程实际开（行为已证）但 /api/gates 谎报 on:false。对照 route-override/circuit-breaker。
+    // scope 标双持有者（仅文案用，无程序性消费）。source 用仓库根基准。
+    scope: 'codex-proxy/cursor-proxy',
+    observable: false,
     source: 'codex-proxy/proxy.js:264',
-    impact: '默认关（关时三条转发逐字不变，零行为变更）。开启后转发前查预算：总额越限或目标供应商 blocked → 429 拦截。',
+    impact: '默认关（关时转发逐字不变，零行为变更）。开启后转发前查预算：codex 线查总额最坏估计 + 目标供应商判级，cursor 线只查目标供应商判级；越限 → 429 拦截（codex BUDGET_EXCEEDED / PROVIDER_BUDGET_EXCEEDED，cursor PROVIDER_BUDGET_EXCEEDED）。',
   },
   {
     id: 'cursor-cost',
@@ -264,11 +269,13 @@ const GATES = [
     nature: '骨架',
     why: 'Cursor 线的成本要进跨工具统一总账，不能只躺在 cursor 本地 sidecar——否则总账永远缺一块。',
     kind: 'opt-in',
-    // 判定落在 cursor-proxy/src/monitoring/costTrack.ts 的 enabled()（GATE=PROXY_CURSOR_COST），
-    // 跨进程门控 ⇒ source 用仓库根基准（scope:'repo'）。manager spawn 代理时继承 env。
-    // 2026-12-30 补登记：此前只读 env 不进本表 ⇒ 面板门控条看不见、界面上开不了。
+    // 跨进程门控（observable:false）：判定在 cursor-proxy 进程（costTrack.ts enabled() 读自己
+    // 进程 env）。manager 不读这个 env ⇒ 读不到 cursor 的真实门控态；热同步也只改 manager 自己的
+    // env，改不到运行中 cursor（需重启）。此前误标 scope:'repo' 可观测——盲读验收 2026-12-30
+    // P2-1 实锤谎报。对照 route-override（同由 cursor-proxy 持有）。
     // N-1 把它扩成「本地 JSONL + 上报 manager 统一账本」一体开关（非流式 + 流式）。
-    scope: 'repo',
+    scope: 'cursor-proxy',
+    observable: false,
     source: 'cursor-proxy/src/monitoring/costTrack.ts:31',
     impact: '默认关（关时热路径零开销、零上报，零行为变更）。开启后 cursor 转发出口实采 usage：本地 JSONL + 上报 manager 统一账本。',
   },
