@@ -136,6 +136,49 @@
            '<div style="margin-top:10px;font-size:11px;color:var(--muted-foreground);">configHash: ' + b.configHash.slice(0,16) + ' ...</div>' : '');
      })
      .catch(function() { budInfo.innerHTML = '<div class="empty-state"><div class="empty-text">无法获取预算数据</div></div>'; });
+
+   // P3-2：预算拦截审计（谁在何时被拦）随页面一起加载
+   loadBlockedAudit();
+  }
+
+  // ---- P3-2（2026-12-30）：预算拦截审计（谁在何时被拦）----
+  // GET /api/budget/blocked 读最近拦截事件。拦截决策在 proxy 侧做、上报 manager 落账，
+  // 这里是只读展示面（审计留痕）。三态：无记录 / 读失败 / 有记录——「读不到」≠「没拦过」。
+  function loadBlockedAudit() {
+    var box = document.getElementById('costBlockedAudit');
+    if (!box) return;
+    var authHdr = { 'x-auth-token': K.getToken() || '' };
+    fetchJSON('/api/budget/blocked', { headers: authHdr })
+      .then(function(data) {
+        var events = (data && data.events) || [];
+        if (events.length === 0) {
+          box.innerHTML = MPStates.empty({ title: '暂无拦截记录', hint: '预算门拦下请求时会在这里记一笔（谁 / 何时 / 哪家供应商 / 差多少越限）。' });
+          return;
+        }
+        var esc = K.esc ? K.esc : function(s) { return String(s == null ? '' : s); };
+        box.innerHTML = events.slice(0, 20).map(function(ev) {
+          var ts = ev.ts ? new Date(ev.ts).toLocaleString() : '—';
+          var isTotal = ev.scope === 'total';
+          var detail = isTotal
+            ? (ev.remaining != null ? '剩额 ' + ev.remaining : '总额越限')
+            : (ev.spent != null && ev.cap != null ? 'spent ' + ev.spent + ' / cap ' + ev.cap : '供应商越限');
+          return '<div class="proxy-card-item" style="padding:10px 14px;border-bottom:1px solid var(--border,#eef2f7);">'
+            + '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">'
+            + '<div><span style="font-weight:600;color:var(--foreground);">' + esc(ev.provider || 'unknown') + '</span>'
+            + '<span style="font-size:12px;color:var(--muted-foreground);margin-left:8px;">' + (isTotal ? '总额' : '供应商') + (ev.model ? ' · ' + esc(ev.model) : '') + '</span>'
+            + '<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">' + ts + ' · ' + esc(ev.proxy || '') + (detail ? ' · ' + detail : '') + '</div></div>'
+            + '</div></div>';
+        }).join('');
+      })
+      .catch(function(e) {
+        MPStates.registerRetry('cost:blocked', loadBlockedAudit);
+        box.innerHTML = MPStates.error({
+          title: '拦截记录读取失败',
+          detail: (e && e.message) || '未知错误',
+          hint: '这是「读不到」，不是「没有拦截」。',
+          retryKey: 'cost:blocked'
+        });
+      });
   }
 
  // ---- 上周账单（Watchtower v1，2026-10-16）----
@@ -392,6 +435,7 @@
   global.loadCostPage = loadCostPage;
   global.loadWatchtower = loadWatchtower;
   global.loadCostSovereignty = loadCostSovereignty;
+  global.loadBlockedAudit = loadBlockedAudit;
   global.toggleBudgetConfig = toggleBudgetConfig;
   global.addBudgetProviderRow = addBudgetProviderRow;
   global.removeBudgetProviderRow = removeBudgetProviderRow;
@@ -402,6 +446,7 @@
     loadPage: loadCostPage,
     loadWatchtower: loadWatchtower,
     loadSovereignty: loadCostSovereignty,
+    loadBlockedAudit: loadBlockedAudit,
     toggleBudgetConfig: toggleBudgetConfig
   };
 })(window);

@@ -107,6 +107,21 @@
       </div>
     </div>
 
+    <!-- P3-2（2026-12-30）：预算拦截审计——谁在何时被预算门拦下（只读留痕，数据源 GET /api/budget/blocked） -->
+    <div class="hig-card" style="margin-bottom:20px;">
+      <div class="hig-card-header">
+        <div>
+          <div class="hig-card-title">预算拦截记录 <span class="hig-card-subtitle" style="margin-left:6px;">谁在何时被拦 · 只读审计</span></div>
+        </div>
+        <button class="btn btn-outline btn-sm" type="button" onclick="loadBlockedAudit()">刷新</button>
+      </div>
+      <div class="hig-card-body">
+        <div id="costBlockedAudit">
+          <div class="empty-state"><div class="empty-text">正在读取…</div></div>
+        </div>
+      </div>
+    </div>
+
     <div class="hig-card">
       <div class="hig-card-header">
         <div>
