@@ -27,6 +27,7 @@ describe('P7 budget route (/api/budget)', () => {
   let tmpDir;
   let budgetFile;
   let ledgerFile;
+  let blockedFile;
 
   const writeBudget = (obj) => fs.writeFileSync(budgetFile, JSON.stringify(obj));
   const writeLedger = (rows) => fs.writeFileSync(ledgerFile, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -44,8 +45,10 @@ describe('P7 budget route (/api/budget)', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-route-'));
     budgetFile = path.join(tmpDir, 'budget.json');
     ledgerFile = path.join(tmpDir, 'cost-ledger.jsonl');
+    blockedFile = path.join(tmpDir, 'budget-blocked.jsonl');
     process.env.PROXY_BUDGET_FILE = budgetFile;
     process.env.PROXY_COST_LEDGER = ledgerFile;
+    process.env.PROXY_BUDGET_BLOCKED_FILE = blockedFile;
     alert.reset();
     CT.reset();
     app = express();
@@ -56,6 +59,7 @@ describe('P7 budget route (/api/budget)', () => {
   afterEach(() => {
     delete process.env.PROXY_BUDGET_FILE;
     delete process.env.PROXY_COST_LEDGER;
+    delete process.env.PROXY_BUDGET_BLOCKED_FILE;
     delete process.env.PROXY_HEALTH_ALERT;
     alert.reset();
     CT.reset();
@@ -320,5 +324,51 @@ describe('P7 budget route (/api/budget)', () => {
       .send({ period: 'monthly', hardCap: 0 });
     expect(res.status).toBe(200);
     expect(res.body.saved.hardCap).toBe(0);
+  });
+
+  // ==================== P3-2（2026-12-30）：blocked 审计 ====================
+  test('POST /blocked：落一笔拦截事件到独立账（provider 必填）', async () => {
+    const res = await request(app).post('/api/budget/blocked').set('x-auth-token', AUTH_TOKEN).send({
+      proxy: 'cursor-proxy', provider: 'Kimi', model: 'kimi-k2.6', agent: 'cursor',
+      scope: 'provider', spent: 6, cap: 5,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.recorded.provider).toBe('Kimi');
+    expect(res.body.recorded.scope).toBe('provider');
+    // 真落盘了（独立账，不是只回显）
+    const rows = fs.readFileSync(blockedFile, 'utf8').split('\n').filter(Boolean);
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]).provider).toBe('Kimi');
+    expect(JSON.parse(rows[0]).ts).toBeTruthy();   // manager 补时间戳
+  });
+
+  test('POST /blocked：缺 provider → 400（审计要知道谁被拦）', async () => {
+    const res = await request(app).post('/api/budget/blocked').set('x-auth-token', AUTH_TOKEN)
+      .send({ proxy: 'cursor-proxy', scope: 'provider' });
+    expect(res.status).toBe(400);
+    expect(fs.existsSync(blockedFile)).toBe(false);   // 没落盘
+  });
+
+  test('POST /blocked：无 token → 401（写端点不 fail-open）', async () => {
+    const res = await request(app).post('/api/budget/blocked').send({ provider: 'Kimi' });
+    expect(res.status).toBe(401);
+  });
+
+  test('GET /blocked：倒序读最近事件（最新在前）', async () => {
+    await request(app).post('/api/budget/blocked').set('x-auth-token', AUTH_TOKEN).send({ proxy: 'a', provider: 'P1' });
+    await request(app).post('/api/budget/blocked').set('x-auth-token', AUTH_TOKEN).send({ proxy: 'b', provider: 'P2' });
+    const res = await request(app).get('/api/budget/blocked');
+    expect(res.body.ok).toBe(true);
+    expect(res.body.count).toBe(2);
+    expect(res.body.events[0].provider).toBe('P2');   // 最新在前
+    expect(res.body.events[1].provider).toBe('P1');
+  });
+
+  test('GET /blocked：无文件 → 空数组（不炸，与 readSignals 同口径）', async () => {
+    const res = await request(app).get('/api/budget/blocked');
+    expect(res.body.ok).toBe(true);
+    expect(res.body.count).toBe(0);
+    expect(res.body.events).toEqual([]);
   });
 });

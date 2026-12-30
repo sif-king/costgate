@@ -7,7 +7,7 @@
  *
  * 核心断言（拦得准 + 放行对 + fail-open + 门控零行为变更）：
  *   A. 门控开 + 快照里 provider blocked → 429 PROVIDER_BUDGET_EXCEEDED，且**没碰上游**
- *      （undici fetchMock 零调用——预算 fetch 走注入的 fetchImpl，不混在一起）。
+ *      （无 /chat/completions 调用；P3-2 起有一笔 /api/budget/blocked 旁路上报，那不是上游）。
  *   B. 门控开 + provider 不 blocked → 放行正常转发。
  *   C. 门控关 → 零行为变更（快照里即使 blocked 也放行）。
  *   D. fail-open：预算快照拉不到 → 放行（manager 挂了不拖死代理）。
@@ -101,7 +101,33 @@ describe('N-1 cursor 预算门（chatHandler 挂点 · 非侵入）', () => {
     const body = res.json.mock.calls[0][0];
     expect(body.code).toBe('PROVIDER_BUDGET_EXCEEDED');
     expect(body.success).toBe(false);
-    expect(fetchMock).not.toHaveBeenCalled();   // 上游一次都没碰（预算 fetch 走注入通道）
+    // P3-2（2026-12-30）：blocked 现在有一笔旁路上报（reportBlocked → /api/budget/blocked，
+    // 走 undici fetchMock）。所以「没碰上游」要专验无 /chat/completions 调用，而非 fetchMock 全空。
+    const upstreamCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/chat/completions'));
+    expect(upstreamCalls).toHaveLength(0);   // 上游一次都没碰
+  });
+
+  it('P3-2：blocked → 429 同时旁路上报 blocked 审计（provider/spent/cap/scope 齐全）', async () => {
+    process.env.PROXY_BUDGET_GUARD = '1';
+    budgetGuard.setTestOverrides({
+      managerUrl: 'http://manager.test',
+      fetchImpl: snapshotFetch({ [PROVIDER_NAME]: { spent: 6, cap: 5, blocked: true } }),
+    });
+    await budgetGuard.refreshBudgetSnapshot();
+    fetchMock.mockClear();   // 快照刷新走注入通道不碰 fetchMock，清一下只看转发后的
+    const res = await runChat('deepseek-v4-pro');
+    expect(res.status).toHaveBeenCalledWith(429);
+    // reportBlocked 旁路 fetch → /api/budget/blocked
+    const blockedCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/api/budget/blocked'));
+    expect(blockedCall).toBeTruthy();
+    const payload = JSON.parse(blockedCall[1].body);
+    expect(payload.proxy).toBe('cursor-proxy');
+    expect(payload.provider).toBe(PROVIDER_NAME);
+    expect(payload.scope).toBe('provider');
+    expect(payload.spent).toBe(6);
+    expect(payload.cap).toBe(5);
+    // 且没碰上游
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/chat/completions'))).toHaveLength(0);
   });
 
   it('门控开 + provider 不 blocked → 放行正常转发', async () => {

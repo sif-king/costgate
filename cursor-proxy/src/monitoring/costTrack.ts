@@ -231,6 +231,37 @@ export function reportLimitSignal(
   });
 }
 
+// ---- P3-2（2026-12-30 老板拍板）：blocked 审计上报（谁在何时被拦）----
+// 预算门拦掉请求（429）时把这笔拦截事件报给 manager 审计账（POST /api/budget/blocked）。
+// 拦截决策在 proxy 侧做（读缓存判级），manager 看不到 per-request 决策 ⇒ 由 proxy 旁路上报。
+// 与 reportToManager/reportLimitSignal 同一条红线：旁路、fire-and-forget + 全 catch、只警告一次。
+let blockedWarned = false;
+
+export function reportBlocked(payload: {
+  provider: string;
+  model?: string | null;
+  agent?: string | null;
+  scope?: 'total' | 'provider';
+  spent?: number | null;
+  cap?: number | null;
+  remaining?: number | null;
+}): void {
+  const url = String(process.env.MANAGER_URL || 'http://127.0.0.1:18792').replace(/\/$/, '');
+  const agentToken = process.env.MANAGER_AGENT_TOKEN || process.env.PROXY_AUTH_TOKEN;
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (agentToken) headers['x-agent-token'] = agentToken;
+  fetch(`${url}/api/budget/blocked`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ proxy: 'cursor-proxy', ...payload }),
+  }).catch((e) => {
+    if (!blockedWarned) {
+      blockedWarned = true;
+      console.warn('[cursor-budget-blocked] 上报 manager 失败（不影响拦截主路径）:', (e && (e as Error).message) || e);
+    }
+  });
+}
+
 /** 原子追加一条 record（write tmp + renameSync，仿 D6-b override-audit §13.30 模式） */
 function appendRecord(rec: CostRecord): void {
   const file = logPath();

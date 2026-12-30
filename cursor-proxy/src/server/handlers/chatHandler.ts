@@ -16,7 +16,7 @@ import { routeShadow } from '../../routing/routing-shadow.js';
 // Q3 P1-B 成本闭环：实采 usage→精确 cost（含 cache）→JSONL sidecar。门控 PROXY_CURSOR_COST 默认关=零开销。
 // N-1（2026-12-30）：reportToManager 把 usage 上报 manager 统一账本（同一门控，旁路 fire-and-forget）。
 // N-2（2026-12-30 补 cursor 线覆盖）：reportLimitSignal 上报上游限额信号（只读观测，与 codex 同构）。
-import { accumulate as costAccumulate, resolvePricing, reportToManager, reportLimitSignal } from '../../monitoring/costTrack.js';
+import { accumulate as costAccumulate, resolvePricing, reportToManager, reportLimitSignal, reportBlocked } from '../../monitoring/costTrack.js';
 // M6 P0-2 路由反馈闭环：shadow 观测落库（门控 PROXY_ROUTING_FEEDBACK=1，默认关，零写入）。
 import { recordShadowFeedback, recordRuntimeUpdate } from '../../routing/routeFeedback.js';
 // N-1（2026-12-30）：cursor 预算门——manager 判级、本进程只读布尔（后台快照刷新，热路径零联网）。
@@ -613,6 +613,8 @@ export async function handleChatCompletion(req: Request, res: Response): Promise
   // 门控关 / 无缓存 / manager 不可达 / 供应商没设上限 → null → 放行（fail-open，零行为变更）。
   const budgetVerdict = providerVerdict(providerConfig.name);
   if (budgetVerdict && budgetVerdict.blocked) {
+    // P3-2：blocked 审计上报（旁路 fire-and-forget，不影响拦截主路径）。
+    reportBlocked({ provider: providerConfig.name, model, agent: 'cursor-proxy', scope: 'provider', spent: budgetVerdict.spent, cap: budgetVerdict.cap });
     res.status(429).json({
       success: false,
       error: `Provider budget exceeded: ${providerConfig.name} (spent=${budgetVerdict.spent}, cap=${budgetVerdict.cap})`,

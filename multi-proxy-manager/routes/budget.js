@@ -37,9 +37,12 @@ const router = express.Router();
 const budgetGuard = require('../lib/budget-guard');
 const costTrack = require('../lib/cost-track');
 const alertSvc = require('../../l2/alert.js');
-const { requireAuth } = require('../lib/auth');
+const { requireAuth, requireAgentAuth } = require('../lib/auth');
 
 const BUDGET_FILE_DEFAULT = require('../lib/data-dir').dataFile('budget.json');
+// P3-2（2026-12-30 老板拍板加 blocked 审计）：被预算门拦掉的事件落独立账。
+// blocked 不是消费事件（没真花钱），不混进 cost-ledger；单独 append-only 账本。
+const BUDGET_BLOCKED_FILE_DEFAULT = require('../lib/data-dir').dataFile('budget-blocked.jsonl');
 
 // N-1 Phase 1c（2026-12-29）：预算配置原子写。temp + rename，避免写一半被读到畸形 JSON
 // （budget.json 畸形时 loadBudgetConfig 会按「未配置」处理，静默丢配置比写失败更糟）。
@@ -57,6 +60,35 @@ function writeBudgetConfigAtomic(configObj) {
 function budgetFilePath() {
   const env = process.env.PROXY_BUDGET_FILE;
   return env && env.trim() ? env.trim() : BUDGET_FILE_DEFAULT;
+}
+
+// P3-2：blocked 审计账本 I/O（append-only，与 cost-ledger 同纪律：追加一行最多丢最后一条，
+// 绝不重写整文件）。调用时解析路径，测试用 PROXY_BUDGET_BLOCKED_FILE 指到 tmp。
+function budgetBlockedFilePath() {
+  const env = process.env.PROXY_BUDGET_BLOCKED_FILE;
+  return env && env.trim() ? env.trim() : BUDGET_BLOCKED_FILE_DEFAULT;
+}
+
+function recordBlockedEvent(event) {
+  const file = budgetBlockedFilePath();
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const rec = { ts: new Date().toISOString(), ...event };
+  fs.appendFileSync(file, JSON.stringify(rec) + '\n');
+  return rec;
+}
+
+// 倒序读（最新在前）。读失败/无文件 → 空数组（不算错，与 readSignals 同口径）。
+function readBlockedEvents(limit) {
+  const n = Number(limit) > 0 ? Number(limit) : 100;
+  const file = budgetBlockedFilePath();
+  if (!fs.existsSync(file)) return [];
+  try {
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
+    return lines.slice(-n).reverse()
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .filter(Boolean);
+  } catch { return []; }
 }
 
 // 读配置。文件不存在 = 没配预算（正常状态，不是错误）；畸形 = 报出来并按没配处理
@@ -185,6 +217,46 @@ router.post('/collect', (_req, res) => {
       fired: alerts.filter(a => !a.deduped).length,
       alerts,
     });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// ==================== P3-2（2026-12-30 老板拍板）：blocked 审计 ====================
+// 被预算门拦掉的请求此前在任何账本无痕迹——「谁在何时被拦」查不到。
+// 拦截发生在 proxy 侧（读缓存判级后 429），manager 看不到 per-request 决策 ⇒ 由 proxy
+// 旁路上报（fire-and-forget，与 reportUsage 同红线），落独立 budget-blocked.jsonl。
+//
+// POST /api/budget/blocked —— proxy 上报一笔拦截事件。requireAgentAuth（机器 token / 界面 JWT）。
+//   body: { proxy, provider, model?, agent?, scope:'total'|'provider', spent?, cap?, remaining? }
+router.post('/blocked', requireAgentAuth, (req, res) => {
+  try {
+    const b = req.body || {};
+    // 最小校验：provider 必填（审计要知道「谁被拦」）；scope 缺省 provider。
+    if (!b.provider || typeof b.provider !== 'string') {
+      return res.status(400).json({ ok: false, error: 'provider required (审计要知道谁被拦)' });
+    }
+    const rec = recordBlockedEvent({
+      proxy:     typeof b.proxy === 'string' && b.proxy ? b.proxy : 'unknown',
+      provider:  b.provider,
+      model:     b.model != null ? b.model : null,
+      agent:     b.agent != null ? b.agent : null,
+      scope:     b.scope === 'total' ? 'total' : 'provider',
+      spent:     typeof b.spent === 'number' ? b.spent : null,
+      cap:       typeof b.cap === 'number' ? b.cap : null,
+      remaining: typeof b.remaining === 'number' ? b.remaining : null,
+    });
+    res.json({ ok: true, recorded: rec });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// GET /api/budget/blocked —— 读最近拦截事件（面板/审计）。与 budget 快照同口径：本地工具只读开放。
+router.get('/blocked', (req, res) => {
+  try {
+    const events = readBlockedEvents(req.query.limit);
+    res.json({ ok: true, count: events.length, events });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }

@@ -130,6 +130,39 @@ describe('P7-2 wiring gate ON（PROXY_BUDGET_GUARD=1）', () => {
     expect(upstreamCalls().length).toBe(0);
   });
 
+  // P3-2（2026-12-30 老板拍板）：blocked 审计上报——被拦时把这笔事件报给 manager（谁在何时被拦）。
+  // 拦截决策在 proxy 侧、manager 看不到 per-request 决策 ⇒ proxy 旁路上报 /api/budget/blocked。
+  test('P3-2：provider blocked → 429 同时上报 blocked 审计（scope=provider + spent/cap）', async () => {
+    budgetResponse = { snap: snap({
+      remaining: 100,
+      providers: { DeepSeek: { spent: 10, cap: 5, remaining: 0, blocked: true, warn: false } },
+    }) };
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(429);
+    const blockedCall = fetchCalls.find(c => c.url.includes('/api/budget/blocked'));
+    expect(blockedCall).toBeTruthy();
+    const payload = JSON.parse(blockedCall.opts.body);
+    expect(payload.proxy).toBe('codex-proxy');
+    expect(payload.provider).toBe('DeepSeek');
+    expect(payload.scope).toBe('provider');
+    expect(payload.spent).toBe(10);
+    expect(payload.cap).toBe(5);
+    expect(upstreamCalls().length).toBe(0);   // 上报是旁路，仍不碰上游
+  });
+
+  test('P3-2：总额拦截 → 429 同时上报 blocked 审计（scope=total）', async () => {
+    budgetResponse = { snap: snap({ remaining: 0.001 }) };   // estimate 0.002 > 0.001 → 总额拦
+    const res = await request(app).post('/v1/chat/completions').send({ model: MODEL, max_tokens: 1000 });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('BUDGET_EXCEEDED');
+    const blockedCall = fetchCalls.find(c => c.url.includes('/api/budget/blocked'));
+    expect(blockedCall).toBeTruthy();
+    const payload = JSON.parse(blockedCall.opts.body);
+    expect(payload.scope).toBe('total');
+    expect(payload.proxy).toBe('codex-proxy');
+    expect(upstreamCalls().length).toBe(0);
+  });
+
   test('N-1 per-provider：供应商未 blocked → 放行打上游（proxy 只读布尔、不判级）', async () => {
     budgetResponse = { snap: snap({
       remaining: 100,
