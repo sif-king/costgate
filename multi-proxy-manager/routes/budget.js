@@ -73,7 +73,9 @@ function loadBudgetConfig() {
   }
   const parsed = budgetGuard.parseBudgetConfig(raw);
   if (!parsed.ok) return { ok: false, error: `budget.json 畸形，按未配置处理: ${parsed.error}` };
-  if (!parsed.config || !(parsed.config.hardCap > 0)) {
+  // 「什么算配了预算」的判定走 budget-guard.hasAnyCap 单一真源（此前这里又写了一份
+  // hardCap>0，只配 per-provider 上限时被判「没配」——2026-12-30 E2E 盲读验收抓到）。
+  if (!parsed.config || !budgetGuard.hasAnyCap(parsed.config)) {
     return { ok: true, config: null, reason: 'no-budget-config' };
   }
   return { ok: true, config: parsed.config };

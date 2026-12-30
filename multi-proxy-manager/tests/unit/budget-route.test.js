@@ -265,6 +265,41 @@ describe('P7 budget route (/api/budget)', () => {
     expect(snap.body.caps.perProvider).toEqual({ Kimi: 30, DeepSeek: 80 });
   });
 
+  // 2026-12-30 E2E 盲读验收抓到的真 bug 的往返守卫：用户不填 timezone（面板常态）⇒
+  // 写路径归一化落 "timezone": null ⇒ 读回若判畸形 ⇒ enabled:false ⇒ 预算门永远不生效。
+  // 声明态（PUT 200）≠ 运行态（配置真能用）——本用例钉死往返全程。
+  test('PUT /config：不带 timezone（面板常态）→ 落盘 null → 读回仍合法可用（往返守卫）', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN).send({
+      period: 'daily', hardCap: 50, warnRatio: 0.8, perProvider: { Kimi: 20 },
+    });
+    expect(res.status).toBe(200);
+    const onDisk = JSON.parse(fs.readFileSync(budgetFile, 'utf8'));
+    expect(onDisk.timezone).toBeNull();   // 归一化输出 null（这是写路径的既定形态）
+    // 往返核心：写出去的形状必须能被读回来（此前 null 被 parseBudgetConfig 判畸形）
+    const BG = require('../../lib/budget-guard');
+    expect(BG.parseBudgetConfig(onDisk).ok).toBe(true);
+    // 运行态：判级快照真能用（不是 enabled:false + 「畸形」）
+    const snapRt = await request(app).get('/api/budget');
+    expect(snapRt.body.enabled).toBe(true);
+    expect(snapRt.body.reason).toBeUndefined();
+    expect(snapRt.body.providers.Kimi).toMatchObject({ cap: 20 });
+  });
+
+  // 2026-12-30 E2E 盲读验收抓到的语义 bug 守卫：只配 per-provider 上限（不配总额）
+  // 也是有效预算配置——此前 enabled 只看 hardCap>0，Kimi 事故的核心场景门整个不生效。
+  test('PUT /config：hardCap=0 + 只配 perProvider → 快照 enabled:true + providers 判级表可用', async () => {
+    const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN).send({
+      period: 'daily', hardCap: 0, warnRatio: 0.8, perProvider: { Kimi: 5 },
+    });
+    expect(res.status).toBe(200);
+    const snap = await request(app).get('/api/budget');
+    expect(snap.body.enabled).toBe(true);
+    expect(snap.body.remaining).toBeNull();   // 没设总额上限 = 无总额剩额
+    expect(snap.body.providers.Kimi).toMatchObject({ cap: 5 });
+    // 总额不被误报（hardCap=0 时 spent>=0 恒真的坑）
+    expect(snap.body.exceeded.find((e) => e.scope === 'total')).toBeUndefined();
+  });
+
   test('PUT /config：畸形配置 → 400 不落盘（fail-safe，不写坏文件）', async () => {
     const res = await request(app).put('/api/budget/config').set('x-auth-token', AUTH_TOKEN)
       .send({ period: 'monthly', hardCap: -5 });   // hardCap 负数 → parseBudgetConfig 拒

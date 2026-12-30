@@ -107,6 +107,28 @@ describe('P7 budget-guard: evaluateBudget', () => {
     expect(BG.evaluateBudget([entry()], null, { now: NOW }).reason).toBe('no-budget-config');
   });
 
+  // N-1 语义修复（2026-12-30 E2E 盲读验收）：只配 per-provider 上限、不配总额上限
+  // 也是有效预算配置。此前 enabled 只看 hardCap>0 ⇒ Kimi 事故的核心场景（只给那家设上限）
+  // 整个门不生效；且 hardCap=0 时 spent>=0 恒真会误报 total 越限。两条都在这钉死。
+  test('hardCap=0 + 只配 perProvider 上限 → enabled:true，per-provider 判级生效，总额不误报', () => {
+    const config = BG.parseBudgetConfig({
+      period: 'monthly', hardCap: 0, warnRatio: 0.8, timezone: 'UTC',
+      perProvider: { Kimi: 5 },
+    }).config;
+    const r = BG.evaluateBudget([entry({ provider: 'Kimi', cost: 6 })], config, { now: NOW });
+    expect(r.enabled).toBe(true);
+    expect(r.level).toBe('blocked');                                              // Kimi 越限
+    expect(r.exceeded).toEqual([{ scope: 'provider:Kimi', spent: 6, cap: 5 }]);   // 总额不被误报
+    expect(r.remaining).toBeNull();                                               // 没设总额上限 = 无总额剩额（不造假 0）
+    const v = BG.providerVerdicts(r, config);
+    expect(v.Kimi).toMatchObject({ blocked: true, cap: 5, spent: 6 });            // 派生链跟随
+  });
+
+  test('hardCap=0 且无任何子项上限 → 仍 enabled:false（没配预算 = 零行为变更）', () => {
+    const config = BG.parseBudgetConfig({ period: 'monthly', hardCap: 0, timezone: 'UTC' }).config;
+    expect(BG.evaluateBudget([entry()], config, { now: NOW }).enabled).toBe(false);
+  });
+
   test('只累计当前周期：上月账单不计入本月', () => {
     const r = BG.evaluateBudget([
       entry({ ts: '2026-09-30T23:00:00.000Z', cost: 999 }),   // 上月

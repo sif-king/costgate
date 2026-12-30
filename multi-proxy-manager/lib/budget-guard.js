@@ -52,7 +52,10 @@ function parseBudgetConfig(raw) {
     return { ok: false, error: `warnRatio 必须是 (0,1] 的数字，收到: ${JSON.stringify(raw.warnRatio)}` };
   }
 
-  if (raw.timezone !== undefined && (typeof raw.timezone !== 'string' || !raw.timezone.trim())) {
+  // null 是写路径的归一化输出（未指定 timezone = null），读回必须接受为「未设置」；
+  // 否则 PUT 写出的配置读回必然判畸形（自相矛盾）。E2E 盲读验收 2026-12-30 抓到的真 bug：
+  // 用户不填 timezone ⇒ budget.json 落 "timezone": null ⇒ 读回判畸形 ⇒ enabled:false ⇒ 预算门永远不生效。
+  if (raw.timezone !== undefined && raw.timezone !== null && (typeof raw.timezone !== 'string' || !raw.timezone.trim())) {
     return { ok: false, error: 'timezone 必须是非空字符串（IANA，如 Asia/Shanghai）' };
   }
 
@@ -177,8 +180,24 @@ function providerVerdicts(result, config) {
  *     exceeded: [{ scope:'total'|'model:x'|'agent:y'|'provider:p', spent, cap }]（可能多条）
  *     perProvider: 仅当账本条目带 provider 字段时累计（N-1 供应商归因，旧账本无此字段则空）
  */
+/**
+ * 是否算「有效预算配置」：总额上限 或 任一子项上限（perModel/perAgent/perProvider）> 0。
+ * 判定的**单一真源**（2026-12-30 E2E 盲读验收：此前「什么算配了预算」在
+ * evaluateBudget 和 routes/budget.js 各写一份，只配 per-provider 上限时两处都判
+ * 「没配」⇒ Kimi 事故的核心场景门整个不生效）。全没配 ⇒ 零行为变更。
+ */
+function hasAnyCap(config) {
+  if (!config) return false;
+  const hasSubCap = (obj) => !!obj && Object.values(obj).some((v) => Number(v) > 0);
+  return config.hardCap > 0 || hasSubCap(config.perModel) || hasSubCap(config.perAgent) || hasSubCap(config.perProvider);
+}
+
 function evaluateBudget(entries, config, opts = {}) {
-  if (!config || !(config.hardCap > 0)) {
+  if (!config) {
+    return { enabled: false, reason: 'no-budget-config' };
+  }
+  // enabled = 总额上限 或 任一子项上限（N-1 语义，判定走 hasAnyCap 单一真源）
+  if (!hasAnyCap(config)) {
     return { enabled: false, reason: 'no-budget-config' };
   }
   const now = opts.now instanceof Date ? opts.now : new Date(opts.now || Date.now());
@@ -214,7 +233,9 @@ function evaluateBudget(entries, config, opts = {}) {
   }
 
   const exceeded = [];
-  if (spent >= config.hardCap) {
+  // hardCap=0（没设总额上限）时不参与总额判越限——否则 spent >= 0 恒真，
+  // 只配了子项上限的用户会被误报「总上限越限」（2026-12-30 E2E 盲读连带发现）。
+  if (config.hardCap > 0 && spent >= config.hardCap) {
     exceeded.push({ scope: 'total', spent, cap: config.hardCap });
   }
   for (const [m, cap] of Object.entries(config.perModel)) {
@@ -240,7 +261,10 @@ function evaluateBudget(entries, config, opts = {}) {
     level,
     spent,
     cap: config.hardCap,
-    remaining: Math.max(0, config.hardCap - spent),
+    // hardCap=0（没设总额上限）⇒ remaining=null（没有总额剩额可言）。
+    // 不写 0：0 会被读成「总额用光了」，与「根本没设总额上限」是两回事（诚实口径）。
+    // codex budget-check 的 canAfford 对 null 的语义正是「没设预算 → 不拦」，链路自洽。
+    remaining: config.hardCap > 0 ? Math.max(0, config.hardCap - spent) : null,
     ratio: config.hardCap > 0 ? spent / config.hardCap : null,
     warnRatio: config.warnRatio,
     perModel,
@@ -259,6 +283,7 @@ module.exports = {
   periodKey,
   estimateWorstCaseCost,
   canAfford,
+  hasAnyCap,
   evaluateBudget,
   providerVerdicts,
 };
