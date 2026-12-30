@@ -69,11 +69,11 @@ if (overrideGate === '1' || overrideGate === 'true' || overrideGate === 'on') {
 // N-1 · cursor 预算门快照刷新（2026-12-30，门控 PROXY_BUDGET_GUARD——与 codex 预算门同一开关）
 // 后台 20s 周期拉 manager /api/budget 快照；热路径只读缓存布尔（零联网、零延迟）。
 // 门控关 ⇒ 零拉取零 interval（startBudgetRefresh 返回 false，零副作用）。
-// SIGTERM/SIGINT 停刷新（同 HealthMonitor 纪律）。
+// 不注册 SIGTERM/SIGINT handler：刷新 timer 已 unref（不阻止进程退出），注册 handler 反而
+// 覆盖 Node 默认的 SIGTERM 终止行为 → 进程收 SIGTERM 不退出（2026-12-30 活体冒烟实锤：
+// 旧 cursor 收 SIGTERM 不死、端口不释放、新实例 EADDRINUSE）。unref 的 timer 进程退出时自然丢弃。
 if (budgetGuard.startBudgetRefresh()) {
   console.log('[cursor-budget] 预算快照刷新已启动（PROXY_BUDGET_GUARD=1，20s 间隔，热路径只读缓存）');
-  process.on('SIGTERM', () => budgetGuard.stopBudgetRefresh());
-  process.on('SIGINT', () => budgetGuard.stopBudgetRefresh());
 } else {
   console.log('[cursor-budget] 未启用（PROXY_BUDGET_GUARD 未设置或≠1/true/on，零拉取）');
 }
