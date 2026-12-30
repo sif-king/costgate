@@ -18,6 +18,8 @@ import { routeShadow } from '../../routing/routing-shadow.js';
 import { accumulate as costAccumulate, resolvePricing, reportToManager } from '../../monitoring/costTrack.js';
 // M6 P0-2 路由反馈闭环：shadow 观测落库（门控 PROXY_ROUTING_FEEDBACK=1，默认关，零写入）。
 import { recordShadowFeedback, recordRuntimeUpdate } from '../../routing/routeFeedback.js';
+// N-1（2026-12-30）：cursor 预算门——manager 判级、本进程只读布尔（后台快照刷新，热路径零联网）。
+import { providerVerdict } from '../../monitoring/budget-guard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -593,6 +595,21 @@ export async function handleChatCompletion(req: Request, res: Response): Promise
    // 2026-10-12 修：这段逻辑原先只写在非流式路径里，流式入口（Cursor 的主要请求形态）
    // 完全绕过 override ⇒ 灰度命中面远小于预期，M6 的观测与拍板依据被污染。
    const routing = await applyRouting(req.body, model, messages as any[], providerConfig);
+
+  // N-1 · cursor 预算门（2026-12-30 老板拍板）：必须在 applyRouting **之后**——
+  // route override 命中时会 Object.assign 就地换供应商，早查就查错了对象。
+  // 判定全在 manager（providerVerdicts），这里只读布尔：blocked → 429，
+  // 错误码与 codex 侧一致（PROVIDER_BUDGET_EXCEEDED）。
+  // 门控关 / 无缓存 / manager 不可达 / 供应商没设上限 → null → 放行（fail-open，零行为变更）。
+  const budgetVerdict = providerVerdict(providerConfig.name);
+  if (budgetVerdict && budgetVerdict.blocked) {
+    res.status(429).json({
+      success: false,
+      error: `Provider budget exceeded: ${providerConfig.name} (spent=${budgetVerdict.spent}, cap=${budgetVerdict.cap})`,
+      code: 'PROVIDER_BUDGET_EXCEEDED',
+    });
+    return;
+  }
 
   try {
     await forwardToProvider(req.body, providerConfig, res, stream, req, routing.feedbackRowId);
