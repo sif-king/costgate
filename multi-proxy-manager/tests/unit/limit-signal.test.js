@@ -104,6 +104,23 @@ describe('N-2 limit-signal', () => {
       expect(rows[0].kind).toBe('ratelimit-headers');
     });
 
+    // P3-3（2026-12-30 老板拍板统一 canonical）：provider 原样保留代理上报的大小写
+    // （与请求账同形态，面板按名 join）；wire 判定（anthropic vs openai 429 格式）另走小写键，
+    // 不受存储形态影响。此前 toLowerCase 落账会让信号账与请求账永远对不上。
+    test('provider 原样保留大小写（canonical）+ wire 判定仍区分 anthropic', () => {
+      const rec = LS.recordSignal({
+        provider: 'DeepSeek-E2E', status: 200,
+        headers: { 'x-ratelimit-remaining-requests': '5' },
+      });
+      expect(rec.provider).toBe('DeepSeek-E2E');   // 保留大小写，不再被小写成 deepseek-e2e
+      const rec2 = LS.recordSignal({
+        provider: 'Anthropic', status: 429,
+        body: { error: { details: { error_code: 'enforced_spend_limit_reached' } } },
+      });
+      expect(rec2.source).toBe('anthropic-429');   // wire 判定用小写键，混合大小写仍认得
+      expect(rec2.provider).toBe('Anthropic');     // 存储仍原样保留大小写
+    });
+
     test('Anthropic 429 → 落一条 error-429 账（errorCode 精确）', () => {
       const rec = LS.recordSignal({
         provider: 'anthropic', status: 429,

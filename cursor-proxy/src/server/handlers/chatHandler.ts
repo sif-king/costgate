@@ -562,7 +562,10 @@ export async function forwardToProvider(
    try {
       const usage = (data as any)?.usage;
       if (usage && reqBody && reqBody.model) {
-        costAccumulate(providerConfig.providerId, reqBody.model, usage, resolvePricing(reqBody.model, providerConfig.providerId));
+        // P3-3（2026-12-30 老板拍板统一 canonical）：本地账 provider 字段记**供应商名**
+        // （providerConfig.name），与上报 manager 的请求账（reportToManager 也传 name）同形态，
+        // 不再记类型（providerId）——三本账按名 join 才一致。价查找仍用 providerId（PROXY_PRICING_<类型>）。
+        costAccumulate(providerConfig.name, reqBody.model, usage, resolvePricing(reqBody.model, providerConfig.providerId));
         // N-1：上报 manager 统一账本（旁路 fire-and-forget，与本地采集同一门控）。
         reportToManager(providerConfig.name, reqBody.model, usage, latencyMs);
         }

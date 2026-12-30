@@ -127,10 +127,15 @@ function signalAppend(rec) {
  */
 function recordSignal(input) {
   if (!input || typeof input !== 'object') return null;
-  const provider = String(input.provider || '').toLowerCase();
+  // P3-3（2026-12-30 老板拍板统一 canonical）：provider **原样保留代理上报的大小写**落账，
+  // 与请求账（cost-track 原样存 o.provider）同形态，面板才能按名 join。
+  // 此前直接 toLowerCase 落账 ⇒ 信号账 deepseek-e2e 与请求账 DeepSeek-E2E 永远对不上。
+  // wire 判定（anthropic vs openai 的 429 格式）另用小写键，不受存储形态影响。
+  const providerRaw = String(input.provider || '');
+  const provider = providerRaw.toLowerCase();   // 仅用于下方 wire 判定
   const status = Number(input.status);
   const ts = new Date().toISOString();
-  const base = { ts, provider: provider || 'unknown', model: input.model || null };
+  const base = { ts, provider: providerRaw || 'unknown', model: input.model || null };
 
   // 429 优先（触顶是更强信号），解析错误码
   if (status === 429) {
