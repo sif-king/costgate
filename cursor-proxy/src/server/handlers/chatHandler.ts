@@ -14,7 +14,8 @@ import { db } from '../../db/database.js';
 import { SecretsManager } from '../../utils/crypto.js';
 import { routeShadow } from '../../routing/routing-shadow.js';
 // Q3 P1-B 成本闭环：实采 usage→精确 cost（含 cache）→JSONL sidecar。门控 PROXY_CURSOR_COST 默认关=零开销。
-import { accumulate as costAccumulate, resolvePricing } from '../../monitoring/costTrack.js';
+// N-1（2026-12-30）：reportToManager 把 usage 上报 manager 统一账本（同一门控，旁路 fire-and-forget）。
+import { accumulate as costAccumulate, resolvePricing, reportToManager } from '../../monitoring/costTrack.js';
 // M6 P0-2 路由反馈闭环：shadow 观测落库（门控 PROXY_ROUTING_FEEDBACK=1，默认关，零写入）。
 import { recordShadowFeedback, recordRuntimeUpdate } from '../../routing/routeFeedback.js';
 
@@ -508,6 +509,9 @@ export async function forwardToProvider(
     const reader = upstreamResponse.body!.getReader();
     const decoder = new TextDecoder();
     let cancelled = false;
+    // N-1：攒 SSE 文本，流结束后报 usage 给 manager（usage-probe 解析末尾事件里的 usage）。
+    // 客户端中途断开 → 不报（半截 usage 是虚账，比少报一笔更难看，见 L004 先例）。
+    let sseBuffer = '';
     res.on('close', () => { cancelled = true; });
 
     try {
@@ -515,7 +519,9 @@ export async function forwardToProvider(
         const { done, value } = await reader.read();
         if (done || cancelled) break;
         if (!res.writableEnded) {
-          res.write(decoder.decode(value, { stream: true }));
+          const text = decoder.decode(value, { stream: true });
+          res.write(text);
+          sseBuffer += text;
         }
       }
     } catch (e: any) {
@@ -527,6 +533,12 @@ export async function forwardToProvider(
     } finally {
       reader.releaseLock();
       if (!res.writableEnded) res.end();
+      // N-1：上报流式 usage（旁路 fire-and-forget）。客户端断开则不报（虚账）。
+      if (!cancelled && reqBody && reqBody.model) {
+        try {
+          reportToManager(providerConfig.name, reqBody.model, sseBuffer, latencyMs);
+        } catch { /* 非致命：上报失败绝不阻塞主路径 */ }
+      }
     }
   } else {
    const data = await upstreamResponse.json();
@@ -542,6 +554,8 @@ export async function forwardToProvider(
       const usage = (data as any)?.usage;
       if (usage && reqBody && reqBody.model) {
         costAccumulate(providerConfig.providerId, reqBody.model, usage, resolvePricing(reqBody.model, providerConfig.providerId));
+        // N-1：上报 manager 统一账本（旁路 fire-and-forget，与本地采集同一门控）。
+        reportToManager(providerConfig.name, reqBody.model, usage, latencyMs);
         }
       } catch { /* 非致命：实采失败绝不阻塞主转发链路（AGENTS §3 非侵入） */ }
   }

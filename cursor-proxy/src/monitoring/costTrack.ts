@@ -22,6 +22,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { fetch } from 'undici';
 import { actualCostFromUsage, extractTokens, type UsageShape } from '../routing/actualCost.js';
 import { DEFAULT_ROUTE_CONFIG } from '../routing/routeEngine.js';
 import type { Pricing } from '../routing/ruleEvaluator.js';
@@ -124,6 +125,54 @@ export function accumulate(
   } catch {
     // 非致命：持久化失败绝不阻塞主转发链路（AGENTS §3 非侵入）
   }
+}
+
+// ---- 上报 manager 统一账本（N-1，2026-12-30）----
+// cursor 的成本不再只记本地 JSONL sidecar，同时上报 manager 的 cost-track
+// （POST /api/cost/report），进跨工具统一总账。与 codex-proxy 同一条接入面：
+// 接入方只贴 raw（usage 对象或流式 SSE 拼接文本），解析/归一由 manager 侧
+// lib/usage-probe 单点吃掉（接入方零解析代码）。详见 routes/cost-report.js 头注释。
+//
+// 🔴 纪律：上报是**旁路**，fire-and-forget + 全 catch。manager 挂了 / 格式认不出，
+// 都不能让主路径（Cursor 的请求）失败或变慢。与 codex-proxy reportUsage 同一条红线。
+let reportWarned = false;
+
+/**
+ * 把一次 usage 报给 manager 统一账本。门控 PROXY_CURSOR_COST 关 → 零上报（默认零行为变更）。
+ * @param provider  供应商名（归因用；per-provider 预算的原料）。没解析到就不带。
+ * @param model     请求 model 名（按模型拆账用；上游 usage 通常不带模型名，从请求体补）。
+ * @param raw       usage 对象（非流式）或 SSE 拼接文本（流式）；解析归一交给 manager。
+ * @param latencyMs 延迟（可选，喂 floor 的 p50）。
+ */
+export function reportToManager(
+  provider: string,
+  model: string,
+  raw: unknown,
+  latencyMs?: number,
+): void {
+  if (!enabled()) return;            // 门控关 = 零上报（与本地采集同一开关，默认关）
+  if (raw == null) return;           // 没 usage 不报（不贴空账污染总账）
+  const url = String(process.env.MANAGER_URL || 'http://127.0.0.1:18792').replace(/\/$/, '');
+  // 写端点不 fail-open：没 token 就不报，宁可少一笔账也不让陌生人灌假成本。
+  // MANAGER_AGENT_TOKEN 由 manager 注入自身 env → spawnProxy 的 {...process.env} 自动带进来。
+  const agentToken = process.env.MANAGER_AGENT_TOKEN || process.env.PROXY_AUTH_TOKEN;
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (agentToken) headers['x-agent-token'] = agentToken;
+  const body: Record<string, unknown> = { agent: 'cursor-proxy', raw };
+  if (typeof latencyMs === 'number') body.latencyMs = latencyMs;
+  if (model) { body.model = model; body.requestModel = model; }
+  if (provider) body.provider = provider;
+  fetch(`${url}/api/cost/report`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  }).catch((e) => {
+    // 全 catch（不拖累主路径），但**只警告一次**——静默吞掉会让「上报没生效」变成玄学。
+    if (!reportWarned) {
+      reportWarned = true;
+      console.warn('[cursor-cost] 上报 manager 失败（不影响主路径）:', (e && (e as Error).message) || e);
+    }
+  });
 }
 
 /** 原子追加一条 record（write tmp + renameSync，仿 D6-b override-audit §13.30 模式） */

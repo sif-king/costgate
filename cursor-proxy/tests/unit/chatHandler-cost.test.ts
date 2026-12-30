@@ -40,6 +40,30 @@ const fetchMock = jest.fn(async (_url: string, _init?: any) => ({
    } as any));
 jest.unstable_mockModule('undici', () => ({ fetch: fetchMock }));
 
+// 流式 fake 上游：返回带 getReader() 的 body，逐块吐 SSE 文本（末块含 usage，对齐 OpenAI 流式口径）。
+// 供 N-1 流式上报测试用——验证 cursor 攒 SSE 文本、流结束后原样报给 manager。
+function makeStreamBody(chunks: string[]) {
+  const encoder = new TextEncoder();
+  let i = 0;
+  return {
+    getReader() {
+      return {
+        async read() {
+          if (i < chunks.length) return { done: false, value: encoder.encode(chunks[i++]) };
+          return { done: true, value: undefined };
+        },
+        releaseLock() { /* noop */ },
+      };
+    },
+  };
+}
+const sseChunks = [
+  'data: {"id":"1","choices":[{"delta":{"content":"Hi"}}]}\n\n',
+  'data: {"id":"1","choices":[{"delta":{"content":"!"}}]}\n\n',
+  'data: {"id":"1","usage":{"prompt_tokens":10,"completion_tokens":5}}\n\n',
+  'data: [DONE]\n\n',
+];
+
 let costFile = '';
 function freshCostFile() {
   costFile = path.join(os.tmpdir(), 'cursor-cost-itest-' + process.pid + '-' + Math.random().toString(36).slice(2) + '.jsonl');
@@ -100,6 +124,8 @@ describe('Q3 实采成本闭环（chatHandler 级 · 非侵入）', () => {
  afterEach(() => {
     delete process.env.PROXY_CURSOR_COST;
     delete process.env.PROXY_CURSOR_COST_LOG;
+    delete process.env.MANAGER_URL;
+    delete process.env.MANAGER_AGENT_TOKEN;
     fetchMock.mockClear();
     if (savedMode === undefined) db.prepare("DELETE FROM settings WHERE key = 'routing_mode'").run();
      else db.prepare("INSERT OR REPLACE INTO settings (key, value, value_type) VALUES (?, ?, ?)").run('routing_mode', savedMode, 'string');
@@ -125,5 +151,60 @@ describe('Q3 实采成本闭环（chatHandler 级 · 非侵入）', () => {
     expect(rec.cacheReadTokens).toBe(800_000);   // OpenAI cached_tokens 透传提取
      // deepseek L0: 非缓存 input=0.2M×0.5=0.1；输出 1M×3=3；命中 0.8M×0.02=0.016 → 3.116
     expect(Math.round(rec.cost * 1e6) / 1e6).toBe(3.116);
+     });
+
+  it('门控开 → 非流传同时上报 manager 统一账本（N-1，body 带 provider/model/raw）', async () => {
+    process.env.PROXY_CURSOR_COST = '1';
+    process.env.MANAGER_URL = 'http://manager-itest.test';
+    process.env.MANAGER_AGENT_TOKEN = 'itest-token';
+    const jsonCalls = await runOnce('deepseek-v4-pro', [{ role: 'user', content: 'hi' }]);
+    expect(jsonCalls).toBeGreaterThan(0);
+    // 在 fetchMock 调用里找上报那笔（URL 含 /api/cost/report），与上游转发那笔区分
+    const reportCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/cost/report'));
+    expect(reportCall).toBeTruthy();   // 应有上报 manager 的 fetch 调用
+    const [, init] = reportCall!;
+    expect(init.method).toBe('POST');
+    expect(init.headers['x-agent-token']).toBe('itest-token');
+    const body = JSON.parse(init.body);
+    expect(body.agent).toBe('cursor-proxy');
+    expect(body.model).toBe('deepseek-v4-pro');
+    expect(body.raw).toEqual(costUsage);   // usage 原样上报，解析交给 manager
+    expect(body.provider).toBeTruthy();    // provider 归因应带上（DB provider name）
+     });
+
+  it('门控关 → 零上报（与零写盘同一开关，零行为变更）', async () => {
+    delete process.env.PROXY_CURSOR_COST;   // 默认关
+    await runOnce('deepseek-v4-pro', [{ role: 'user', content: 'hi' }]);
+    const reportCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/cost/report'));
+    expect(reportCall).toBeFalsy();   // 门控关不应上报 manager
+     });
+
+  it('流式转发 → 流结束后把攒的 SSE 文本原样报给 manager（含 usage 事件）', async () => {
+    process.env.PROXY_CURSOR_COST = '1';
+    process.env.MANAGER_URL = 'http://manager-itest.test';
+    fetchMock.mockClear();
+    // 第一笔（上游转发）回流式响应；第二笔（上报）用默认实现。mockImplementationOnce 只吃一次。
+    fetchMock.mockImplementationOnce(async () => ({
+      ok: true, status: 200, statusText: 'OK', headers: new Map(),
+      body: makeStreamBody(sseChunks),
+      json: async () => ({}), text: async () => '',
+      } as any));
+    const mod = await import('../../src/server/handlers/chatHandler.js');
+    const realConfig = mod.findProviderConfig('deepseek-v4-pro') as ProviderConfig | null;
+    if (realConfig) ProviderRegistry.getInstance().register(makeAdapter(realConfig.providerId));
+    const res: any = {
+      status: jest.fn(() => res), json: jest.fn(), setHeader: jest.fn(),
+      on: jest.fn(), write: jest.fn(), end: jest.fn(), writableEnded: false,
+      };
+    await mod.handleChatCompletion({ body: { model: 'deepseek-v4-pro', messages: [{ role: 'user', content: 'hi' }], stream: true } } as any, res);
+    const reportCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/cost/report'));
+    expect(reportCall).toBeTruthy();   // 流式也应上报
+    const [, init] = reportCall;
+    const body = JSON.parse(init.body);
+    expect(body.agent).toBe('cursor-proxy');
+    expect(typeof body.raw).toBe('string');   // SSE 文本（非对象），解析交给 manager
+    expect(body.raw).toContain('usage');       // 攒的 SSE 含 usage 事件
+    expect(body.raw).toContain('prompt_tokens');
+    expect(body.model).toBe('deepseek-v4-pro');
      });
 });

@@ -257,6 +257,22 @@ const GATES = [
     impact: '默认关（关时三条转发逐字不变，零行为变更）。开启后转发前查预算：总额越限或目标供应商 blocked → 429 拦截。',
   },
   {
+    id: 'cursor-cost',
+    env: 'PROXY_CURSOR_COST',
+    label: 'Cursor 成本采集',
+    group: '账本主权',
+    nature: '骨架',
+    why: 'Cursor 线的成本要进跨工具统一总账，不能只躺在 cursor 本地 sidecar——否则总账永远缺一块。',
+    kind: 'opt-in',
+    // 判定落在 cursor-proxy/src/monitoring/costTrack.ts 的 enabled()（GATE=PROXY_CURSOR_COST），
+    // 跨进程门控 ⇒ source 用仓库根基准（scope:'repo'）。manager spawn 代理时继承 env。
+    // 2026-12-30 补登记：此前只读 env 不进本表 ⇒ 面板门控条看不见、界面上开不了。
+    // N-1 把它扩成「本地 JSONL + 上报 manager 统一账本」一体开关（非流式 + 流式）。
+    scope: 'repo',
+    source: 'cursor-proxy/src/monitoring/costTrack.ts:31',
+    impact: '默认关（关时热路径零开销、零上报，零行为变更）。开启后 cursor 转发出口实采 usage：本地 JSONL + 上报 manager 统一账本。',
+  },
+  {
     id: 'limit-signal',
     env: 'PROXY_LIMIT_SIGNAL',
     label: '上游限额信号采集',
