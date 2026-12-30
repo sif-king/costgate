@@ -15,7 +15,8 @@ import { SecretsManager } from '../../utils/crypto.js';
 import { routeShadow } from '../../routing/routing-shadow.js';
 // Q3 P1-B 成本闭环：实采 usage→精确 cost（含 cache）→JSONL sidecar。门控 PROXY_CURSOR_COST 默认关=零开销。
 // N-1（2026-12-30）：reportToManager 把 usage 上报 manager 统一账本（同一门控，旁路 fire-and-forget）。
-import { accumulate as costAccumulate, resolvePricing, reportToManager } from '../../monitoring/costTrack.js';
+// N-2（2026-12-30 补 cursor 线覆盖）：reportLimitSignal 上报上游限额信号（只读观测，与 codex 同构）。
+import { accumulate as costAccumulate, resolvePricing, reportToManager, reportLimitSignal } from '../../monitoring/costTrack.js';
 // M6 P0-2 路由反馈闭环：shadow 观测落库（门控 PROXY_ROUTING_FEEDBACK=1，默认关，零写入）。
 import { recordShadowFeedback, recordRuntimeUpdate } from '../../routing/routeFeedback.js';
 // N-1（2026-12-30）：cursor 预算门——manager 判级、本进程只读布尔（后台快照刷新，热路径零联网）。
@@ -491,6 +492,8 @@ export async function forwardToProvider(
 
   if (!upstreamResponse.ok) {
    const errText = await upstreamResponse.text();
+   // N-2：限额信号上报（错误分支带 body——429 的错误码是官方一手信号；旁路，不阻塞）。
+   reportLimitSignal(providerConfig.name, upstreamResponse, errText);
    // 脱敏：截断并转义上游错误信息，避免泄露内部细节
    const safeErr = errText.slice(0, 200).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
    console.error(`[ChatHandler] Upstream error (truncated): ${safeErr}`);
@@ -535,6 +538,8 @@ export async function forwardToProvider(
     } finally {
       reader.releaseLock();
       if (!res.writableEnded) res.end();
+      // N-2：限额信号上报（只报头——头在响应时就拿到了，与流是否走完/客户端是否断开无关）。
+      reportLimitSignal(providerConfig.name, upstreamResponse);
       // N-1：上报流式 usage（旁路 fire-and-forget）。客户端断开则不报（虚账）。
       if (!cancelled && reqBody && reqBody.model) {
         try {
@@ -549,6 +554,8 @@ export async function forwardToProvider(
    try {
      captureTrace({ req: req as Request, provider: providerConfig, requestedModel: reqBody.model || null, rawOrObj: data, meta: { agent: 'cursor-proxy', stream: false } });
    } catch { /* 观测旁路绝不阻塞主链路 */ }
+   // N-2：限额信号上报（成功分支只报头；旁路，不阻塞）。
+   reportLimitSignal(providerConfig.name, upstreamResponse);
    // Q3 P1-B 实采：非流转发出口提 usage → 精确 cost（含 cache）→ JSONL sidecar。
    // 门控 PROXY_CURSOR_COST 关 → costAccumulate 首行 enabled() 短路，零算价/零写盘/零 IO（仅一次布尔比较）。
    // 流式路径暂未埋点（SSE 逐块解析是 P1-B 独立项，见本函数末注释）；本处对齐 manager 已验证 A 路（非流 usage 捕获）。

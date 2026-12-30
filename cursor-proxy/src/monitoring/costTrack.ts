@@ -175,6 +175,62 @@ export function reportToManager(
   });
 }
 
+// ---- N-2：上游限额信号上报（2026-12-30 补 cursor 线覆盖，与 codex-proxy reportLimitSignal 同构）----
+// 把上游响应里的官方限额信号报给 manager 的信号账（POST /api/limit-signals/report）。
+// 与 reportToManager 同一条红线：旁路、fire-and-forget + 全 catch、只警告一次。
+// 只采官方一手信号（N-2 方案 §二已核实）：x-ratelimit-* 响应头 + 429 错误码。
+// 429 才读 body（解析错误码）；其它状态不读 body（省流量、不干扰流式转发）。
+// 只读观测、不参与拦截；门控 PROXY_LIMIT_SIGNAL 关 ⇒ 零上报。
+// 门控调用时读（与上方 enabled()/PROXY_CURSOR_COST 同模式）：生产 env 启动即定，
+// 语义与模块常量等价；但测试可切 env 即生效，不依赖 jest.resetModules 重求值
+// （resetModules 会连 unstable_mockModule 的注册一起清掉，踩坑 2026-12-30）。
+function limitSignalGateOn(): boolean {
+  return ['1', 'true', 'on'].includes(String(process.env.PROXY_LIMIT_SIGNAL || '').toLowerCase());
+}
+let limitSignalWarned = false;
+
+interface UpstreamResponseLike {
+  status: number;
+  headers: { forEach: (cb: (value: string, key: string) => void) => void };
+}
+
+export function reportLimitSignal(
+  providerName: string,
+  response: UpstreamResponseLike | null,
+  bodyText?: string,
+): void {
+  if (!limitSignalGateOn() || !response) return;
+  const url = String(process.env.MANAGER_URL || 'http://127.0.0.1:18792').replace(/\/$/, '');
+  const agentToken = process.env.MANAGER_AGENT_TOKEN || process.env.PROXY_AUTH_TOKEN;
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (agentToken) headers['x-agent-token'] = agentToken;
+  // 提取 x-ratelimit-* 头（大小写不敏感）。Headers.forEach 在 Node fetch 可用。
+  const rlHeaders: Record<string, string> = {};
+  try {
+    response.headers.forEach((v, k) => {
+      if (String(k).toLowerCase().startsWith('x-ratelimit')) rlHeaders[k] = v;
+    });
+  } catch { /* headers 不可枚举就不报头，别拖累主路径 */ }
+  const payload: Record<string, unknown> = {
+    provider: providerName || 'unknown',
+    status: response.status,
+    headers: rlHeaders,
+  };
+  if (response.status === 429 && bodyText) {
+    try { payload.body = JSON.parse(bodyText); } catch { /* body 非 JSON 就不带 */ }
+  }
+  fetch(`${url}/api/limit-signals/report`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  }).catch((e) => {
+    if (!limitSignalWarned) {
+      limitSignalWarned = true;
+      console.warn('[cursor-limit-signal] 上报 manager 失败（不影响主路径）:', (e && (e as Error).message) || e);
+    }
+  });
+}
+
 /** 原子追加一条 record（write tmp + renameSync，仿 D6-b override-audit §13.30 模式） */
 function appendRecord(rec: CostRecord): void {
   const file = logPath();
