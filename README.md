@@ -92,6 +92,8 @@ flowchart LR
 
 请求账记花了多少钱，这一本记动了哪些文件。它默认就开着：管理台一起来，它开始看本机最近用过的几个 git 仓库，把改动写进 `~/.multi-proxy-manager/fs-ledger.jsonl`，和请求账同目录、同格式、一样能 tail。
 
+命令行入口两种用法：仓库内直接 `node bin/costgate today`（零安装），或跑 `bash scripts/install-cli.sh` 按提示自己粘 alias（脚本不会替你改 shell 配置）。下面用裸 `costgate` 简写：
+
 ```
 $ costgate today
 文件
@@ -224,7 +226,7 @@ token 数来自上游返回的 `usage` 字段，不是估算，也不是模拟�
 
 这张表的最后一行值得多说一句：两类工具不是同一场比赛。日志阅读器覆盖面比我宽得多（它们只需要为每个工具写一个解析器，我每加一个 agent 就是一条真的数据链路），所以"支持多少工具"这个数永远追不上，也不该去追。差别只在两个问题上：这笔钱是谁花的（我按进程和端口分，账本每行带 `agent`），以及能不能在请求出去之前就把它挡住。
 
-第二个问题得说清现状，别听成已经做到了：链路上真能拒绝请求的只有两档，`PROXY_ROUTING_POLICY` 的 `deny` 和熔断的 `block`，都默认关。预算闸门（`budget-guard.js`）现在只出判定、供面板和 API 读，没有接在转发路径上，所以它挡不住请求。
+第二个问题得说清现状：链路上能拒绝请求的有三档——`PROXY_ROUTING_POLICY` 的 `deny`、熔断的 `block`、预算闸门的 429——都默认关，开了才拦。预算闸门（2026-12 落地）已接进 codex / claude / opencode / generic / cursor 五条转发路径：转发上游之前先按"这笔最坏烧多少"对当期剩额判定，越限直接 429，再过一道"这家 provider 超没超"的判断（逻辑在 manager，proxy 只读布尔）；manager 不可达时按本地快照降级，快照也没有就放行（fail-open，不得让代理自己挂掉拖死你的请求）。不设 `PROXY_BUDGET_GUARD` 时，这几条转发逐字回到原行为。
 
 ### 放在你的技术栈里看
 
@@ -380,13 +382,13 @@ bash manage.sh {start|stop|restart|status}
 |---|---|---|
 | 模型到上游的路由 | `codex-proxy/proxy.js` 的 `findProvider()` | 按 model 名找 provider：先看你面板里配的（精确命中优先，其次 model 名含 `provider_id`），再落到内置三家 DeepSeek / Kimi / Agnes |
 | 协议翻译 | `l2/messages-translate.js`、`l2/responses-translate.js` | Responses API、ChatCompletions、Anthropic Messages 三种格式，上游不认哪个就翻哪个 |
-| 预算守卫 | `multi-proxy-manager/lib/budget-guard.js` | 按 `total` / `model:<名>` / `agent:<名>` 三个口径比上限 |
 | 出网脱敏与沙箱巡检 | `multi-proxy-manager/lib/redact.js`、`packs/sandbox-egress/` | 默认开，可以关 |
 
 **默认关着的**（每条独立门控，关了逐字回到原行为）
 
 | 开什么 | 门控 | 开了会发生什么 |
 |---|---|---|
+| 预算拦截 | `PROXY_BUDGET_GUARD` | 转发上游之前按"最坏情况成本"对当期剩额判定，越限 429（按 `total` / `model:<名>` / `agent:<名>` 三个口径，provider 级布尔判断在 manager）。codex / claude / opencode / generic / cursor 五条已接，manager 不可达按快照降级、无快照 fail-open。不设则逐字回到原行为 |
 | 模型级路由策略 | `PROXY_ROUTING_POLICY` | 按 `~/.multi-proxy-manager/routing-policy.json` 逐 model 决定 `proxy` / `direct` / `deny`。白名单（只代理这几个，其余直连）和黑名单是同一套机制的两个方向 |
 | 上游熔断 | `PROXY_CIRCUIT_BREAKER` | 按 provider 记连续失败，5xx / 429 / 408 才算，4xx 不喂（一个用错 key 的客户端不该把所有流量熔掉）。默认 `observe` 只记；`PROXY_CIRCUIT_MODE=block` 才真返回 `503 CIRCUIT_OPEN` |
 | L2 编排 | `PROXY_ORCHESTRATION` | 放行 `/api/orchestration/*`：一句话拆成子任务 DAG，按能力派给 adapter。默认 `shadowMode=true`，只算不真打上游 |
@@ -425,7 +427,7 @@ curl -s --noproxy '*' http://127.0.0.1:18792/api/gates | head -c 300
    - **有，但默认关**的是熔断。codex / claude / dsh / opencode / generic 五个代理都 `require` 了 `l2/circuit-breaker.js`，`PROXY_CIRCUIT_BREAKER` 未设就不构造，默认 `observe` 只计数，`PROXY_CIRCUIT_MODE=block` 才真返 503。
    - **有，但在编排侧**的是重试。`l2/http-retry.js`，l1 adapter 在用。
    - cursor-proxy 另有 round-robin / failover 两档路由模式。
-3. Key 级配额只有总量，没有日 / 周 / 月滚动窗口，只能设硬上限。预算闸门（`multi-proxy-manager/lib/budget-guard.js`）目前只算判定给面板和 API 看，**没有接在转发路径上**：越过上限不会拒请求。这是本仓最该补的一处"该拦没拦"。
+3. Key 级配额只有总量，没有日 / 周 / 月滚动窗口，只能设硬上限。预算闸门 2026-12 已接进转发路径（codex / claude / opencode / generic / cursor 五条：转发前判定、越限 429，`PROXY_BUDGET_GUARD` 默认关），还没做的是滚动窗口和 dsh 线接入。
 4. 一个代理实例绑一个上游，"一个虚拟模型名映射到多个 Key 自动负载均衡"还做不到。
 5. Windows 的原生 PowerShell 通道只有安装脚本（`install.ps1` / `manage.ps1`），没有对应的零 key 冷启向导；已装 Git Bash 的话，`bash scripts/quickstart.sh` 可以直接跑。
 6. 还没有安装包，也没有制品签名和 SBOM。现在唯一入口是 `git clone` + 脚本，属源码运行。要做成可分发的安装包，得先解决三件事，缺一件都属于"用户没法验证自己装的是什么"：制品签名或 provenance（能确认这个包就是从这棵树构建的）、SBOM（扫描工具能回答里面有哪些第三方代码、有没有已知 CVE）、升级与卸载约定（配置和账本迁不迁、`~/.multi-proxy-manager/` 清不清）。这三件不做完，不会发安装包。`v1.0.0` 只标源码线，不冒充可分发包。

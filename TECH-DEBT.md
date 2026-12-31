@@ -16,7 +16,7 @@ This file is part of the costgate project.
 - 假入口（导出配置）：做真路由 + 按字段名脱敏
 
 ## 仍待闭合（公开可见）
-- 核心网关 18790 单次转发，无 failover / 重试 / 熔断（仅 cursor-proxy 18794 与 opt-in 故障隔离提供）
+- 核心网关 18790 单次转发，无 failover（上游失败不自动切换）。澄清（2026-12-31 勘误）：重试有（`l2/http-retry.js`，l1 adapter 在用）；熔断也有——codex / claude / dsh / opencode / generic 五代理已接 `l2/circuit-breaker.js`，默认 `observe` 只计数不改行为，`PROXY_CIRCUIT_MODE=block` 才真返 503；cursor-proxy 另有 round-robin / failover 两档路由模式。"18790 无熔断"是旧文档遗留的不实表述（gates.js 注释早已标注）
 - 编排引擎真实接管仍为影子默认（只记账不动路由）
 - 部分 opt-in 能力（故障隔离 / 成本调度 / 告警）默认关，需显式开启
 - 对外「能力默认态」说明此前缺失（本仓 `ROADMAP.md` 与 README「开箱默认态」提示即补此缺口）

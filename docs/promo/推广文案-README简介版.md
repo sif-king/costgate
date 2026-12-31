@@ -4,6 +4,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 This file is part of the costgate project.
 -->
 
+> ⚠️ **过期待重写（2026-12-31 评审标记）**：本文写作于项目改名 costgate 之前，品牌名（multi-proxy / Portico）、能力清单、命令口径均为旧态。对外使用前必须按当前 README 与 docs/02-product/PRD.md 重写，并过对外红线扫描（内部项目真名清零、承诺可兑现）。
 # multi-proxy + Portico —— 把 AI 出网收口到你自己机器上
 
 > 一句话：大厂在做“云端 AI 网关”，我们在做“本地优先”那一层。同一痛点（模型混乱 / Key 散落 / 账不清 / 没兜底），两条路径，不互斥。

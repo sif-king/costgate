@@ -53,7 +53,14 @@ case "$CLIENT" in
     exit 1 ;;
 esac
 MANAGER_PORT="${MP_QS_MANAGER_PORT:-18792}"
-DATA_DIR="$HOME/.multi-proxy-manager"
+# 数据目录与 multi-proxy-manager/lib/data-dir.js 同语义（Phase 1，2026-11-14 拍板）：
+#   新目录存在 → 用新；只有旧目录存在 → 仍读旧（老账本不"消失"）；都没有 → 新（首次写入创建）。
+#   🔴 与 lib/data-dir.js 保持同逻辑是机器判的（tests/unit/data-dir.test.js 钉漂移）——改这里先跑它。
+if [ -d "$HOME/.multi-proxy-manager" ] && [ ! -d "$HOME/.costgate" ]; then
+  DATA_DIR="$HOME/.multi-proxy-manager"
+else
+  DATA_DIR="$HOME/.costgate"
+fi
 LOG_DIR="$DATA_DIR/logs"
 PROVIDERS_FILE="$DATA_DIR/providers.json"
 LEDGER="${PROXY_COST_LEDGER:-$DATA_DIR/cost-ledger.jsonl}"

@@ -7,8 +7,10 @@ This file is part of the costgate project.
 # docs/01-feature-matrix.md — 功能完成度矩阵
 
 > 本表所有数字必须来自真实运行，不可从文档摘录。
-> 最后验证：**2026-10-23 全真跑**（manager **1615 pass / 0 fail / 106 suites** + codex 159/14 + claude 174/15 + opencode 159/14 + generic 159/14 + cursor 250/21 + hermes 77/4 + L2 51 demo + shell 11），main = `fd109c5`。上一版：2026-10-14（manager 1458 pass / 94 suites），已作废。
-> 2026-11-16 局部复核：hermes-proxy `/usr/bin/python3 -m pytest -q` → **80 passed / 4 files**（本行单独重跑，其余行仍为 10-23 快照）。
+> 最后验证：**2026-12-31 全真跑**（manager **1961 pass / 134 suites**，`NODE_OPTIONS=--experimental-vm-modules` 必需，缺失时静默挂死或 socket hang up 假红——全量 1 failed 单独复跑 19/19 绿证实为环境噪声；cursor **310 pass / 31 suites**。均为 `--forceExit` 实跑），main = `8ca28c0`。
+> 上一版：2026-10-23（manager 1615/106 + cursor 250/21 等，快照见 §测试总计），已作废。
+> 2026-11-16 局部复核：hermes-proxy pytest 80 passed / 4 files（单独重跑）。
+> 12-28~12-30 增量：cursor 258→310（N-1 预算门 / N-2 限额上报 / P3-2 blocked 审计 / multipart ingress / hermetic-db 全部带测试）；manager 1615→1961（预算快照 / 门控 crossCheck / blocked-audit-ui e2e 等）。
 > 10-14~15 变更：claude / opencode / generic-openai / dsh 四代理密集接入并全绿；cursor 绑定收口回环 + dotenv bug 修复；hermes config.yaml 自动生成；relay-ledger P2 观测闭环；`docs/00-codebase-map.md` 同步重写。10-08 历史快照见 §测试总计。
 
 ---
@@ -42,7 +44,7 @@ This file is part of the costgate project.
 
 | 能力 | 分层 | 说明 |
 |------|------|------|
-| 代理启停 / 日志聚合 / 供应商 CRUD / 模型切换 / 余额查询 / 安全认证 / 面板 12 页（清单见 `docs/FEATURES.md` §二） | Now | 开箱即用 |
+| 代理启停 / 日志聚合 / 供应商 CRUD / 模型切换 / 余额查询 / 安全认证 / 面板 22 页四域（清单见 `docs/FEATURES.md` §二） | Now | 开箱即用 |
 | Codex / Claude / OpenCode / Generic / Hermes / Cursor / DSH 七代理接入 | Now | 开箱即用 |
 | Web 管理台 + 原生 Swift 桌面壳（`client/`） | Now | 开箱即用（Electron `desktop/` 已 `git rm` 退场，见 INDEX #98/#99） |
 | 成本记账 `PROXY_COST_TRACK` | Now（默认开·OOBE 红线） | 默认开，关了成本页自然空表 ≠ 没做 |
@@ -76,7 +78,7 @@ This file is part of the costgate project.
 | 会话保持 | `multi-proxy-manager/lib/session-keepalive.js` / `tmux-keepalive.js` / `worktree-manager.js` | ✅ | 有 jest | M7 方向五 |
 | 任务级 Session / 续跑 UI | `multi-proxy-manager/routes/sessions.js` + `public/sessions.html` | ✅ | 23/23 jest | M7 方向五（2026-10-09 实勘已收口：列表/abort/resume含对账409/done/fail/reconcile + 前端中止续跑 + 30s刷新） |
 | agent-owner 单一保护 | `multi-proxy-manager/lib/agent-owner.js` | ✅ | 有 jest | 防双开 |
-| 面板 12 页 | `multi-proxy-manager/public/`（`dashboard` / `floor` / `context` / `proxy-config` / `sessions` / `logs` / `knowledge` / `skills` / `settings` / `login` / `consent` / `legal`） | ✅ | 有 jest + `scripts/check-panel-coherence.sh` | 完整 UI + 乐观更新；2026-11-14 核实：此前文档写"4 页"已过时 |
+| 面板 22 页四域 | `multi-proxy-manager/public/`（ledger/ behavior/ config/ ops/ 四域子目录，页面清单真源=`scripts/check-panel-coherence.sh` PAGE_REGISTRY） | ✅ | 有 jest + e2e + `scripts/check-panel-coherence.sh` | 2026-12 UI 重构落地（原 12 页平铺 → 22 页四域，见 `docs/02-product/UI域划分草案-2026-12-29.md`） |
 | Claude Code 接入 | `claude-proxy/proxy.js` | ✅ | 174 jest（2026-10-14 实跑） | 18791；`claude-*` 模型别名映射（opus/sonnet → deepseek-v4-pro、haiku → agnes-3.0-flash，`CLAUDE_ALIAS_*` 可覆盖）；复用 codex-proxy 的 Anthropic messages 协议路径；真机烟测通过 |
 | opencode 接入 | `opencode-proxy/proxy.js` | ✅ | 159 jest（2026-10-14 实跑） | 18798；OpenAI 兼容透传（opencode 写上游真实模型名，不改写）；`/v1/chat/completions` + `/v1/responses` 双入口；复用 per-provider 熔断 / 预算预检 / 模型目录同步 / 成本台账 |
 | Generic OpenAI 接入（Cline/Aider/OpenHands 共用） | `generic-openai-proxy/proxy.js` | ✅ | 177 jest（2026-10-15 实跑，含 failover 18 例） | 18799；一个适配器覆盖三件套（同构分叉 opencode-proxy，逻辑一致、边际成本趋零）；OpenAI 兼容透传（client 写上游真实模型名，不改写）；`/v1/chat/completions` + `/v1/responses` 双入口；按客户端（cline/aider/openhands 或 `x-agent` 头）归因成本台账；瞬态故障有界兜底（`failover.js`：5xx/429/408/网络错才切、确定性 4xx 不切、深度≤5、链耗尽 fail-loud，未声明 fallback 的 provider 行为与改造前逐字一致） |
@@ -113,7 +115,15 @@ This file is part of the costgate project.
 
 ---
 
-## 测试总计（2026-10-14，全真跑）
+## 测试总计（2026-12-31 全真跑，main `8ca28c0`）
+
+| 模块 | 套件 | 测试数 | 状态 |
+|------|--------|--------|------|
+| multi-proxy-manager | 134 suites | **1961 pass**（全量 1 failed=socket hang up 环境噪声，单 suite 复跑 19/19 绿） | ✅ 全绿（须 ESM flag） |
+| cursor-proxy | 31 suites | **310 tests** | ✅ 全绿（须 ESM flag + `CURSOR_PROXY_DB` 隔离） |
+| codex / claude / opencode / generic / dsh / hermes / L2 demo | — | 10-23 快照（159/174/159/177/20/77/51），未随 12-31 重跑 | 📸 历史快照（下次全量刷新） |
+
+## 测试总计（2026-10-23 历史快照）
 
 | 模块 | 文件/套件 | 测试数 | 状态 |
 |------|--------|--------|------|
@@ -162,11 +172,11 @@ This file is part of the costgate project.
 # L2 demo
 cd l2 && for d in *.demo.js adapters/*.demo.js; do [ -f "$d" ] && node "$d" 2>/dev/null | tail -1; done
 
-# manager jest
-cd multi-proxy-manager && npx --no-install jest --silent
+# manager jest（🔴 必须带 ESM flag：缺失时静默挂死 20min+ 或 socket hang up 假红，2026-12-31 实证）
+cd multi-proxy-manager && NODE_OPTIONS=--experimental-vm-modules npx --no-install jest --forceExit --silent
 
-# cursor jest（须 ESM flag，直跑 npx jest 会假崩误判）
-cd cursor-proxy && NODE_OPTIONS=--experimental-vm-modules npx --no-install jest --silent
+# cursor jest（🔴 同须 ESM flag，直跑 npx jest 会 ESM 假崩误判）
+cd cursor-proxy && NODE_OPTIONS=--experimental-vm-modules CURSOR_PROXY_DB=/tmp/cg-ci.db npx --no-install jest --forceExit --silent
 
 # claude jest（须 --worker=1，全套并发 jest 会被内存争抢 SIGTERM）
 cd claude-proxy && npx --no-install jest --silent --worker=1

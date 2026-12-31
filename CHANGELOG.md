@@ -12,6 +12,32 @@ This file is part of the costgate project.
 
 ## [未发布]
 
+### 面板 UI 重构（2026-12，阶段 A–D 全部落地）
+
+- **12 页平铺 → 22 页四域**：`public/` 按 `ledger/`（看账）/ `behavior/`（改行为）/ `config/`（接入配置）/ `ops/`（运维）四域分组；`dashboard.html`（2110 行）拆成 `ledger/today` + `ledger/overview` + `behavior/alerts`，`proxy-config.html`（2529 行）拆成 `config/proxy` + `behavior/routing`；导航按四域分组。见 `docs/02-product/UI域划分草案-2026-12-29.md`。
+- **熔断/编排控制面上线**：`behavior/circuit.html` + `behavior/orchestration.html`（此前只能看门控条状态，无操作面）。
+- shell 分层收口：`mp-kernel → mp-auth → mp-shell → views/*`，全站 0 处页面改写 `window.fetch`。
+
+### 预算门（N-1，越限真拦）
+
+- **预算闸门接进转发路径**（此前只算判定给面板看）：codex / claude / opencode / generic 四代理走 `budget-check.js`（转发前按最坏情况成本对当期剩额判定，越限 429 `BUDGET_EXCEEDED` / `PROVIDER_BUDGET_EXCEEDED`）；cursor 走布尔拦截（判断逻辑全在 manager，proxy 只读"这家还能不能用"）。`PROXY_BUDGET_GUARD` 默认关；manager 不可达按本地快照降级（exact/degraded/open 三态），无快照 fail-open 放行。
+- **blocked 审计可查**（P3-2）：谁在何时被拦记录落账本，`GET /api/budget/blocked` + 成本页「预算拦截记录」卡。
+- **canonical provider 标识统一**（P3-3）：三本账（请求账/blocked/服务账）按名 join 一致。
+
+### 上游限额信号（N-2）
+
+- codex 3 端点 fire-and-forget 上报 + cursor 线同构覆盖；今天页「上游余量」卡（三态：有余量/无信号/读失败）。`PROXY_LIMIT_SIGNAL` 默认关。
+
+### DeepSeek 独立服务调用
+
+- `config/services.html`（面板入口）+ `routes/service-invoke.js`：search / fetch / tts 走 JSON，ocr / asr 走 multipart 文件上传（`busboy` ingress + kernel `FormData` 透传）。`PROXY_SERVICE_INVOKE` 默认关；ocr/asr/tts 另有 review 审批头约束（`PROXY_SERVICE_REVIEW`）。五端点真 key 冒烟全过（2026-11-27，真落服务账）。
+
+### 修复
+
+- **cursor-proxy 收 SIGTERM 不退出**：预算门注册了 SIGTERM/SIGINT handler 导致进程收到信号不退，修复为不注册（回归正常退出语义）。
+- 测试隔离：cursor-proxy 增加 `CURSOR_PROXY_DB` env 覆盖 + hermetic-db（每测试文件独立临时库），消除多 worker 共享物理库的假红；manager 复现命令须 `NODE_OPTIONS=--experimental-vm-modules`（缺失时静默挂死或 socket hang up 假红）。
+- 测试规模：manager 1615→**1961**（134 suites），cursor 250→**310**（31 suites），全绿（2026-12-31 实跑）。
+
 ### 修复（Docker 路径 + 进程退出，2026-11-17 真机实测）
 
 - **`docker compose up -d` 现在四个容器真能起来并响应**。此前有三种“构建全绿、容器起来就废”的形态：

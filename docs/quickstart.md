@@ -4,10 +4,10 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 This file is part of the costgate project.
 -->
 
-# 快速开始(5 分钟跑通)
+# 快速开始（5 分钟跑通）
 
-> 给第一次接触 multi-proxy 的开发者/操作者。5 分钟从零到 `manage.sh status` 全绿。
-> 完整架构见 `docs/INDEX.md`,功能完成度见 `docs/01-feature-matrix.md`,本文件只讲怎么跑起来。
+> 给第一次接触 costgate 的开发者/操作者。5 分钟从零到面板可看、账本可查。
+> 完整架构见 `docs/ARCHITECTURE.md`（SSOT），功能完成度见 `docs/01-feature-matrix.md`（数字真源），本文件只讲怎么跑起来。
 
 ---
 
@@ -15,140 +15,121 @@ This file is part of the costgate project.
 
 | 项 | 要求 |
 |---|---|
-| 系统 | macOS(已验证 M5 Pro / macOS 27)或 Linux;Windows 走 `deploy-local.bat` |
-| 运行时 | **Node.js 20+**;cursor-proxy 的 TypeScript 测试需 **Node 24 + ESM runner**(`NODE_OPTIONS=--experimental-vm-modules`) |
-| Python | 3.9+(hermes-proxy:Python/Flask)|
+| 系统 | macOS（已验证）或 Linux；Windows 走 `deploy-local.bat` |
+| 运行时 | **Node.js 20+**；跑 cursor-proxy 测试需另设 `NODE_OPTIONS=--experimental-vm-modules` |
+| Python | 3.9+（仅 hermes-proxy 需要） |
+| API key | **不需要**。零 key 冷启走 Kilo 匿名免费池或本机 Ollama；要用自己的 key，装完在面板里配 |
 
 ---
 
 ## 5 分钟
 
 ```bash
-# 1. 装依赖(4 个代理 + L2 内核)
+# 1. 装依赖（9 个服务 + L2 内核）
 bash install.sh --all
 
-# 2. 配 .env(仓库根有 .env.example,含 4 个代理端口:codex 18790 / hermes 18793 / cursor 18794 / manager 18792)
-cp .env.example .env           # .env 在仓库根目录,不是各 agent 子目录下
-#    编辑 .env,填各代理 API key;管理面板密码 MANAGER_PASSWORD 可选(不设则首次进 Web UI 引导)
-#    各代理端口/变量见 l2/adapter-protocol.md、docs/04-tech/data-model.md
-
-# 3. 起服务
+# 2. 起服务
 bash manage.sh start
 
-# 4. 看状态(全绿 = OK)
+# 3. 看状态（全绿 = OK）
 bash manage.sh status
 ```
 
-管理面板:http://127.0.0.1:18792(4 页面 + health/alerts/registry 3 新页面)。
+管理面板：http://127.0.0.1:18792（22 个页面，按 看账/改行为/配置/运维 四域分组）。
+
+> 不需要 `.env`：装完即可零 key 跑通（上游默认探测 Kilo 匿名池与 `127.0.0.1:11434` Ollama）。
+> 要用自己的 key：面板「配置 → 代理管理」里加供应商，或直接编辑 `~/.costgate/providers.json`（旧安装是 `~/.multi-proxy-manager/providers.json`，见下方数据目录说明）。
+> 想要「一条命令看到第一笔真实账单」的零 key 冷启演示：`bash scripts/quickstart.sh`。
 
 ---
 
-## 接入你的 agent(改一个环境变量)
+## 接入你的 agent（改一个环境变量）
 
-> 服务起来了,还得让 agent 的模型出口指向它,能力才有意义。**改 env,不写 agent 配置文件**(符合红线 2)。
-> 现状(2026-10-21 实测):**OpenAI 系 ✅ / Claude Code ✅ / 统一入口 ✅**。
+> 服务起来了，还得让 agent 的模型出口指向它。**改 env，不写 agent 配置文件**（非侵入红线）。
 
-| agent / 客户端 | 环境变量 | 状态 | 说明 |
-|---|---|---|---|
-| **统一入口(推荐)** | 见下方按协议分派 | ✅ **实测通过** | 单端点 `http://127.0.0.1:18880`：按路径自动分发 `/v1/messages`→claude-proxy(18791)、`/v1/responses`·`/v1/chat/completions`→codex-proxy(18790)、`/api/*`→manager(18792)。agent 只记一个 endpoint |
-| Codex CLI、任何 OpenAI SDK 客户端、OpenAI 兼容工具 | `OPENAI_BASE_URL=http://127.0.0.1:18790/v1` | ✅ **实测通过** | 见下方验证；也可走统一入口 `http://127.0.0.1:18880/v1` |
-| Claude Code | `ANTHROPIC_BASE_URL=http://127.0.0.1:18880`（或直连 `http://127.0.0.1:18791`） | ✅ **实测通过** | `claude-proxy`(18791) 与 `codex-proxy`(18790) 均已实现 Anthropic `/v1/messages` 服务端路由（2026-10-02 落地，旧文档“全仓无 /v1/messages→404”已作废）。需上游支持 Anthropic Messages（`anthropicBaseUrl` 或 `/anthropic` 前缀；DeepSeek/Kimi/Agnes/Ollama 均已验证存在该面），并把 `ANTHROPIC_MODEL` 指到上游模型名 |
-| Hermes | — | ⚠️ 不可作 chat 出口 | `hermes-proxy` **无** `/v1/chat/completions`(chat 由 Hermes 自身转发到 Ollama),见 `l2/adapters/l1-agent-adapter.js` 头部实测注释 |
-| Cursor | 在 Cursor 设置里改(不是 env) | ⚠️ 需手动配 | 走 `cursor-proxy` 18794 |
+| agent / 客户端 | 指向 | 说明 |
+|---|---|---|
+| **统一入口（推荐）** | `http://127.0.0.1:18880` | 按路径自动分发：`/v1/messages`→claude(18791)、`/v1/responses`·`/v1/chat/completions`→codex(18790)、`/api/*`→manager(18792)。agent 只记一个 endpoint |
+| Codex CLI / OpenAI SDK / 兼容工具 | `OPENAI_BASE_URL=http://127.0.0.1:18790/v1` | codex-proxy（18790） |
+| Claude Code | `ANTHROPIC_BASE_URL=http://127.0.0.1:18791` | claude-proxy（18791），Anthropic Messages 协议 |
+| Cursor | 在 Cursor 设置里改（不是 env） | cursor-proxy（18794） |
+| opencode / Cline / Aider / OpenHands | `OPENAI_BASE_URL=http://127.0.0.1:18798` 或 `:18799/v1` | opencode（18798）/ generic（18799，按客户端归因） |
+| DSH | `http://127.0.0.1:18797/v1` | dsh-proxy（18797，OpenAI 兼容） |
+| Hermes | — | 不做转发，只改写 `~/.hermes/config.yaml` 当前模型，用量不进账本 |
 
-**一行验证(改道是否生效)**:
+**一行验证（改道是否生效）**：
 
 ```bash
 # 1) 确认代理活着
-curl -s http://127.0.0.1:18790/v1/models | head -c 300      # → 200,返回 deepseek/kimi 等模型清单
+curl -s --noproxy '*' http://127.0.0.1:18790/v1/models | head -c 300
 
-# 2) 改道(仅当前 shell 生效;禁止写 ~/.zshrc、禁止 launchctl setenv —— 见红线 3)
+# 2) 改道（仅当前 shell 生效；本工具不写 ~/.zshrc、不 launchctl setenv）
 export OPENAI_BASE_URL=http://127.0.0.1:18790/v1
 
-# 3) 用任意 OpenAI 客户端发一次请求
-#    返回 {"success":false,"code":"UNSUPPORTED_MODEL"} 即证明请求落在 multi-proxy(不是 OpenAI)
-#    这是 multi-proxy 自己的响应格式,OpenAI 不会这么回
+# 3) 用任意 OpenAI 客户端发一次请求，然后看账：
+#    面板 ledger/today 页，或命令行 costgate today（见下节）
 ```
 
-### ⚠️ 鉴权坑(做跨机/公网前必读)
+### ⚠️ 鉴权口径（做跨机/公网前必读）
 
-`codex-proxy` 的鉴权**只认 `x-proxy-auth` 头,不认标准的 `Authorization: Bearer`**(`codex-proxy/proxy.js:31-36`)。
-当前本机 `PROXY_AUTH_TOKEN` 未设 = **fail-open**(全部放行),所以上面验证能过。
-**一旦设了 `PROXY_AUTH_TOKEN`(暴露到非本机时必须设),所有标准 agent 的 Bearer 请求会被 401。**
-代码自身也会打告警:`[SECURITY][fail-open] PROXY_AUTH_TOKEN unset — /api/* open to anyone reachable`。
+三档互不可替：**回环免鉴权**（127.0.0.1 直连不用登录）／设 `MANAGER_PASSWORD` 后需登录／**非回环且未设密码 = fail-closed**（拒绝服务）。代理侧 `PROXY_AUTH_TOKEN` 未设为 fail-open 并打安全告警，暴露到非本机时必须设。
+
+---
+
+## 命令行查账（costgate CLI）
+
+面板之外，账本有一条只读命令入口：
+
+```bash
+# 方式一：直接用仓库里的 bin（零安装）
+node bin/costgate today
+
+# 方式二：想要裸 `costgate` 命令，跑安装器——它只打印提示，不替你改 shell 配置
+bash scripts/install-cli.sh
+#    按提示自己把 alias 粘进 ~/.zshrc（脚本不会静默写入你的 shell 配置）
+```
 
 ---
 
 ## 常用命令
 
 ```bash
-# 全量 / 单服务 生命周期(中文 label:codex / hermes / cursor / manager)
-bash manage.sh start [codex|hermes|cursor|manager]      # start/stop/restart/status 同理
-bash manage.sh status                                   # 全部服务一览
-# 查单个服务:bash manage.sh status [codex|hermes|cursor|manager]
-bash manage.sh logs {all|codex|hermes|cursor|manager}    # 看日志
+bash manage.sh start [codex|hermes|cursor|dsh|claude|opencode|generic|manager|unified-ingress]
+bash manage.sh status                                  # 全部 9 个服务一览
+bash manage.sh logs {all|<服务名>}                       # 看日志
+bash manage.sh stop / restart                          # 同理
 ```
 
 ---
 
-## 跑全套测试(全绿 = 可交付)
+## 数据目录在哪
+
+由 `multi-proxy-manager/lib/data-dir.js` 单一真源决定（2026-11-14 拍板 Phase 1）：
+
+- **全新安装**：`~/.costgate/`（providers.json、账本、预算配置都在这）
+- **改名前的旧安装**：继续用 `~/.multi-proxy-manager/`，不用搬家、不用重新登录（脚本探测到旧目录就沿用）
+- 想把旧数据迁到新目录：停服务后 `bash manage.sh migrate --apply`
+- API key 只存本机 `providers.json`（cursor-proxy 的 key 额外 AES-256-GCM 加密），无遥测无回传
+
+---
+
+## 跑测试
 
 ```bash
-# manager
-cd multi-proxy-manager && npx jest --silent --forceExit          # 770/770 (47 suites)
+# manager（🔴 必须带 ESM flag，缺失会静默挂死或假红）
+cd multi-proxy-manager && NODE_OPTIONS=--experimental-vm-modules npx jest --forceExit --silent
 
-# codex-proxy
-cd codex-proxy && npx jest --silent --forceExit                  # 62/62 (6 suites)
-
-# cursor-proxy(ESM,必须设 NODE_OPTIONS)
-cd cursor-proxy && NODE_OPTIONS=--experimental-vm-modules npx jest --forceExit   # 219/219 (17 suites · ESM)
-
-# hermes-proxy(Python)
-cd hermes-proxy && /usr/bin/python3 -m pytest tests/ -q          # 80/80 (4 files)
-
-# L2 内核 demo(13 demo,~182 checks)
-cd .. && for f in l2/*.demo.js; do node "$f"; done
-# 省钱网关/成本 watchdog 单独 demo
-node l2/savings-gateway/cost-watchdog.demo.js                    # 34/34
+# cursor-proxy（🔴 同须 ESM flag）
+cd cursor-proxy && NODE_OPTIONS=--experimental-vm-modules npx jest --forceExit --silent
 ```
 
-**测试数会随迭代增长**,以上为本轮实测值(2026-09-23);以 `docs/01-feature-matrix.md` 为准。
-
----
-
-## 双入口:开源接入层 vs DSH 生态
-
-multi-proxy 走 **接入层(永远开源) / 服务层(未来付费)** 分层(`docs/04-business/open-core-boundary.md`)。两条入口:
-
-### 入口一:直接接入(开发者/操作者)
-就是上面这套:`install → .env → manage.sh`。本机跑的 100% 能力(4 代理 + L2 内核 + L1 网关 + 省钱网关)全开源,服务层断网本机 100% 照常。
-
-### 入口二:DSH 生态(DeepSeek Harness)
-仓库 `.dsh/skills/` 注册了 2 个 DSH Skill,生态 Agent 可直接加载本项目,无需通读代码:
-
-| DSH Skill | 用途 |
-|---|---|
-| `l2-orchestrator` | L2 内核(10 模块 + 4 守卫 + 23 demo)开发导引 |
-| `multi-proxy` | 项目操作入口(3 代理端口 + 管理台 + 4 守卫 + 全套测试) |
-
-> 术语:DSH 全称 **DeepSeek Harness**(官方 `deepseek-ai/deepseek-harness`,官方 `dsh-plugin` 生态)。本项目 `.dsh/skills/` 两个 SKILL.md 即按官方 `dsh-plugin` 规范编写。此前内部旧称 "Declarative Skill Hub" 已弃用。
-
-DSH 发布(DS2 `dsh plugin add` / cordis.patch.yml)依赖 DSH 0.2,见 `docs/02-product/dsh-integration.md`;本地 DS1 骨架 + /3 能力已就绪。
-
----
-
-## 红线(非侵入,务必遵守)
-
-1. **热路径不动**:`forward.js` / `codex-proxy/proxy.js` 非授权不改。
-2. **不写 agent 文件**:`~/.codex` / cursor 配置只读。
-3. **不注入全局 env**:禁 `launchctl setenv NO_PROXY '*','...'`(曾崩全系统,见 AGENTS.md §2)。
-4. **门控默认关 / shadow 默认开**:省钱网关、成本 watchdog、MCP 等新增能力默认不改变现状,观察后再开。
-5. **lsof 用全路径** `/usr/sbin/lsof`(Node 子进程 PATH 不含 `/usr/sbin`,裸名会误判代理未运行)。
+当前通过数以 `docs/01-feature-matrix.md` 为准（每个数字可追溯到真实运行输出）。
 
 ---
 
 ## 常见问题
 
-- 代理显示未运行但实际在跑 → 确认 `/usr/sbin/lsof` 可用(必须全路径)。
-- 启动失败 → `bash manage.sh logs <agent>` 看日志。
-- Type
+- 代理显示未运行但实际在跑 → 确认 `/usr/sbin/lsof` 可用（代码必须全路径，裸 `lsof` 在 Node 子进程里找不到）。
+- 启动失败 → `bash manage.sh logs <服务名>` 看日志。
+- 成本页空表 → 检查 `PROXY_COST_TRACK`（默认开；关了成本面空表，面板会说明原因而不是假装没花钱）。
+- 账本文件直接看 → `~/.costgate/cost-ledger.jsonl`（旧安装 `~/.multi-proxy-manager/cost-ledger.jsonl`），纯文本，`tail` 就能审计。
