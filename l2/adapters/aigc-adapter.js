@@ -14,11 +14,11 @@
 //    ③ 零依赖：仅 node 内置 http + net。
 //    ④ 密钥：token 由调用方注入（来自 AIGC 登录/OAuth2），adapter 不打印、不落盘。
 //
-// 与 h3web adapter 的三处差异（据 AIGC 真实契约核实）：
-//     a) OAuth2：所有 /api/v1/* 需 Authorization: Bearer <token>（h3web 无鉴权）。
-//     b) 路径前缀 /api/v1（h3web 是 /api/gen）。AIGC 自带 /api/v1/health，无需补桩。
+// 与 h3-video adapter 的三处差异（据 AIGC 真实契约核实）：
+//     a) OAuth2：所有 /api/v1/* 需 Authorization: Bearer <token>（h3-video 无鉴权）。
+//     b) 路径前缀 /api/v1（h3-video 是 /api/gen）。AIGC 自带 /api/v1/health，无需补桩。
 //     c) 任务状态机 pending → processing → 终态 completed|failed|cancelled；有 cancel 接口
-//       （支撑 M7 session 崩溃恢复 / 手动中止的 abort 语义，h3web 无）。
+//       （支撑 M7 session 崩溃恢复 / 手动中止的 abort 语义，h3-video 无）。
 //
 // 协议四类接口：
 //     - 能力声明  capabilitiesDeclaration()
@@ -31,7 +31,7 @@
 
 const http = require('http');
 
-// ---- 动态端口探测（绝不写死，同 h3web）----
+// ---- 动态端口探测（绝不写死，同 h3-video）----
 function netPortFree(port) {
     return new Promise((res) => {
         const net = require('net');
@@ -119,7 +119,7 @@ class AigcAdapter {
             transport: this.transport,
             capabilities: this.capabilities,
             supportsTaskQueue: this.supportsTaskQueue,
-            supportsCancel: true, // AIGC 独有，区别于 h3web
+            supportsCancel: true, // AIGC 独有，区别于 h3-video
             healthEndpoint: this.healthPath,
         };
     }

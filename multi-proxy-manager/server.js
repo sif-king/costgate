@@ -154,10 +154,10 @@ app.use('/api/budget', require('./routes/budget'));
 // N-2 上游限额信号（只读观测，不参与拦截）：代理上报官方响应头/429 码 → 独立信号账。
 // 门控 PROXY_LIMIT_SIGNAL 控代理侧采不采；信号账与请求账（cost-ledger）口径分离。
 app.use('/api/limit-signals', require('./routes/limit-signals'));
-// h3web Guard：外部本地服务（h3web :8731）检测 / 提醒 / 可选一键开启。
-// 与 provider-health/sessions 同模式，挂在代理 wildcard 之前（否则 /api/h3web 被 :proxy=h3web 误捕获）。
-// 分工（维护者 2026-10-10）：不替 h3web 配 launchd 常驻，只在使用侧「发现没起就提醒」+ 留门控一键开启。
-app.use('/api/h3web', require('./routes/h3web-guard'));  // BACKEND-ONLY: 检测/提醒面，面板无入口
+// h3-video Guard：外部本地服务（h3-video :8731）检测 / 提醒 / 可选一键开启。
+// 与 provider-health/sessions 同模式，挂在代理 wildcard 之前（否则 /api/h3-video 被 :proxy=h3-video 误捕获）。
+// 分工（维护者 2026-10-10）：不替 h3-video 配 launchd 常驻，只在使用侧「发现没起就提醒」+ 留门控一键开启。
+app.use('/api/h3-video', require('./routes/h3-video-guard'));  // BACKEND-ONLY: 检测/提醒面，面板无入口
 // L2 P4 · IM 入站通道：把 IM 平台（飞书/Telegram/…）的消息接进本地 agent 执行并回投。
 // 门控 PROXY_IM_INBOUND 默认关（非侵入，与 orchestration/alert 同模式），
 // 真执行另受 PROXY_EXECUTOR_BIND 门控（缺省 0）→ 不开不触下游、不花钱。
@@ -381,17 +381,17 @@ if (process.env.NODE_ENV !== "test") {
   }
   // 业务侧端点总是挂载（before/record 受同一门控，pending/reconcile 只读不受控）
   console.log(`[side-effect-guard-business] endpoints mounted at /api/guard（ledger: ${guardBusinessRoutes.BUSINESS_GUARD_DIR}；门控 MULTI_PROXY_SIDE_EFFECT_GUARD 同控）`);
-  // h3web Guard 启动期自检：下游本地服务没起就**喊出来**（这是「提醒我」的落地）。
+  // h3-video Guard 启动期自检：下游本地服务没起就**喊出来**（这是「提醒我」的落地）。
   // 严格只读（只 GET /，绝不 /api/gen），异步不阻塞启动；探活失败也只是不提醒，不影响面板。
-  const h3webGuard = require('./lib/h3web-guard');
-  h3webGuard.snapshot().then(function (s) {
+  const h3VideoGuard = require('./lib/h3-video-guard');
+  h3VideoGuard.snapshot().then(function (s) {
     if (s.up) {
-      console.log(`[h3web-guard] h3web up on 127.0.0.1:${s.port}（L2 executor 通道可用）`);
+      console.log(`[h3-video-guard] h3-video up on 127.0.0.1:${s.port}（L2 executor 通道可用）`);
     } else {
-      console.log(`[h3web-guard] ⚠️ ${s.advice.message}`);
+      console.log(`[h3-video-guard] ⚠️ ${s.advice.message}`);
       if (s.advice.action) {
-        console.log(`[h3web-guard]    手动起: ${s.advice.action.command}`);
-        console.log(`[h3web-guard]    一键起: PROXY_H3WEB_AUTOSTART=1 启动本面板 → POST /api/h3web/start`);
+        console.log(`[h3-video-guard]    手动起: ${s.advice.action.command}`);
+        console.log(`[h3-video-guard]    一键起: PROXY_H3VIDEO_AUTOSTART=1 启动本面板 → POST /api/h3-video/start`);
       }
     }
   }).catch(function () { /* 探活失败不算启动错误 */ });

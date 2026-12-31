@@ -4,21 +4,21 @@
 
 'use strict';
 
-// h3web mock — 模拟 h3web 的最小 HTTP 后端（/api/gen + /api/status job 状态机）。
+// h3-video mock — 模拟 h3-video 的最小 HTTP 后端（/api/gen + /api/status job 状态机）。
 // 用途：验证 adapter 契约（P0 协议可行性）。
-// 这是 adapter 的「下游 agent」侧替身：真实 h3web 是 3438 行 Python 标库，行为同款，
+// 这是 adapter 的「下游 agent」侧替身：真实 h3-video 是 3438 行 Python 标库，行为同款，
 // adapter 只关心 HTTP 契约，下游语言无关。mock 用 node 写仅为**零依赖可控**，
 // 不代表 adapter 只能连 node——adapter 可指向任何实现 /api/gen + /api/status 的后端。
 //
-// job 状态机（模拟 h3web 真实 async 语义）：
+// job 状态机（模拟 h3-video 真实 async 语义）：
 //    POST /api/gen {prompt}     → { job_id, status:'pending' }
 //    GET  /api/status/:id       第 1 次 → { status:'running' }
 //                         第 ≥2 次 → { status:'done', output:{ video_url } }
-// 全程零副作用：不写任何文件、不起 h3web、不触 Minimax 云端。
+// 全程零副作用：不写任何文件、不起 h3-video、不触 Minimax 云端。
 
 const http = require('http');
 
-module.exports = function startMockH3web(port) {
+module.exports = function startMockH3Video(port) {
     const jobs = {};
     let genCalls = 0;    // canary 计数用：下游到底被真打了几枪（新增，向后兼容）
     let statusCalls = 0;
@@ -49,8 +49,8 @@ module.exports = function startMockH3web(port) {
             return;
         }
 
-        // 多镜头故事板：语义对齐 h3web._handle_storyboard —— shots 非空才受理，
-        // 逐镜缺 prompt 视为参数错误（h3web 走 build_args 预校验拒 400，这里等价拒）。
+        // 多镜头故事板：语义对齐 h3-video._handle_storyboard —— shots 非空才受理，
+        // 逐镜缺 prompt 视为参数错误（h3-video 走 build_args 预校验拒 400，这里等价拒）。
         if (u.pathname === '/api/storyboard' && req.method === 'POST') {
             let body = '';
             req.on('data', (c) => { body += c; });
@@ -92,10 +92,10 @@ module.exports = function startMockH3web(port) {
             return res.end(JSON.stringify(out));
         }
 
-        // 健康探针（h3web 真实是根路径 / 返 SPA，这里给 JSON info，adapter healthPath 可配）
+        // 健康探针（h3-video 真实是根路径 / 返 SPA，这里给 JSON info，adapter healthPath 可配）
         if (u.pathname === '/' || u.pathname === '/api/info') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ service: 'mock-h3web', status: 'ok' }));
+            return res.end(JSON.stringify({ service: 'mock-h3-video', status: 'ok' }));
         }
 
         res.writeHead(404, { 'Content-Type': 'application/json' });

@@ -41,7 +41,7 @@ P0 模块顺序：**Agent Registry → 插件运行时 → Adapter 协议**（�
 ## adapter-protocol.md — Agent Adapter 协议
 
 任意 agent 接入/卸载的**最小契约**，见 `adapter-protocol.md`。示例骨架 `adapter.yaml`。
-决策 3 的端到端样例选 **h3web**（最硬 case，维护者定）；P0 只做契约验证，不碰编排/shadow。
+决策 3 的端到端样例选 **h3-video**（最硬 case，维护者定）；P0 只做契约验证，不碰编排/shadow。
 
 ## agent-registry.js — Agent Registry 内核（P0 增量 2）
 
@@ -64,20 +64,20 @@ Agent Profile 的 CRUD + 能力标签注册/查询，编排引擎"按能力路�
 - 真跑：`node l2/plugin-runtime.demo.js`（状态机 + 热插拔 + 能力聚合 + 负例，14 checks 全 PASS）。
 - 修过 1 个 bug：`validatePlugin` 成功返 `[]` 而 `if(errs)` 对空数组为 truthy（与 registry 内核 `返 null` 不一致）→ 统一为 `errs.length ? errs : null`。
 
-## adapters/h3web-adapter.js — h3web 端到端样例（P0 增量 4 · 收口）
+## adapters/h3-video-adapter.js — h3-video 端到端样例（P0 增量 4 · 收口）
 
 决策 3 的 adapter 契约在真实 HTTP round-trip 下验证（**非侵入**）：
 - **协议四类接口**：能力声明 `capabilitiesDeclaration()` / 健康 `health()` / 任务接收 `submit(task)` / 结果回传 `result(taskId)`，外加便捷 `run(task)` 轮询到终态。
-- **非侵入④ 实测**：adapter 对 h3web **只读转发**（不写 h3web 任何文件）；端口**动态探测**（`probePort` 取候选中在 LISTEN 的，否则用注入端口，绝不写死）；零依赖（仅 node 内置 http）。
-- **下游替身**：用 `mock-h3web.js`（node 最小 HTTP，模拟 h3web 的 `/api/gen`+`/api/status` job 状态机 pending→running→done），零副作用——不起真 h3web、不触 Minimax 云端。**真实"起 8731 h3web + 真文生视频"属 P1**（h3web 未运行、云端费用、时长长）。
-- 真跑：`node l2/adapters/h3web-adapter.demo.js`（6 checks 全 PASS）；jest `tests/unit/h3web-adapter.test.js`（5/5 PASS，锁 HTTP round-trip 进 CI）。
-- **环境漂移记录（重要）**：实测 8732 上跑的是 `wechat-style-extractor-py` 的 `server.py`（非 h3web）——印证 adapter「必须动态探测、绝不写死端口」的铁律现实价值；故 P0 用 mock 替身验证契约，真实 h3web 接入待 P1 服务起来再做。
+- **非侵入④ 实测**：adapter 对 h3-video **只读转发**（不写 h3-video 任何文件）；端口**动态探测**（`probePort` 取候选中在 LISTEN 的，否则用注入端口，绝不写死）；零依赖（仅 node 内置 http）。
+- **下游替身**：用 `mock-h3-video.js`（node 最小 HTTP，模拟 h3-video 的 `/api/gen`+`/api/status` job 状态机 pending→running→done），零副作用——不起真 h3-video、不触 Minimax 云端。**真实"起 8731 h3-video + 真文生视频"属 P1**（h3-video 未运行、云端费用、时长长）。
+- 真跑：`node l2/adapters/h3-video-adapter.demo.js`（6 checks 全 PASS）；jest `tests/unit/h3-video-adapter.test.js`（5/5 PASS，锁 HTTP round-trip 进 CI）。
+- **环境漂移记录（重要）**：实测 8732 上跑的是 `wechat-style-extractor-py` 的 `server.py`（非 h3-video）——印证 adapter「必须动态探测、绝不写死端口」的铁律现实价值；故 P0 用 mock 替身验证契约，真实 h3-video 接入待 P1 服务起来再做。
 
 ## adapters/aigc-adapter.js — AIGC（绘境 AI 生图生视频）样例（P0 增量 5 · AIGC 缺口收口）
 
 据维护者反馈（AIGC adapter 缺口 = 本地 `~/Documents/AIGC生图生视频` = 绘境 AI / hujing-ai），把 AIGC 包成第 5 个 adapter 样例，证明「任意本地 HTTP 服务实现 4 接口即可接入 Agent Registry」：
 - **真实契约核实（非臆测）**：据 hujing-ai `backend/app/routers/tasks.py` + `schemas/task.py` + `models/task.py` —— `POST /api/v1/tasks`（`{subtype, params}`）+ `GET /api/v1/tasks/:id` + `POST /:id/cancel` + `GET /api/v1/health`；状态机 `pending → processing → 终态 completed|failed|cancelled`；7 种 subtype（text/image/matte/outpaint/bg/style/img2video）。
-- **AIGC 独有（区别于 h3web）**：① **OAuth2 Bearer 鉴权**（`_authHeaders` 注入 token；token 由调用方注入，adapter 不打印/不落盘，缺失/错误 → 401）② **任务 cancel 语义**（`cancel(taskId)` POST `/api/v1/tasks/:id/cancel`，支撑 M7 session 崩溃恢复/手动中止）③ `/api/v1` 前缀 + 原生 `/api/v1/health`（无需补桩，比 h3web 更规范）。
+- **AIGC 独有（区别于 h3-video）**：① **OAuth2 Bearer 鉴权**（`_authHeaders` 注入 token；token 由调用方注入，adapter 不打印/不落盘，缺失/错误 → 401）② **任务 cancel 语义**（`cancel(taskId)` POST `/api/v1/tasks/:id/cancel`，支撑 M7 session 崩溃恢复/手动中止）③ `/api/v1` 前缀 + 原生 `/api/v1/health`（无需补桩，比 h3-video 更规范）。
 - **非侵入④ 实测**：对 AIGC 只读转发（不写其文件、不改配置）；端口动态探测（候选 `[8731, 8732]`，AIGC 实测漂移）；零依赖（仅 node 内置 http）。
 - **下游替身**：`mock-aigc.js`（node 最小 HTTP，模拟 AIGC FastAPI 的 `/api/v1/tasks*` 状态机 + Bearer 鉴权 + 7 subtype），零副作用——不起真 AIGC、不触生图/生视频云端。**真实"起 AIGC 服务 + 真文生视频 round-trip"属 P1**（AIGC 当前未运行、需真实 token、需云端调用）。
 - 真跑：`node l2/adapters/aigc-adapter.demo.js`（**10 checks 全 PASS**，含鉴权 401 路径 + cancel）。
@@ -197,7 +197,7 @@ L2 P2 编排引擎（蓝图 4.2 / 5.1）的拆解层 + 调度层，P0 route-engi
 
 - **内核**：`relay-ledger.js`（零依赖）。`extractUsage(value)` 纯函数照实挖 executor 返回链（`value.raw.result.raw.usage`，executor-bind + l1-agent-adapter 真实形状）；挖不到返回 `null`——**绝不填 0 冒充没花**（同 savings-gateway C0-3 纪律）。`summarize(hops)` 出 `hopCount / usageFound / usageMissing / perAdapter / topHops / relayRatio`（全部跳 token ÷ 最后一跳，>1 的部分就是为接力多付的；单跳=1 基线；无分母=null）。
 - **接入缝（非侵入）**：`orchestrator.js` 构造项 `relayLedger`（默认 `null` = `_recordRelay` 首行守卫直接返回，**返回形状逐字不含 relay 键**）；`routes/orchestration.js` 门控 `PROXY_L2_RELAY_LEDGER=1/true/on` 才构造长寿命实例注入单例 Orchestrator，`POST /run` 响应附 `relay` sidecar、`GET /api/orchestration/relay` 出跨 run 全量报告（门控关 → 403）。
-- **诚实口径**：shadow / h3web 任务队列 / 发现调用 / 自定义 executor 的跳照记但 `usageFound=false` 单列——账本里少一个数可以，多一个假数不行。
+- **诚实口径**：shadow / h3-video 任务队列 / 发现调用 / 自定义 executor 的跳照记但 `usageFound=false` 单列——账本里少一个数可以，多一个假数不行。
 - **真跑**：jest `tests/unit/relay-ledger.test.js` **18/18**（extractUsage 四形态 + 垃圾输入不抛 / summarize 诚实性 + 环形裁剪 / Orchestrator 三跳记账 + 未注入零行为变更证明 + fallback 留痕 + 路由门控两侧）；相关既有套件 orchestration-route + executor-bind + mcp-route + mcp-server + provider-isolation-executor **104/104 零回归**。
 - **边界（YAGNI）**：仅内存环形缓冲，默认不落盘（落盘形态留二期，同 savings-gateway 一期纪律）；MCP 入口（`l2/mcp-server.js`）未接，留作二期。
 - **按分支/叶子归成本（2026-11-06 · #123③ · 纯函数，零运行态变更）**：新增导出 `groupBySubtask(hops)`，按 `subtaskId` 聚合 `hops / usageFound / usageMissing / tokens / viaFallback`，答「哪条分支贵」，与 `summarize()` 的 `perAdapter`（答「哪个 adapter 贵」）互补；沿用诚实口径——`usageFound=false` 只计 hops，**不把 `null` 当 0 累加**。`summarize/report` 返回形状逐字不变。用法 `groupBySubtask(ledger.getHops(runId))`；🔴 门控 `PROXY_L2_RELAY_LEDGER`／`PROXY_USAGE_ROLLUP` **仍默认关，本轮未打开**（生产默认态连原始 hop 都没在记，开门控属运行态变更须单独拍）。真跑：jest `tests/unit/relay-ledger-subtask.test.js` **4/4**。
@@ -208,6 +208,6 @@ L2 P2 编排引擎（蓝图 4.2 / 5.1）的拆解层 + 调度层，P0 route-engi
 
 - **MCP 消费入口**：想经 MCP 消费 L2 编排能力（routeTask/decompose/orchestrate），见 **`l2/MCP-integration-guide.md`**（DS2 之前唯一可消费面，门控 `PROXY_L2_MCP` 默认关）。
 - **④ 非侵入**：绝不写 agent 自身文件（`~/.codex` / `~/.hermes` / `~/.cursor`）；
-  只读 + 环境变量注入。adapter 对 h3web 也只读、端口动态探测，不改其任何文件/配置。
+  只读 + 环境变量注入。adapter 对 h3-video 也只读、端口动态探测，不改其任何文件/配置。
 - **shadow 优先**：shadow 模式永不改真实路由。
 - **互通性**：记忆/skill 在规范格式上无损转换，方案可热替换；`specVersion` 做向后兼容。

@@ -14,9 +14,9 @@ This file is part of the costgate project.
 | 件 | 作用 | 现状 |
 |----|------|------|
 | multi-proxy-manager 调度层 | 多模型统一代理、用量归一自动识别、base_url 单一所有、本地是一档路由条件（privacy→127.0.0.1） | 已建，manager 测试全绿 |
-| L2 h3web 适配器 | 本地 AIGC/生成能力路由（零依赖 node http/net，端口 8731/8732） | 已实现+已测 |
+| L2 h3-video 适配器 | 本地 AIGC/生成能力路由（零依赖 node http/net，端口 8731/8732） | 已实现+已测 |
 | 接本地 Ollama | `host.docker.internal:11434`，本地算力（如 qwen3 系列） | 用户本地 Ollama |
-| 判据探针 | `h3web-roundtrip-probe.js` + `--precheck` 一键判 GO/NO-GO（内存/Ollama/h3web） | 已就绪 |
+| 判据探针 | `h3-video-roundtrip-probe.js` + `--precheck` 一键判 GO/NO-GO（内存/Ollama/h3-video） | 已就绪 |
 
 **不含**：h3 重引擎（百 GB 权重 + GPU）——本地视频/AIGC 生成走「重量档」`multi-proxy-h3` 另出，不强制带进轻档。
 
@@ -35,7 +35,7 @@ docker run -d --name multi-proxy-lite -p 18792:18792 \
 
 ## 判据（轻档 GO）
 
-`manager :18792 HTTP 200` 且 `本地 Ollama :11434 HTTP 200`（`h3web precheck` 可选，仅 :8731 在听才跑）。`scripts/lite-mvp-smoke.sh` 一键验。
+`manager :18792 HTTP 200` 且 `本地 Ollama :11434 HTTP 200`（`h3-video precheck` 可选，仅 :8731 在听才跑）。`scripts/lite-mvp-smoke.sh` 一键验。
 
 ## 安全（对外部署必做）
 

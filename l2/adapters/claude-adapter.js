@@ -34,7 +34,7 @@ const crypto = require('crypto');
 // 共享底座（质量工程 §三）：默认能力/默认模型唯一事实源（原本文件硬编码已迁入）。
 const { adapterDefaults } = require('../knowledge-base/routing-base.js');
 
-// ---- 动态端口探测（绝不写死，同 h3web/aigc/l1-agent 范式）----
+// ---- 动态端口探测（绝不写死，同 h3-video/aigc/l1-agent 范式）----
 function netPortFree(port) {
     return new Promise((res) => {
         const net = require('net');

@@ -11,7 +11,7 @@
 //   ② Orchestrator 集成（注入才记账；未注入 = 返回形状逐字不变 = 零行为变更证明）；
 //   ③ 路由 sidecar（门控默认关 → /run 无 relay 字段、GET /relay 403）。
 //
-// 隔离纪律：全内联 mock（无 mock-l1/mock-h3web 网络依赖）；env 用完即清，防污染其它套件。
+// 隔离纪律：全内联 mock（无 mock-l1/mock-h3-video 网络依赖）；env 用完即清，防污染其它套件。
 
 const path = require('path');
 const express = require('express');
@@ -54,9 +54,9 @@ describe('relay-ledger · extractUsage 纯函数', () => {
         expect(u.totalTokens).toBe(10);
     });
 
-    test('shadow 值 / h3web 任务队列 / 发现调用 → null（挖不到就是挖不到）', () => {
+    test('shadow 值 / h3-video 任务队列 / 发现调用 → null（挖不到就是挖不到）', () => {
         expect(extractUsage({ shadow: true, subtaskId: 'a' })).toBeNull();
-        expect(extractUsage({ adapterId: 'h3web', kind: 'task-queue', taskId: 't', raw: { result: { output: 'video.mp4' } } })).toBeNull();
+        expect(extractUsage({ adapterId: 'h3-video', kind: 'task-queue', taskId: 't', raw: { result: { output: 'video.mp4' } } })).toBeNull();
         expect(extractUsage({ adapterId: 'hermes', raw: { type: 'discovery', result: { available_models: ['a'] } } })).toBeNull();
     });
 

@@ -11,7 +11,7 @@ title: L2 MCP Bridge 设计（JSON-RPC over stdio）
 adapter-protocol.md §「协议分层」确定：
 
 - 主流 agent（Codex/Cursor）→ **MCP（零改造）**
-- 本地 Web 服务（h3web）→ HTTP
+- 本地 Web 服务（h3-video）→ HTTP
 - 通用兜底 → 文件队列
 
 现状：`l2/` 有 Agent Registry + Plugin Runtime + Route Engine + Orchestrator，
@@ -31,7 +31,7 @@ adapter-protocol.md §「协议分层」确定：
 ```jsonc
 // 请求
 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"h3web","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"h3-video","arguments":{}}}
 {"jsonrpc":"2.0","id":3,"method":"initialize","params":{"clientName":"test"}}
 {"jsonrpc":"2.0","id":4,"method":"ping"}
 

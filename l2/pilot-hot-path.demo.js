@@ -52,7 +52,7 @@ function call(server, id, args) {
     });
 
     const reg = new AgentRegistry();
-    seedDefaultProfiles(reg);   // 生产默认注册表（codex/claude/h3web + 三档 tier）
+    seedDefaultProfiles(reg);   // 生产默认注册表（codex/claude/h3-video + 三档 tier）
 
     let httpCalls = 0;
     let execCalls = 0;

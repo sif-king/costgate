@@ -290,7 +290,7 @@ class Orchestrator {
 
     // 接力开销记账（P2 观测件）：仅当注入了 relayLedger 才动作；第一行守卫保证
     // 未注入时逐字零行为变更（与 semanticReview/fidelityCheck 同一纪律）。
-    // usage 挖不到（shadow / h3web 任务队列 / 自定义 executor）照实记 usageFound=false，不填 0。
+    // usage 挖不到（shadow / h3-video 任务队列 / 自定义 executor）照实记 usageFound=false，不填 0。
     _recordRelay(st, value, ctx, viaFallback) {
         if (!this.relayLedger || typeof this.relayLedger.record !== 'function') return null;
         const adapterId = (value && typeof value === 'object' && (value.adapterId || value.agent)) || null;

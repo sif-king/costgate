@@ -21,10 +21,10 @@ describe('RouteEngine', () => {
 
         // 注册测试用的 registry entries
         registry.create({
-            id: 'h3web-agent',
-            name: 'H3web Agent',
+            id: 'h3-video-agent',
+            name: 'H3Video Agent',
             type: 'custom',
-            adapterId: 'h3web',
+            adapterId: 'h3-video',
             capabilityTags: ['video', 'text2video', 'image'],
         });
         registry.create({
@@ -46,13 +46,13 @@ describe('RouteEngine', () => {
         pluginRuntime.start('test-plugin');
     });
 
-    test('route video task → h3web', () => {
+    test('route video task → h3-video', () => {
         const decision = engine.route({ id: 't1', type: 'video', prompt: 'cat' });
-        expect(decision.chosen).toMatchObject({ adapterId: 'h3web', source: 'registry', confidence: 1 });
+        expect(decision.chosen).toMatchObject({ adapterId: 'h3-video', source: 'registry', confidence: 1 });
         expect(decision.shadowMode).toBe(true);
         expect(decision.action).toBe('log-only');
-        expect(decision.candidates.length).toBe(2); // h3web + test-plugin
-        expect(decision.candidates[0].adapterId).toBe('h3web');
+        expect(decision.candidates.length).toBe(2); // h3-video + test-plugin
+        expect(decision.candidates[0].adapterId).toBe('h3-video');
     });
 
     test('route text task → test-plugin (from plugin)', () => {
@@ -86,7 +86,7 @@ describe('RouteEngine', () => {
             { id: 'b2', type: 'text', prompt: 'b' },
         ]);
         expect(results).toHaveLength(2);
-        expect(results[0].chosen.adapterId).toBe('h3web');
+        expect(results[0].chosen.adapterId).toBe('h3-video');
         expect(results[1].chosen.adapterId).toBe('test-plugin');
     });
 
@@ -110,7 +110,7 @@ describe('RouteEngine', () => {
 
     test('candidates sorted by confidence desc', () => {
         const decision = engine.route({ id: 't6', type: 'video', prompt: 'x' });
-        // h3web has confidence 1, test-plugin has confidence 0
+        // h3-video has confidence 1, test-plugin has confidence 0
         expect(decision.candidates[0].confidence).toBeGreaterThanOrEqual(decision.candidates[1].confidence);
         // also verify modelTypeMatch field exists
         expect(decision.candidates[0]).toHaveProperty('modelTypeMatch');
@@ -211,8 +211,8 @@ describe('RouteEngine · Step 4 route() 纯决策（无侧面执行）', () => {
     beforeEach(() => {
         registry = new AgentRegistry();
         registry.create({
-            id: 'h3web-agent', name: 'H3web', type: 'custom',
-            adapterId: 'h3web', capabilityTags: ['video', 'text2video', 'image'],
+            id: 'h3-video-agent', name: 'H3Video', type: 'custom',
+            adapterId: 'h3-video', capabilityTags: ['video', 'text2video', 'image'],
         });
         pluginRuntime = new PluginRuntime({ logger: { log: () => {} } });
     });
@@ -226,7 +226,7 @@ describe('RouteEngine · Step 4 route() 纯决策（无侧面执行）', () => {
         const decision = engine.route({ id: 'step4-1', type: 'video', prompt: 'cat' });
          // 纯决策：action 标记 execute，但绝不自动执行
         expect(decision.action).toBe('execute');
-        expect(decision.chosen).toMatchObject({ adapterId: 'h3web' });
+        expect(decision.chosen).toMatchObject({ adapterId: 'h3-video' });
          // 防双执行守门：route() 内部零调用 executor
         expect(execCalls).toBe(0);
          // 不再有 fire-and-forget 的 execution 副作用字段

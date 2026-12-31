@@ -149,7 +149,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 
 **孤儿后端（有挂载、可用、面板无入口，已在 `server.js` 标 `BACKEND-ONLY`）**
 
-`/api/orchestration`、`/api/guard`、`/api/skill-service`、`/api/memory-merge`、`/api/mcp`、`/api/h3web`、`/api/im-inbound`
+`/api/orchestration`、`/api/guard`、`/api/skill-service`、`/api/memory-merge`、`/api/mcp`、`/api/h3-video`、`/api/im-inbound`
 
 **半接线（有页面但后端默认关，进去只看到"门控关"）**
 

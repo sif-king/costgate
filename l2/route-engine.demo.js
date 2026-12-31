@@ -10,7 +10,7 @@
 const { RouteEngine } = require('./route-engine');
 const { AgentRegistry } = require('./agent-registry');
 const { PluginRuntime } = require('./plugin-runtime');
-const { H3webAdapter } = require('./adapters/h3web-adapter');
+const { H3VideoAdapter } = require('./adapters/h3-video-adapter');
 
 async function main() {
     console.log('=== Route Engine Demo ===\n');
@@ -19,13 +19,13 @@ async function main() {
     const registry = new AgentRegistry();
     const pluginRuntime = new PluginRuntime({ logger: { log: () => {} } });
 
-    // 注册 h3web adapter
-    const h3web = new H3webAdapter({ id: 'h3web', port: 18799 }); // mock 端口
+    // 注册 h3-video adapter
+    const h3Video = new H3VideoAdapter({ id: 'h3-video', port: 18799 }); // mock 端口
     registry.create({
-        id: 'h3web-agent',
-        name: 'H3web Agent',
+        id: 'h3-video-agent',
+        name: 'H3Video Agent',
         type: 'custom',
-        adapterId: 'h3web',
+        adapterId: 'h3-video',
         capabilityTags: ['video', 'text2video', 'image'],
     });
 

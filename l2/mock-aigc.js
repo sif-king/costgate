@@ -20,7 +20,7 @@
 // 这是 adapter 的「下游 agent」侧替身：真实 AIGC 是 Python FastAPI，行为同款，
 // adapter 只关心 HTTP + 鉴权契约，下游语言无关。
 //
-// 与 h3web mock 的关键差异：AIGC 多一层 Bearer 鉴权 + /api/v1 前缀 + 7 种 subtype 能力。
+// 与 h3-video mock 的关键差异：AIGC 多一层 Bearer 鉴权 + /api/v1 前缀 + 7 种 subtype 能力。
 // 全程零副作用：不写任何文件、不起真 AIGC、不触生图/生视频云端。
 // token 处理：mock 用固定 fake token 'test-token'，adapter 注入；demo 绝不打印 token。
 

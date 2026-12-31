@@ -4,26 +4,26 @@
 
 'use strict';
 
-// h3web adapter 契约测试（jest）—— 协议四类接口在 HTTP round-trip 下成立。
-// 下游用 mock-h3web.js 替身（零依赖、零副作用、不起真 h3web、不触云端）。
-// 真实"起 8731 h3web + 真文生视频"属 P1，不在本测试内。
+// h3-video adapter 契约测试（jest）—— 协议四类接口在 HTTP round-trip 下成立。
+// 下游用 mock-h3-video.js 替身（零依赖、零副作用、不起真 h3-video、不触云端）。
+// 真实"起 8731 h3-video + 真文生视频"属 P1，不在本测试内。
 const request = require('supertest');
-const startMockH3web = require('../../../l2/mock-h3web.js');
-const { H3webAdapter } = require('../../../l2/adapters/h3web-adapter.js');
+const startMockH3Video = require('../../../l2/mock-h3-video.js');
+const { H3VideoAdapter } = require('../../../l2/adapters/h3-video-adapter.js');
 const { AgentRegistry } = require('../../../l2/agent-registry.js');
 
-describe('h3web adapter contract', () => {
+describe('h3-video adapter contract', () => {
     let mock;
     let mockPort;
     let adapter;
     let registry;
 
     beforeAll(async () => {
-        mock = startMockH3web(0);
+        mock = startMockH3Video(0);
         await new Promise((r) => setTimeout(r, 30));
         mockPort = mock.getPort();
         // 候选端口为空、注入 mockPort → 验证「端口动态探测，不写死」
-        adapter = new H3webAdapter({ id: 'h3web', port: mockPort, portCandidates: [] });
+        adapter = new H3VideoAdapter({ id: 'h3-video', port: mockPort, portCandidates: [] });
         registry = new AgentRegistry();
      });
 
@@ -34,7 +34,7 @@ describe('h3web adapter contract', () => {
      test('能力声明含 video/image 能力', () => {
         const decl = adapter.capabilitiesDeclaration();
         expect(decl.capabilities).toEqual(expect.arrayContaining(['video', 'image']));
-        expect(decl.adapter).toBe('h3web');
+        expect(decl.adapter).toBe('h3-video');
         expect(decl.transport).toEqual(['http']);
      });
 
@@ -49,10 +49,10 @@ describe('h3web adapter contract', () => {
         registry.create({
             id: decl.adapter, name: adapter.name, type: 'custom',
             capabilityTags: decl.capabilities, version: decl.version,
-            description: 'local h3web video agent',
+            description: 'local h3-video video agent',
          });
-        expect(registry.byCapability('video').some((p) => p.id === 'h3web')).toBe(true);
-        expect(registry.byCapability('code').some((p) => p.id === 'h3web')).toBe(false);
+        expect(registry.byCapability('video').some((p) => p.id === 'h3-video')).toBe(true);
+        expect(registry.byCapability('code').some((p) => p.id === 'h3-video')).toBe(false);
      });
 
      test('任务接收 + 结果回传：1 个文生视频 round-trip 到 done', async () => {
@@ -67,7 +67,7 @@ describe('h3web adapter contract', () => {
 
     // ---- 档位透传（2026-10-01 补）：adapter 只透 {prompt}，导致下游永远吃默认档 512×512 ----
     describe('档位字段透传（白名单）', () => {
-        test('默认只发 prompt，不夹带档位字段（防误覆盖 h3web 默认档）', async () => {
+        test('默认只发 prompt，不夹带档位字段（防误覆盖 h3-video 默认档）', async () => {
             const r = await adapter.submit({ type: 'generate-video', prompt: '一只猫' });
             expect(r.echo).toEqual({ prompt: '一只猫' });
             expect(mock.getLastGenPayload()).toEqual({ prompt: '一只猫' });
@@ -145,7 +145,7 @@ describe('h3web adapter contract', () => {
         test('⚠️ 反证：白名单外的键（拼错的 size）不会静默透传 —— 否则会假成功回落 512×512', async () => {
             await adapter.submit({
                 type: 'generate-video', prompt: '竖屏',
-                size: [768, 1344],          // 拼错：h3web 认 width/height，不是 size
+                size: [768, 1344],          // 拼错：h3-video 认 width/height，不是 size
             });
             const p = mock.getLastGenPayload();
             expect(p.size).toBeUndefined();   // 没被透传 → 下游 build_args 不会假装收到 width
@@ -207,7 +207,7 @@ describe('h3web adapter contract', () => {
             expect(s[1].chain).toBe(true);
         });
 
-        test('⚠️ 反证：不传 opts.chain 时下游不带 chain 键 —— 沿用 h3web 默认 true，不偷偷改默认行为', async () => {
+        test('⚠️ 反证：不传 opts.chain 时下游不带 chain 键 —— 沿用 h3-video 默认 true，不偷偷改默认行为', async () => {
             await adapter.submitStoryboard(shots());
             const s = mock.getLastStoryboardPayload().shots;
             expect(s[0].chain).toBeUndefined();
@@ -248,7 +248,7 @@ describe('h3web adapter contract', () => {
     describe('reuse / core_reuse 互斥（h3gen 层限制，本 adapter 提前 fail-fast）', () => {
         // 2026-10-02 真跑坑：同时传 → h3gen 直接退出码 1，
         // 但 /api/gen 照样 200 返回 job_id，只有 job log / "{产物}.engine.log" 首行写着
-        // "h3: core reuse and denoiser reuse cannot be combined"。h3web.py 只各自校验取值
+        // "h3: core reuse and denoiser reuse cannot be combined"。h3-video.py 只各自校验取值
         // 枚举（reuse 1/2/3 → :1634-1638；core_reuse 1/4/6 → :1645-1650），组合放行走引擎。
         test('submit 同时给 reuse 与 core_reuse → 立即抛错，不发请求', async () => {
             await expect(adapter.submit({

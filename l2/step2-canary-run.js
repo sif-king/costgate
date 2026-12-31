@@ -19,7 +19,7 @@
 //   C 回退验证：per-call shadowMode:true → executor 0 调用、下游 0 请求（止损开关随时可用）。
 //
 // 下游替身按 routedAdapterId **分发**（不是一律打 chat mock）：
-//   h3web  → H3webAdapter.run()  打 mock-h3web：POST /api/gen + GET /api/status 真走 job 状态机
+//   h3-video  → H3VideoAdapter.run()  打 mock-h3-video：POST /api/gen + GET /api/status 真走 job 状态机
 //   其它   → L1AgentAdapter.invoke() 打 mock-l1：POST /v1/chat/completions
 //   注：codex/claude 真实 adapter 是两套实现，此处统一用 L1 chat 契约做替身，属**模拟**，
 //       验证的是「executor 接线 + 质量层 + 结果回传」，不是某个具体 adapter 的业务正确性。
@@ -45,7 +45,7 @@
 //
 // ⚠️ --real-local 是唯一会真调本地模型的一档（0 扣费，因为走本机 :11434）：不设三档端口 env →
 //    回退底座 tierBindings 默认端口；且**强制 LOCAL_ONLY**，否则 agnes/deepseek 会走 :18790 打到
-//    付费外网，与本脚本「0 扣费 · 0 外发」的隔离纪律冲突。codex/h3web 端口仍指 mock（不开口子）。
+//    付费外网，与本脚本「0 扣费 · 0 外发」的隔离纪律冲突。codex/h3-video 端口仍指 mock（不开口子）。
 
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +59,7 @@ const DEFAULT_INPUT = '做一个 jwt 认证';   // C1：fastapi-jwt 模板（cod
 
 // 批量语料（--corpus）：覆盖三条性质不同的路径，别只打最顺的那条
 //   C1 code+test（fastapi-jwt 模板，最干净）
-//   C3 video（单镜视频，走 h3web /api/gen 状态机）
+//   C3 video（单镜视频，走 h3-video /api/gen 状态机）
 //   C4 video-workflow（分镜→片段→compose，验证 2026-10-01 补齐的 compose owner）
 //   C9 code+test（另一条语料，验证不是 C1 的个例）
 const CORPUS = [
@@ -70,7 +70,7 @@ const CORPUS = [
 ];
 
 // mock 端口就绪等待：listen(0) 异步绑定，早读会拿到 null → String(null) 静默回退默认候选
-// （8731 真实 h3web！）。隔离纪律：宁可显式失败，也不能让演练误连真实下游。
+// （8731 真实 h3-video！）。隔离纪律：宁可显式失败，也不能让演练误连真实下游。
 async function waitPort(getter, timeoutMs = 3000) {
     const t0 = Date.now();
     for (;;) {
@@ -148,7 +148,7 @@ async function callOrchestrate(server, id, args) {
     const policy = resolveNoCandidatePolicy().strategy;
     console.log('=== L2 翻闸门 Step 2 · 单任务小流量真执行（受控 canary）===');
     console.log(`语料 ${tasks.length} 条（${tasks.map((t) => t.id).join(' / ')}）`);
-    console.log(`无候选策略 = ${policy}（底座默认）；下游 = ${useMock ? '内联 mock-l1 + mock-h3web（0 扣费 · 0 外发）' : '不起 mock（仅跑纯路由形态）'}\n`);
+    console.log(`无候选策略 = ${policy}（底座默认）；下游 = ${useMock ? '内联 mock-l1 + mock-h3-video（0 扣费 · 0 外发）' : '不起 mock（仅跑纯路由形态）'}\n`);
 
     const reg = new AgentRegistry();
     seedDefaultProfiles(reg);
@@ -167,32 +167,32 @@ async function callOrchestrate(server, id, args) {
 
     if (useMock) {
         const startMockL1 = require('./mock-l1.js');
-        const startMockH3web = require('./mock-h3web.js');
+        const startMockH3Video = require('./mock-h3-video.js');
         const { L1AgentAdapter } = require('./adapters/l1-agent-adapter.js');
-        const { H3webAdapter } = require('./adapters/h3web-adapter.js');
+        const { H3VideoAdapter } = require('./adapters/h3-video-adapter.js');
 
         mockL1 = startMockL1(0, { noChat: false, model: 'canary-model' });
         // 本地档替身：noAuth（真实 Ollama 本机开放、无 x-proxy-auth 概念）
         mockLocal = startMockL1(0, { noAuth: true, model: 'qwen3.8:27b-mlx' });
-        mockH3 = startMockH3web(0);
+        mockH3 = startMockH3Video(0);
         await new Promise((r) => setTimeout(r, 50));
 
         l1Adapter = new L1AgentAdapter({
             id: 'canary-codex', name: 'canary-codex-proxy', portCandidates: [], port: mockL1.getPort(),
             token: mockL1.token, capabilities: ['code', 'review', 'test'], chatPath: '/v1/chat/completions',
         });
-        h3Adapter = new H3webAdapter({
-            id: 'canary-h3web', portCandidates: [], port: mockH3.getPort(),
+        h3Adapter = new H3VideoAdapter({
+            id: 'canary-h3-video', portCandidates: [], port: mockH3.getPort(),
             capabilities: ['video', 'text2video', 'lipsync', 'image', 'compose'],
         });
 
         // 生产语义的 executor：(adapterId, subtask, ctx) → 按路由结果分发到对应真 adapter，打真 HTTP round-trip
         executor = async (adapterId, subtask) => {
             execCalls++;
-            if (adapterId === 'h3web') {
+            if (adapterId === 'h3-video') {
                 const r = await h3Adapter.run(
                     { type: subtask.type, prompt: subtask.prompt }, { pollMs: 30, maxTries: 10 });
-                return { marker: 'canary-real-http-h3web', adapterId, taskId: r.task_id, status: r.status };
+                return { marker: 'canary-real-http-h3-video', adapterId, taskId: r.task_id, status: r.status };
             }
             const t = await l1Adapter.invoke({ model: 'canary-model', messages: [{ role: 'user', content: subtask.prompt }] });
             return { marker: 'canary-real-http-l1', adapterId, content: t.result && t.result.content };
@@ -244,9 +244,9 @@ async function callOrchestrate(server, id, args) {
         if (withBind) {
             process.env.PROXY_EXECUTOR_BIND = '1';
             process.env.PROXY_CODEX_PORTS = String(await waitPort(() => mockL1.getPort()));
-            process.env.PROXY_H3WEB_PORTS = String(await waitPort(() => mockH3.getPort()));
+            process.env.PROXY_H3VIDEO_PORTS = String(await waitPort(() => mockH3.getPort()));
             process.env.PROXY_AUTH_TOKEN = mockL1.token;
-            process.env.PROXY_H3WEB_POLL_MS = '20';
+            process.env.PROXY_H3VIDEO_POLL_MS = '20';
             // 三档 text-tier（待办 6）：端口一并指到 mock —— agnes/deepseek → 代理档 mock，
             // qwen → 本地档 mock（--tier-local-only 时三档全指本地档，付费侧 0 调用）。
             if (withTierBind) {
@@ -255,7 +255,7 @@ async function callOrchestrate(server, id, args) {
                 if (realLocal) {
                     // 真跑：三档端口 env **刻意不设** → 回退底座 tierBindings 的默认端口
                     // （LOCAL_ONLY 下三档均取 large 档 = 本地 Ollama :11434 / qwen3.8:27b-mlx）。
-                    // codex / h3web 端口仍指 mock：本轮只验证三档落点，不给它们开口子。
+                    // codex / h3-video 端口仍指 mock：本轮只验证三档落点，不给它们开口子。
                 } else {
                     const localPort = String(await waitPort(() => mockLocal.getPort()));
                     const proxyPort = String(await waitPort(() => mockL1.getPort()));
@@ -291,9 +291,9 @@ async function callOrchestrate(server, id, args) {
             }
             delete process.env.PROXY_EXECUTOR_BIND;
             delete process.env.PROXY_CODEX_PORTS;
-            delete process.env.PROXY_H3WEB_PORTS;
+            delete process.env.PROXY_H3VIDEO_PORTS;
             delete process.env.PROXY_AUTH_TOKEN;
-            delete process.env.PROXY_H3WEB_POLL_MS;
+            delete process.env.PROXY_H3VIDEO_POLL_MS;
             delete process.env.PROXY_TIER_BIND;
             delete process.env.PROXY_TIER_LOCAL_ONLY;
             delete process.env.PROXY_AGNES_PORTS;
@@ -343,7 +343,7 @@ async function callOrchestrate(server, id, args) {
         L.push('');
         L.push('> 生成：`node l2/step2-canary-run.js --corpus`（Step 2 受控真执行，可重跑）。');
         L.push(`> 语料：${allResults.length} 条（${allResults.map((g) => g.corpus.id).join(' / ')}）；无候选策略：\`${policy}\``);
-        L.push(`> 下游：${useMock ? '内联 mock-l1 + mock-h3web（0 扣费 · 0 外发，按 routedAdapterId 分发）' : '未起 mock'}`);
+        L.push(`> 下游：${useMock ? '内联 mock-l1 + mock-h3-video（0 扣费 · 0 外发，按 routedAdapterId 分发）' : '未起 mock'}`);
         L.push('> 门控：per-call `quality:true` + `qualityThrow:true`（硬拒档），`realGate=1`；不动任何全局默认值。');
         if (withBind) {
             L.push(`> D 场景绑定：\`PROXY_EXECUTOR_BIND=1\`${withTierBind
@@ -380,7 +380,7 @@ async function callOrchestrate(server, id, args) {
         L.push('');
         L.push('## 四、这场 canary 说明了什么（诚实版）');
         L.push('');
-        L.push('1. **A 证明链路通**：executor 真被调用、下游真收到 HTTP（h3web 走 /api/gen + /api/status 状态机、');
+        L.push('1. **A 证明链路通**：executor 真被调用、下游真收到 HTTP（h3-video 走 /api/gen + /api/status 状态机、');
         L.push('   L1 走 chat）、真值经 report 回传、2.2/2.3 在热路径真生效；`qualityThrow:true` 的硬拒档未误伤。');
         L.push('2. **D 是生产接线形态**（2026-10-01 新增，runbook §4.4 欠账兑现）：走的是 `l2/executor-bind.js`');
         L.push('   的**真实绑定代码**——按 routedAdapterId 分发到真 adapter，只是把端口 env 指到内联 mock，');

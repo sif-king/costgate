@@ -1,5 +1,5 @@
-# costgate 轻档镜像 · MVP（第一笔钱 · h3web 镜像形态）
-# 性质：容器内 manager 调度层 + L2 h3web 适配器 + 判据探针。
+# costgate 轻档镜像 · MVP（第一笔钱 · h3-video 镜像形态）
+# 性质：容器内 manager 调度层 + L2 h3-video 适配器 + 判据探针。
 #       不含 h3 重引擎（百 GB 权重走「重量档」单独出）；接用户本地 Ollama（host.docker.internal:11434）。
 #
 # 🔴 代理依赖从 builder 拿（2026-11-16 修）：本文件原先 `COPY cursor-proxy/dist`，
@@ -65,20 +65,20 @@ COPY --from=cursor-builder /build/node_modules ./cursor-proxy/node_modules
 # packs：forward.js require ../../packs/sandbox-egress；其 index.js require ../../multi-proxy-manager/lib/redact
 COPY packs/ ./packs/
 
-# 轻档：L2 h3web 适配器（零依赖 node http/net）+ 判据探针
+# 轻档：L2 h3-video 适配器（零依赖 node http/net）+ 判据探针
 COPY l2/ ./l2/
-COPY scripts/h3web-roundtrip-probe.js ./scripts/h3web-roundtrip-probe.js
+COPY scripts/h3-video-roundtrip-probe.js ./scripts/h3-video-roundtrip-probe.js
 
 ENV PORT=18792
 
-# 轻档默认门控：开 L2 skill host（h3web 本地能力路由）；本地 Ollama 由 compose host.docker.internal:11434 接入。
+# 轻档默认门控：开 L2 skill host（h3-video 本地能力路由）；本地 Ollama 由 compose host.docker.internal:11434 接入。
 # BIND_HOST=0.0.0.0：manager 默认 bind 127.0.0.1（容器内回环，host 连不上）；Docker 部署设 0.0.0.0 让 host 可达。
 # ⚠️ 对外售卖须配 MANAGER_PASSWORD + 防火墙/反代访问控制（启动 [security] 会提示）。
 # MANAGER_PASSWORD 由部署 `docker run -e MANAGER_PASSWORD=xxx` 传入（默认空 = 首跑 JWT 自动生成、管理台 open）；对外售卖必传。
 ENV BIND_HOST=0.0.0.0 \
     PROXY_L2_SKILL=1 \
     PROXY_L2_SKILLHOSTS=1 \
-    PROXY_H3WEB_PORTS=8731
+    PROXY_H3VIDEO_PORTS=8731
 
 EXPOSE 18792
 

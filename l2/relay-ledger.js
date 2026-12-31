@@ -19,7 +19,7 @@
 //   - 门控 PROXY_L2_RELAY_LEDGER 默认关 = 全 no-op（Orchestrator 不注入即零行为变更）；
 //   - 零依赖（仅 node 内置）；纯函数优先（extractUsage / summarize 可单测）；
 //   - 仅内存环形缓冲，默认不落盘（落盘形态留二期，与 savings-gateway 一期同纪律）；
-//   - 诚实优先：拿不到 usage 的跳（shadow / h3web 任务队列 / 发现调用 / 自定义 executor）
+//   - 诚实优先：拿不到 usage 的跳（shadow / h3-video 任务队列 / 发现调用 / 自定义 executor）
 //     **照实记 usageFound=false**，绝不填 0 冒充「没花 token」——账本里少一个数可以，
 //     多一个假数不行（同 savings-gateway C0-3「假成本数字」纪律）。
 //

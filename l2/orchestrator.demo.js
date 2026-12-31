@@ -5,7 +5,7 @@
 'use strict';
 
 // orchestrator.demo.js — L2 P2 编排引擎真跑验证。
-// 验证 5 用例（含 h3web 视频工作流）+ 条件分支 + 容错重试/降级 + 协作历史 + 非侵入落盘。
+// 验证 5 用例（含 h3-video 视频工作流）+ 条件分支 + 容错重试/降级 + 协作历史 + 非侵入落盘。
 // 全程零副作用：默认 shadow（不执行真实 adapter），历史落盘写 os.tmpdir()，绝不写 home/agent 文件。
 const assert = require('assert');
 const os = require('os');
@@ -63,7 +63,7 @@ function countingExecutor() {
         ok('UC3: 条件 true 的 branch-a 执行', out.results['branch-a'].status === 'done');
      }
 
-    // 用例 4：h3web 视频工作流（非 shadow，用 mock executor 代替真 adapter，验证调度 + 聚合）
+    // 用例 4：h3-video 视频工作流（非 shadow，用 mock executor 代替真 adapter，验证调度 + 聚合）
     {
         const { calls, execute } = countingExecutor();
         const o = new Orchestrator({ shadowMode: false, executor: execute });

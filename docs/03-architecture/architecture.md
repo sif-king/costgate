@@ -58,7 +58,7 @@ proxy-rebuild 已从「多模型代理管理工具」（L1）升级为 **Agent �
 | 模块 | 落地状态 | 证据 |
 |------|----------|------|
 | 插件运行时 `plugin-runtime.js` | ✅ P0 | 状态机 + 热插拔 + 能力聚合，demo 14 checks |
-| Agent Adapter 协议 | ✅ P0 | 4 契约 + 4 样例（h3web 6 / AIGC 10 / L1chat 25） |
+| Agent Adapter 协议 | ✅ P0 | 4 契约 + 4 样例（h3-video 6 / AIGC 10 / L1chat 25） |
 | Agent Registry `agent-registry.js` | ✅ P0 | demo 18 checks + 接 manager HTTP API（12/12 + :18792 真跑 200/401） |
 | 记忆服务 `memory-merge.js` | ✅ P1.1a 内核 | 公共+个性合并 + 注入缝，demo 11 / jest 14；生产接线 P1.1b 列后续（YAGNI） |
 | 技能服务 `skill-service.js` | ✅ P1.1b 内核 | Skill CRUD + 版本 + 市场，demo 13 / jest 13；生产接线列后续 |
@@ -96,7 +96,7 @@ L2 区别于 CC-Switch / codex++ 的本质：**不锁定主流 agent，任何能
 | 任务接收 | `POST /adapter/tasks` | HTTP / MCP / 文件队列 | 至少支持一种；本地 Web 服务用 HTTP |
 | 结果回传 | `GET /adapter/tasks/:id` | HTTP / MCP / 文件 | 含 `state / result / error?` |
 
-**协议分层**：主流 agent（Codex/Cursor）→ MCP（零改造）；本地 Web 服务（h3web/AIGC）→ HTTP；通用兜底 → 文件队列（`~/.agent-queue/<agent>/<task_id>.json`）。
+**协议分层**：主流 agent（Codex/Cursor）→ MCP（零改造）；本地 Web 服务（h3-video/AIGC）→ HTTP；通用兜底 → 文件队列（`~/.agent-queue/<agent>/<task_id>.json`）。
 
 ---
 

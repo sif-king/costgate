@@ -23,7 +23,7 @@ const newEngine = (reg, extra = {}) =>
 
 const mkReg = () => {
    const r = new AgentRegistry();
-    r.create({ id: 'h3web', name: 'H3', type: 'custom', adapterId: 'h3web', capabilityTags: ['video', 'text2video', 'image'] });
+    r.create({ id: 'h3-video', name: 'H3', type: 'custom', adapterId: 'h3-video', capabilityTags: ['video', 'text2video', 'image'] });
     r.create({ id: 'codex', name: 'CX', type: 'codex', adapterId: 'codex', capabilityTags: ['code', 'review'] });
     return r;
 };
@@ -34,7 +34,7 @@ const mkReg = () => {
     const engine = newEngine(mkReg(), { shadowMode: false });
     const dec = engine.route({ id: 't1', type: 'video', prompt: 'cat' });
     const exec = await engine._execute(dec.chosen.adapterId, { type: 'video' });
-    ok('UC1: 默认 _execute 保持 stub status queued', exec.status === 'queued' && exec.adapterId === 'h3web');
+    ok('UC1: 默认 _execute 保持 stub status queued', exec.status === 'queued' && exec.adapterId === 'h3-video');
 }
 
       // ---- 用例 2：构造器注入 executor 后 _execute 真跑（直接调用，绕开 route() 内部的 executor 调用避免计数污染）----
@@ -43,7 +43,7 @@ const mkReg = () => {
       const engine = newEngine(mkReg(), {
        executor: async (adapterId, task) => { called++; return { ok: true, adapter: adapterId }; },
       });
-      const exec = await engine._execute('h3web', { id: 't2', type: 'video', prompt: 'cat' });
+      const exec = await engine._execute('h3-video', { id: 't2', type: 'video', prompt: 'cat' });
       ok('UC2: 注入 executor 后 _execute 真跑 status done', exec.status === 'done' && exec.value && exec.value.ok === true);
       ok('UC2: executor 真被调用 1 次（直接调用 _execute，不经过 route()）', called === 1);
       }
@@ -93,7 +93,7 @@ const mkReg = () => {
       };
     const out = await engine.runDag(dag);
     ok('UC5: 非 shadow 真执行全 done', Object.values(out.results).every((r) => r.status === 'done'));
-    ok('UC5: 子任务 value 经路由选中 adapter（h3web 接 video）', out.results.gen.value.value.includes('h3web') && out.results.gen.value.via === 'route-engine');
+    ok('UC5: 子任务 value 经路由选中 adapter（h3-video 接 video）', out.results.gen.value.value.includes('h3-video') && out.results.gen.value.via === 'route-engine');
     ok('UC5: type=code 路由到 codex', out.results.review.value.value.includes('codex'));
     ok('UC5: executor 真被调用 2 次', executed.length === 2);
 }

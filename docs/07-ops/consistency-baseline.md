@@ -44,7 +44,7 @@ This file is part of the costgate project.
 
 | 声明位置 | 声明值 | 代码事实 | 一致？ |
 |----------|--------|----------|--------|
-| README 第三节 | 5 个适配器（l1-agent / h3web / aigc / claude / memory-align） | `ls l2/adapters/*.js` = 5 个 | ✅（2026-10-15 补齐，缺口 #14 闭环） |
+| README 第三节 | 5 个适配器（l1-agent / h3-video / aigc / claude / memory-align） | `ls l2/adapters/*.js` = 5 个 | ✅（2026-10-15 补齐，缺口 #14 闭环） |
 | 本文件 / 00-codebase-map | 5 个 | ✅ | ✅ |
 
 ## 四、已知限制（对外版本）

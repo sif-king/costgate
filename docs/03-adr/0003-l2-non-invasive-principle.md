@@ -34,7 +34,7 @@ adapter 可热插拔、内核零侵入。如果内核侵入 agent 文件或全�
 |------|------|------|----------|
 | 1 | 不写 agent 文件 | adapter 对下游 agent 只读，绝不写 `~/.codex`、cursor 配置文件等 | `grep -rn 'writeFile\|~/.codex\|~/.claude' l2/` |
 | 2 | 不注入全局 env | 不执行 `launchctl setenv` / `export *` 到全局；如需 env 走 plist | `grep -n 'launchctl\|setenv' *.sh` |
-| 3 | 不写死端口 | h3web adapter 端口动态探测 8731/8732，不硬编码 | `grep -rn '8731\|8732' l2/` 只含 portCandidates 声明处 |
+| 3 | 不写死端口 | h3-video adapter 端口动态探测 8731/8732，不硬编码 | `grep -rn '8731\|8732' l2/` 只含 portCandidates 声明处 |
 | 4 | 门控默认关 / shadow 默认开 | 新增能力必须 `gate: closed` 或 `shadow: true`，不改变现有行为 | `grep -rn 'gate\|shadow' l2/` 查看门控声明 |
 
 ## 备选方案

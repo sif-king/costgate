@@ -21,7 +21,7 @@ This file is part of the costgate project.
 |------|------|------|------|
 | 代理模块 | 7 (codex/claude/opencode/generic-openai/hermes/cursor/manager) + dsh（槽位） | ✅ 全绿 | ✅ 上线 |
 | L2 核心模块 | 41 模块文件 + 11 子目录（另增量 savings-gateway / http-retry / relay-ledger / context-fold / floor-feed 等） | **51 demo 全 PASS**（2026-10-14 `run-demos.js` 实跑）| ✅ 完成 |
-| L2 adapter | 5 (l1-agent/claude/h3web/aigc/memory-align) | demo 全 PASS | ✅ 完成 |
+| L2 adapter | 5 (l1-agent/claude/h3-video/aigc/memory-align) | demo 全 PASS | ✅ 完成 |
 | 跨平台安装 | macOS(launchd) / Linux(systemd --user) / Windows(PowerShell) + `tools/verify/` 真机验证包 | verify.sh 本机跑通 | ✅ 上线 |
 | DSH 接入 | dsh-proxy（18797 槽位，OpenAI 兼容） | ✅ 20/20（node:test，2026-10-15 实跑） | ✅ 上线 |
 
@@ -108,7 +108,7 @@ This file is part of the costgate project.
 
 | Adapter | 路径 | 测试 | 描述 |
 |---------|------|------|------|
-| h3web | `l2/adapters/h3web-adapter.js` | 6/6 demo PASS | 本地 H3 文生视频 HTTP 适配器 |
+| h3-video | `l2/adapters/h3-video-adapter.js` | 6/6 demo PASS | 本地 H3 文生视频 HTTP 适配器 |
 | aigc | `l2/adapters/aigc-adapter.js` | 10/10 demo PASS | AIGC 生图/生视频适配器 |
 | l1-agent | `l2/adapters/l1-agent-adapter.js` | 25/25 demo PASS | L1 chat 型 adapter（Codex / Hermes）；chat 出网已接 `http-retry` 退避重试 |
 | 协议规范 | `l2/adapter-protocol.md` | 有样例 | 开放 HTTP/MCP 协议（可热插拔）|

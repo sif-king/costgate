@@ -74,7 +74,7 @@ function applyQuality(orch, on, shouldThrow) {
 
 // executor 接线（2026-10-01，runbook §4.4）：PROXY_EXECUTOR_BIND=1（默认 0）才把真实 adapter 绑上来。
 // 与 MCP 入口（routes/mcp.js）同一开关、同一绑定表，两入口不分裂。
-// ⚠️ 开了 = 真触下游（真 HTTP 到 codex-proxy / h3web / claude），会真花钱、真外发数据。
+// ⚠️ 开了 = 真触下游（真 HTTP 到 codex-proxy / h3-video / claude），会真花钱、真外发数据。
 let _executorBind = null;
 function getExecutorBind() {
   if (_executorBind === null) {

@@ -209,7 +209,7 @@ costgate 是**本地 AI 编码工具的网关 + 中台**：把 Codex / Claude / 
 | `/api/skill-service` | API/CLI（面板技能页走 `/api/skill-hosts`） |
 | `/api/memory-merge` | API/CLI |
 | `/api/mcp` | MCP 客户端直连 JSON-RPC |
-| `/api/h3web` | 本地服务检测/提醒 |
+| `/api/h3-video` | 本地服务检测/提醒 |
 | `/api/im-inbound` | IM 平台回调 |
 
 **守卫**：`scripts/check-panel-coherence.sh`（已接 `preflight.sh` 第 3b 步）。新增挂载路由若面板零引用又没标注，preflight 直接红。页面清单双向比对：`PAGE_REGISTRY` 22 条与 `public/**/*.html` 必须一一对应。

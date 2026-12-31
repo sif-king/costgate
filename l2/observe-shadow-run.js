@@ -54,7 +54,7 @@ const CORPUS = [
     { id: 'C3', input: '生成一段 60 秒的 3D 皮克斯风格 AI 短剧视频' },
     { id: 'C4', input: '做一个产品宣传短片：先出分镜，再生成片段，最后合成加音频' },
     { id: 'C5', input: '给 multi-proxy 的 route-engine 加熔断降级开关' },
-    { id: 'C6', input: '把 h3web 的分镜故事板改成支持拖拽排序，并出一份设计文档' },
+    { id: 'C6', input: '把 h3-video 的分镜故事板改成支持拖拽排序，并出一份设计文档' },
     { id: 'C7', input: '优化 l2 编排内核的 prompt cache 命中率并做压测' },
     { id: 'C8', input: '审核平台黄金集标注指南 v1 起草，附 10 篇示例标注' },
     { id: 'C9', input: '用 fastapi 搭一个带认证的评论服务，写测试' },

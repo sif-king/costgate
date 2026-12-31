@@ -49,7 +49,7 @@ This file is part of the costgate project.
 |---|---|---|
 | ① 不写 agent 文件 | registry/memory/skill 全写中枢自己的存储 | `agent-registry.js:8` 注释；`newFileStorage(dir)` 绝不默认写 home |
 | ② 不注入全局 env | 代理自身 plist 内 `NO_PROXY=127.0.0.1,localhost,::1`（白名单，非通配） | `agent-proxy-switch` 铁律②；AGENTS.md §2 NO_PROXY 铁律 |
-| ③ 不写死端口 | h3web adapter 动态探测 8731/8732 | 记忆 §"H3Web 端口漂移"；adapter 动态探测 |
+| ③ 不写死端口 | h3-video adapter 动态探测 8731/8732 | 记忆 §"H3Video 端口漂移"；adapter 动态探测 |
 | ④ 门控默认关 / shadow 默认开 | 新增能力不改变现有行为，观察后上线 | `PROXY_*` 系列门控（orchestration/alert/health/skill/memory/mcp 全默认关）；`route-engine.js:22` shadowMode 默认 true |
 
 > ③ 不写死端口 / ④ 门控默认关 两条，是"非侵入"延伸到**行为层**：即便中枢接线了某能力，**默认零副作用、不改现有行为**，用户开了才生效。

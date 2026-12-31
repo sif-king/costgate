@@ -19,7 +19,7 @@ const { PluginRuntime } = require('../../../l2/plugin-runtime');
 // 故修 fixture 而不是放宽断言；无候选语义本身由 no-candidate-policy.demo.js + pilot 场景 E 专测。
 function newServer(gate = '1') {
     const reg = new AgentRegistry();
-    reg.create({ id: 'h3web',  name: 'H3Web',  type: 'custom', adapterId: 'h3web',
+    reg.create({ id: 'h3-video',  name: 'H3Video',  type: 'custom', adapterId: 'h3-video',
                  capabilityTags: ['video', 'text2video', 'image', 'compose'], description: '本地视频引擎' });
     reg.create({ id: 'codex',  name: 'Codex',  type: 'codex',  adapterId: 'codex',
                  capabilityTags: ['code', 'review', 'test'],     description: '代码 agent' });
@@ -71,7 +71,7 @@ describe('McpServer · JSON-RPC 2.0 over stdio', () => {
             const tools = r.result.tools;
             expect(Array.isArray(tools)).toBe(true);
             expect(tools.some(t => t.name === 'routeTask')).toBe(true);
-            expect(tools.some(t => t.name === 'h3web')).toBe(true);
+            expect(tools.some(t => t.name === 'h3-video')).toBe(true);
             expect(tools.some(t => t.name === 'codex')).toBe(true);
             for (const t of tools) {
                 expect(typeof t.name).toBe('string');
@@ -372,7 +372,7 @@ describe('McpServer · JSON-RPC 2.0 over stdio', () => {
            expect(r.jsonrpc).toBe('2.0');
            expect(Array.isArray(r.result.resources)).toBe(true);
            const uris = r.result.resources.map((x) => x.uri);
-           expect(uris).toContain('l2://agent/h3web');
+           expect(uris).toContain('l2://agent/h3-video');
            expect(uris).toContain('l2://agent/codex');
            for (const x of r.result.resources) {
                expect(x.uri).toMatch(/^l2:\/\/agent\//);
@@ -387,12 +387,12 @@ describe('McpServer · JSON-RPC 2.0 over stdio', () => {
            s.registry.create({ id: 'codex-secret', name: 'CodexSec', type: 'codex', adapterId: 'codex-secret',
                                capabilityTags: ['code'], description: '测脱敏', token: 'sk-SECRET' });
            const r = s.handleMessage({ jsonrpc: '2.0', id: 81, method: 'resources/read',
-                                      params: { uri: 'l2://agent/h3web' } });
-           expect(r.result.uri).toBe('l2://agent/h3web');
+                                      params: { uri: 'l2://agent/h3-video' } });
+           expect(r.result.uri).toBe('l2://agent/h3-video');
            expect(r.result.mimeType).toBe('application/json');
            expect(Array.isArray(r.result.contents)).toBe(true);
            const view = JSON.parse(r.result.contents[0].text);
-           expect(view.id).toBe('h3web');
+           expect(view.id).toBe('h3-video');
 
            // 带 token 的 agent → read 视图里 token 被脱敏，绝不回传明文
            const r2 = s.handleMessage({ jsonrpc: '2.0', id: 82, method: 'resources/read',

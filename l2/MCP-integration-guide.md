@@ -46,7 +46,7 @@ PROXY_L2_MCP=1 PROXY_ADAPTER_REAL=1 node l2/mcp-server.js
 ```
 
 - 入口：`l2/mcp-server.js` 底部 `require.main === module`（`startStdioAsync()`，drain-on-EOF，丢响应保护）。
-- seed：默认 seed 本地 adapter（h3web/codex）+ 三档 text-tier profile（agnes=small / deepseek=medium / qwen=large），
+- seed：默认 seed 本地 adapter（h3-video/codex）+ 三档 text-tier profile（agnes=small / deepseek=medium / qwen=large），
   与 manager 接线共用 `l2/mcp-default-seed.js` 单一来源。
 - 客户端侧把 multi-proxy 当作一个 MCP server，填到客户端的 MCP server 配置（stdio 形式，`command: node` + `args: [绝对路径 l2/mcp-server.js]` +
   `env: PROXY_L2_MCP=1`），即可消费。各客户端 UI 配置形式见其自身文档；本指南不臆造具体 UI 步骤。

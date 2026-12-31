@@ -191,7 +191,7 @@ function startMockAnthropic(port, opts = {}) {
 
     // ⑩ 接入 Agent Registry：能力 + byCapability 路由
       //    type 用 'custom'（AGENT_TYPES 封闭白名单 = codex/hermes/cursor/custom，含 claude 需改 core，
-      //    违反 0 副作用）；语义区分靠 id/adapterId='claude'，与 h3web/aigc/三档 tier 同款惯例。
+      //    违反 0 副作用）；语义区分靠 id/adapterId='claude'，与 h3-video/aigc/三档 tier 同款惯例。
     const reg = new AgentRegistry();
     reg.create({ id: 'codex', name: 'Codex', type: 'codex', capabilityTags: ['code', 'review'], version: '1.0.0' });
     reg.create({ id: 'claude', name: 'Claude', type: 'custom', adapterId: 'claude', capabilityTags: ['code', 'writing'], version: '1.0.0' });

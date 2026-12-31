@@ -58,7 +58,7 @@ This file is part of the costgate project.
 | **claude-code-bridge/** | **订阅型 provider 的第二个候选实例——是脚手架不是成品**：只为验证「订阅型 provider」抽象可复用；`workbuddy-shim` 才是参考实现。**别当可运行服务对待** | `README.md`, `template-bridge.js` |
 | **alignment/** | agent 间配置对齐映射（hermes ↔ workbuddy 双向 JSON）+ 历史 `.bak`。改任一侧配置前先查这里有没有对应项 | `hermes-to-workbuddy.json`, `workbuddy-to-hermes.json` |
 | l2/ | L2 编排内核：52 个模块文件 + 10 个子目录（模块口径：**仅 `l2/` 根目录的 `.js`、不含 `*.demo.js`**；若含子目录全量非 demo 则为 81。⚠️ 勿与 `docs/01-feature-matrix.md` 的「L2 **51 demo**」混淆——那是 demo 数，含子目录） | 见下方「l2 内核分组」 |
-| l2/adapters/ | 5 个非侵入适配器 | `l1-agent-adapter.js`, `claude-adapter.js`, `h3web-adapter.js`, `aigc-adapter.js`, `memory-align-adapter.js` |
+| l2/adapters/ | 5 个非侵入适配器 | `l1-agent-adapter.js`, `claude-adapter.js`, `h3-video-adapter.js`, `aigc-adapter.js`, `memory-align-adapter.js` |
 | packs/ | agent 能力包（curator / dev-workflow 等） | `packs/curator/`, `packs/dev-workflow/` |
 | tools/verify/ | 跨平台真机验证包（Linux/macOS/Windows） | `verify.sh`, `verify.ps1`, `README.md` |
 | tools/ | 运维工具（update-check、push-gate 等） | `tools/update-check.js`, `scripts/push-gate-check.sh` |
@@ -124,7 +124,7 @@ multi-proxy-manager/
 │   ├── sessions.js        # 任务级 Session / 续跑
 │   ├── im-inbound.js      # IM 入站（门控默认关）
 │   ├── knowledge-base.js / memory-merge.js / skill-service.js / skill-hosts.js
-│   ├── floor.js / budget.js / cost-report.js / mcp.js / h3web-guard.js / side-effect-guard.js
+│   ├── floor.js / budget.js / cost-report.js / mcp.js / h3-video-guard.js / side-effect-guard.js
 │   └── ...
 ├── public/                # Web 面板（dashboard/logs/proxy-config/sessions/login）
 └── tests/                 # jest，1458/1458（94 suites，2026-10-14 实测）
@@ -189,7 +189,7 @@ l2/
 │   └── prompt-cache.js / token-policy.js / context-fold.js / floor-feed.js
 ├── 运行态
 │   ├── run-history/ / l2-bootstrap.js / model-catalog-emitter.js
-│   └── mock-l1.js / mock-h3web.js / mock-aigc.js（测试替身，非产品代码）
+│   └── mock-l1.js / mock-h3-video.js / mock-aigc.js（测试替身，非产品代码）
 ├── adapters/               # 5 个非侵入适配器（见目录总览）
 ├── python-middleware/      # Python 中间件
 └── tests/ / specs/         # 单测 + 规格

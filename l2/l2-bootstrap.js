@@ -29,7 +29,7 @@
 
 const { PluginRuntime } = require('./plugin-runtime.js');
 const { AigcAdapter } = require('./adapters/aigc-adapter.js');
-const { H3webAdapter } = require('./adapters/h3web-adapter.js');
+const { H3VideoAdapter } = require('./adapters/h3-video-adapter.js');
 const { L1AgentAdapter } = require('./adapters/l1-agent-adapter.js');
 const { MemoryAlignAdapter } = require('./adapters/memory-align-adapter.js');
 
@@ -62,7 +62,7 @@ function wrapAdapterInstance(adapter, opts = {}) {
 // 默认 3 个 L2 adapter（与 l2/adapters/ 同构，门控恒开，无条件注册）。
 const DEFAULT_ADAPTERS = [
    { name: 'aigc', Adapter: AigcAdapter },
-   { name: 'h3web', Adapter: H3webAdapter },
+   { name: 'h3-video', Adapter: H3VideoAdapter },
    { name: 'l1-agent', Adapter: L1AgentAdapter },
    // D1 记忆对齐（方案 A）：门控注册（gate 默认关），守「门控默认关 / 零回归」。
    // 只有 PROXY_L2_MCP=true 时才注册进 plugin runtime；默认（env 不存在）跳过，DEFAULT 恒 3 项。

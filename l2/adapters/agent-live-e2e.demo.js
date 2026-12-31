@@ -126,10 +126,10 @@ function startMockAnthropic(port) {
     ok('注册表含三 agent(codex+hermes+claude)',
        ['codex', 'hermes', 'claude'].every((id) => reg.list().some((p) => p.id === id)));
 
-    // 用一个 DAG：code→codex，video→h3web（两者唯一 owner，路由确定性，避免 3 个 writing 都 tie 给 claude 的假象）
+    // 用一个 DAG：code→codex，video→h3-video（两者唯一 owner，路由确定性，避免 3 个 writing 都 tie 给 claude 的假象）
     const dag = {
         template: 'three-agent-live-e2e',
-        input: 'R1 live E2E: code 交 codex, video 交 h3web',
+        input: 'R1 live E2E: code 交 codex, video 交 h3-video',
         subtasks: [
             { id: 'code-node', type: 'code', complexity: 'low', prompt: 'x', deps: [] },
             { id: 'video-node', type: 'video', complexity: 'low', prompt: 'x', deps: ['code-node'] },
@@ -172,7 +172,7 @@ function startMockAnthropic(port) {
        p.report && p.report.subtasks.every((s) => s.status === 'done' && s.value && s.value.status === 'executed' && s.value.routedAdapterId));
     ok('gate 开+executor → executor 真被调用 2 次(DAG 2 子任务)', calls === 2);
     ok('gate 开+executor → code 子任务路由到 codex(真实 adapterId 回传)', seen['code-node'] === 'codex');
-    ok('gate 开+executor → video 子任务路由到 h3web(唯一 owner)', seen['video-node'] === 'h3web');
+    ok('gate 开+executor → video 子任务路由到 h3-video(唯一 owner)', seen['video-node'] === 'h3-video');
     ok('代理→网关→中台→执行→回结果：真值经 report 回传', p.report.subtasks.some((s) => s.value && s.value.value && s.value.value.marker === 'real-exec'));
    }
 

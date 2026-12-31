@@ -4,37 +4,37 @@
 
 'use strict';
 
-// h3web round-trip probe —— 验证 L2 executor 的 h3web adapter 能真对接本地 h3web 服务。
+// h3-video round-trip probe —— 验证 L2 executor 的 h3-video adapter 能真对接本地 h3-video 服务。
 //
-// 背景：L2 executor 的 h3web 接线已完整实现且已测（见 l2/executor-bind.js:95-110 的
-// BINDING_DEFS + l2/adapters/h3web-adapter.js 真实 adapter + l2/mock-h3web.js 替身 +
-// h3web-adapter.demo.js / h3web-port-discovery.demo.js）。当前仅门控关
+// 背景：L2 executor 的 h3-video 接线已完整实现且已测（见 l2/executor-bind.js:95-110 的
+// BINDING_DEFS + l2/adapters/h3-video-adapter.js 真实 adapter + l2/mock-h3-video.js 替身 +
+// h3-video-adapter.demo.js / h3-video-port-discovery.demo.js）。当前仅门控关
 // （PROXY_EXECUTOR_BIND 默认 0），从未对真 :8731 跑过 round-trip（因为服务没起）。
 //
-// 本脚本是「维护者侧前置达成后的验证工具」：起真 h3web :8731 后，用它确认 adapter
+// 本脚本是「维护者侧前置达成后的验证工具」：起真 h3-video :8731 后，用它确认 adapter
 // 真能把 task 透传到下游、job 状态机真能轮询到终态。
 //
 // 用法：
-//   node scripts/h3web-roundtrip-probe.js                 # health 模式（默认）：仅探活 + 端点契约嗅探，秒级、零副作用
-//   node scripts/h3web-roundtrip-probe.js --precheck      # 跑 --gen 前的资源/服务自检（秒级，判 GO/NO-GO）
-//   node scripts/h3web-roundtrip-probe.js --start         # 探测不到服务时拉起（CLI 显式授权，等价门控开）
-//   node scripts/h3web-roundtrip-probe.js --gen           # gen 模式：真提交一个最小 job 并轮询到终态（耗时，竖屏成片约 15min）
-//   PROXY_H3WEB_PORTS=8731,8732 node scripts/h3web-roundtrip-probe.js
-//   PROBE_POLL_MS=5000 PROBE_MAX_TRIES=200 node scripts/h3web-roundtrip-probe.js --gen
+//   node scripts/h3-video-roundtrip-probe.js                 # health 模式（默认）：仅探活 + 端点契约嗅探，秒级、零副作用
+//   node scripts/h3-video-roundtrip-probe.js --precheck      # 跑 --gen 前的资源/服务自检（秒级，判 GO/NO-GO）
+//   node scripts/h3-video-roundtrip-probe.js --start         # 探测不到服务时拉起（CLI 显式授权，等价门控开）
+//   node scripts/h3-video-roundtrip-probe.js --gen           # gen 模式：真提交一个最小 job 并轮询到终态（耗时，竖屏成片约 15min）
+//   PROXY_H3VIDEO_PORTS=8731,8732 node scripts/h3-video-roundtrip-probe.js
+//   PROBE_POLL_MS=5000 PROBE_MAX_TRIES=200 node scripts/h3-video-roundtrip-probe.js --gen
 //
-// 退出码：0=成功 2=未探测到 h3web（请先起服务） 1=其它错误
+// 退出码：0=成功 2=未探测到 h3-video（请先起服务） 1=其它错误
 
 const http = require('http');
 const { execSync } = require('child_process');
 
-const PORTS = (process.env.PROXY_H3WEB_PORTS || '8731,8732')
+const PORTS = (process.env.PROXY_H3VIDEO_PORTS || '8731,8732')
   .split(',')
   .map((s) => parseInt(s.trim(), 10))
   .filter(Boolean);
 
 const GEN = process.argv.includes('--gen');
 // --start：探测不到服务时自动拉起（CLI 显式授权，等价于门控开）。
-// 复用 manager 的 h3web-guard 内核，避免「两份启动逻辑」漂移。
+// 复用 manager 的 h3-video-guard 内核，避免「两份启动逻辑」漂移。
 const START = process.argv.includes('--start');
 const POLL_MS = Number(process.env.PROBE_POLL_MS || 3000);
 const MAX_TRIES = Number(process.env.PROBE_MAX_TRIES || 200);
@@ -74,7 +74,7 @@ async function probePort(cands) {
   for (const p of cands) {
     try {
       const r = await req(HOST, p, '/');
-      if (r.status) return p; // 根路径 200 = h3web 活着（真实 h3web 根返 SPA HTML，非 JSON 也算活）
+      if (r.status) return p; // 根路径 200 = h3-video 活着（真实 h3-video 根返 SPA HTML，非 JSON 也算活）
     } catch {
       /* 连不上，试下一个 */
     }
@@ -159,7 +159,7 @@ async function runPrecheck() {
   console.log(`[precheck] 可用内存(free页): ${mem === null ? '未知' : mem.toFixed(1) + ' GB'}  (门槛 ≥${minGb}GB)  ${memOk ? '✅' : '❌'}`);
   console.log(`[precheck] swap 使用率    : ${swap === null ? '未知' : swap.toFixed(0) + '%'}  (${swapEnforce ? `门槛 <${maxSwap}%` : '48GB 机型常态，本次不阻断'})  ${swapOk ? '✅' : '❌'}`);
   console.log(`[precheck] Ollama 已载模型: ${oll === null ? '未知(CLI 不可用)' : oll}`);
-  console.log(`[precheck] h3web :${PORTS.join('/')}   : ${port ? 'up ✅' : 'down ❌'}`);
+  console.log(`[precheck] h3-video :${PORTS.join('/')}   : ${port ? 'up ✅' : 'down ❌'}`);
   console.log(`[precheck] 8799 常驻网关  : ${gw ? 'up ✅（无需冷启动）' : 'down（将走 own 自起，冷启动 50–60s）'}`);
 
   const go = memOk && swapOk && !!port;
@@ -167,7 +167,7 @@ async function runPrecheck() {
   if (!go) {
     if (!memOk) console.log('  · 可用内存不足：`ollama stop <model>` 卸载模型（不停服务，可逆）或关占内存大户');
     if (!swapOk) console.log('  · swap 接近打满：系统已在换页，此时加载百 GB 权重极易 OOM/卡死');
-    if (!port) console.log('  · h3web 没起：加 --start 让脚本拉起');
+    if (!port) console.log('  · h3-video 没起：加 --start 让脚本拉起');
   }
   process.exit(go ? 0 : 3);
 }
@@ -177,8 +177,8 @@ async function runPrecheck() {
   console.log(`[probe] 候选端口: ${PORTS.join(', ')}`);
   let port = await probePort(PORTS);
   if (!port && START) {
-    const guard = require('../multi-proxy-manager/lib/h3web-guard');
-    console.log(`[probe] --start: 未探测到服务，拉起 h3web (${guard.resolveScript() || '未找到脚本'}) ...`);
+    const guard = require('../multi-proxy-manager/lib/h3-video-guard');
+    console.log(`[probe] --start: 未探测到服务，拉起 h3-video (${guard.resolveScript() || '未找到脚本'}) ...`);
     const r = await guard.start({ force: true });
     if (!r.ok) {
       console.error(`✗ 拉起失败: ${r.error || JSON.stringify(r)}`);
@@ -189,16 +189,16 @@ async function runPrecheck() {
   }
   if (!port) {
     console.error(
-      `✗ 未在 ${PORTS.join(',')} 探测到 h3web 监听。\n` +
-        `  请先起 h3web 本地服务（端口 8731），再跑本脚本；或加 --start 让本脚本拉起。\n` +
-        `  参考 docs/H3WEB-REAL-INTEGRATION.md §2。`
+      `✗ 未在 ${PORTS.join(',')} 探测到 h3-video 监听。\n` +
+        `  请先起 h3-video 本地服务（端口 8731），再跑本脚本；或加 --start 让本脚本拉起。\n` +
+        `  参考 docs/H3VIDEO-REAL-INTEGRATION.md §2。`
     );
     process.exit(2);
   }
-  console.log(`✓ h3web 在 :${port} 探活成功 (GET / -> ${'200'})`);
+  console.log(`✓ h3-video 在 :${port} 探活成功 (GET / -> ${'200'})`);
 
   // 端点契约嗅探（health 模式**严格只读**：绝不 POST /api/gen 提交 job）。
-  // 为什么不下发 job：h3web 一收到 /api/gen 就会拉起引擎（网关不可达时自起 h3 二进制，
+  // 为什么不下发 job：h3-video 一收到 /api/gen 就会拉起引擎（网关不可达时自起 h3 二进制，
   // 冷启动要 50–60s 加载权重），health 探活不该付出这个代价 —— 那是 --gen 模式的事。
   // 改用「不存在的 task_id 打 /api/status」：能回 404 就证明 status 路由真的挂载了。
   try {
@@ -246,8 +246,8 @@ async function runPrecheck() {
       console.error(
         `✗ --gen 门控未过：${!freeOk ? `free 页 ${freeNow === null ? '未知' : freeNow.toFixed(1) + 'GB'} < ${minGb}GB；` : ''}${ollBusy ? `Ollama 驻留 [${ollNow}]（Hermes 兜底任务占着）` : ''}。`
       );
-      console.error('  修复：先 `ollama stop <model>` + 停掉 Hermes 的 Ollama 占用任务（见 docs/H3WEB-REAL-INTEGRATION.md §跑基准前暂停并发任务），再重跑 --gen。');
-      console.error('  确要硬跑自担风险：PROBE_SKIP_GATE=1 node scripts/h3web-roundtrip-probe.js --gen');
+      console.error('  修复：先 `ollama stop <model>` + 停掉 Hermes 的 Ollama 占用任务（见 docs/H3VIDEO-REAL-INTEGRATION.md §跑基准前暂停并发任务），再重跑 --gen。');
+      console.error('  确要硬跑自担风险：PROBE_SKIP_GATE=1 node scripts/h3-video-roundtrip-probe.js --gen');
       process.exit(3);
     }
   }

@@ -5,7 +5,7 @@
 'use strict';
 
 // L1 chat 型 agent adapter —— 把 codex-proxy / hermes-proxy 包成可接入 Agent Registry 的 adapter。
-// 是 Agent Adapter 协议（见 adapter-protocol.md）的「chat 型」分支（非任务队列型，区别于 aigc/h3web）。
+// 是 Agent Adapter 协议（见 adapter-protocol.md）的「chat 型」分支（非任务队列型，区别于 aigc/h3-video）。
 //
 // 实测铁律（据两代理真实契约核实，非臆测）：
 //   - 都是 OpenAI 兼容代理：GET /health + GET /v1/models 共享；鉴权用 x-proxy-auth: <token>（非 Bearer）
@@ -36,7 +36,7 @@ function retryLogger(n, info) {
 // 共享底座（质量工程 §三）：默认能力/默认模型唯一事实源（原本文件硬编码已迁入）。
 const { adapterDefaults } = require('../knowledge-base/routing-base.js');
 
-// ---- 动态端口探测（绝不写死，同 h3web/aigc 范式）----
+// ---- 动态端口探测（绝不写死，同 h3-video/aigc 范式）----
 function netPortFree(port) {
     return new Promise((res) => {
         const net = require('net');

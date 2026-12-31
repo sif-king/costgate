@@ -750,7 +750,7 @@ if (require.main === module) {
   const { AgentRegistry } = require('./agent-registry.js');
   const { PluginRuntime } = require('./plugin-runtime.js');
   const { seedDefaultProfiles } = require('./mcp-default-seed.js');
-   // 默认 seed 本地 adapter（h3web/codex）+ 三档 text-tier profile（complexity 路由落点），
+   // 默认 seed 本地 adapter（h3-video/codex）+ 三档 text-tier profile（complexity 路由落点），
    // 与 manager 接线 routes/mcp.js 共用同一 seed（l2/mcp-default-seed.js 单一来源）。
   const reg = new AgentRegistry();
   seedDefaultProfiles(reg);
@@ -762,7 +762,7 @@ if (require.main === module) {
   if (String(process.env.PROXY_ADAPTER_REAL || '0') === '1') {
     // executor 接线（2026-10-01）：PROXY_EXECUTOR_BIND=1（默认 0）才把真实 adapter 绑上来。
     // 不开 → executor 仍 undefined → _realExecutor 走「仅路由」退化分支（与改造前逐字一致）。
-    // ⚠️ 开了就会真触下游（真 HTTP 到本地 codex-proxy/h3web/claude），会真花钱、真外发数据。
+    // ⚠️ 开了就会真触下游（真 HTTP 到本地 codex-proxy/h3-video/claude），会真花钱、真外发数据。
     const { isExecutorBindOpen, createBoundExecutor } = require('./executor-bind.js');
     if (isExecutorBindOpen()) {
       const bound = createBoundExecutor({ logger: { log: () => {}, warn: () => {} } });

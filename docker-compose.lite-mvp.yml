@@ -1,6 +1,6 @@
-# multi-proxy 轻档镜像 · 单服务起法（仅 manager + L2 h3web，接本地 Ollama）
+# multi-proxy 轻档镜像 · 单服务起法（仅 manager + L2 h3-video，接本地 Ollama）
 # 用法：docker compose -f docker-compose.lite-mvp.yml up --build
-# 判据：./scripts/lite-mvp-smoke.sh（manager 探活 + Ollama 探活 + h3web 探针 precheck）
+# 判据：./scripts/lite-mvp-smoke.sh（manager 探活 + Ollama 探活 + h3-video 探针 precheck）
 
 services:
   manager:
@@ -13,7 +13,7 @@ services:
     environment:
       # 接宿主 Ollama（macOS/Linux Docker Desktop）：host.docker.internal 解析宿主机
       OLLAMA_BASE: "http://host.docker.internal:11434"
-      PROXY_H3WEB_PORTS: "8731"
+      PROXY_H3VIDEO_PORTS: "8731"
       # manager 默认 bind 127.0.0.1（容器内回环，host 连不上）；Docker 部署设 0.0.0.0 host 可达
       # 对外售卖须配 MANAGER_PASSWORD + 防火墙/反代（启动 [security] 会提示）
       BIND_HOST: "0.0.0.0"

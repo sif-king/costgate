@@ -20,10 +20,10 @@ const ok = (m, a) => { assert(a, m); n += 1; console.log(`PASS ${m}`); };
 
 // ---- 1. bootstrap 3 个 adapter 进 PluginRuntime ----
 const { runtime, report } = bootstrapAdapters({ logger: { log: () => {}, warn: () => {} } });
-ok('register 3 adapters (aigc/h3web/l1-agent)', report.registered.length === 3);
+ok('register 3 adapters (aigc/h3-video/l1-agent)', report.registered.length === 3);
 ok('no adapter failed', report.failed.length === 0);
 ok('runtime.count() === 3', runtime.count() === 3);
-ok('adapter list aigc,h3web,l1-agent', runtime.list().join(',') === 'aigc,h3web,l1-agent');
+ok('adapter list aigc,h3-video,l1-agent', runtime.list().join(',') === 'aigc,h3-video,l1-agent');
 
 // ---- 2. pluginCaps 非空（A3 #5 验收 4）+ 能力形状是对象（route-engine.js:100 期望 cap.capability）----
 const caps = runtime.listCapabilities();

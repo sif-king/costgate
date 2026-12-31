@@ -13,7 +13,7 @@
 #   │ agnes(small)│ codex-proxy :18790   │ 付费：apihub.agnes-ai.com│
 #   │ deepseek(me)│ codex-proxy :18790   │ 付费：api.deepseek.com   │
 #   │ qwen(large) │ 本地 Ollama :11434   │ 0 成本                   │
-#   │ h3web       │ 本地 h3web :8731     │ 0 成本（但需 h3web 在跑）│
+#   │ h3-video       │ 本地 h3-video :8731     │ 0 成本（但需 h3-video 在跑）│
 #   │ claude      │ Anthropic API        │ 付费：需 ANTHROPIC_API_KEY│
 #   └─────────────┴──────────────────────┴──────────────────────────┘
 #   另注意：PROXY_TIER_LOCAL_ONLY **只管三档**（agnes/deepseek/qwen），
@@ -67,19 +67,19 @@ export PROXY_CODEX_PORTS="${PROXY_CODEX_PORTS:-18790}"
 export PROXY_AGNES_PORTS="${PROXY_AGNES_PORTS:-18790}"
 export PROXY_DEEPSEEK_PORTS="${PROXY_DEEPSEEK_PORTS:-18790}"
 export PROXY_QWEN_PORTS="${PROXY_QWEN_PORTS:-11434}"
-export PROXY_H3WEB_PORTS="${PROXY_H3WEB_PORTS:-8731}"
+export PROXY_H3VIDEO_PORTS="${PROXY_H3VIDEO_PORTS:-8731}"
 
 # 本地 Ollama 档给足超时：超时小于真实生成耗时会制造僵尸请求，
 # 而 Ollama 的 runner 是串行的 → 后面所有请求全部排队（见 runbook §4.5.1）。
-export PROXY_H3WEB_POLL_MS="${PROXY_H3WEB_POLL_MS:-2000}"
-export PROXY_H3WEB_MAX_TRIES="${PROXY_H3WEB_MAX_TRIES:-600}"
+export PROXY_H3VIDEO_POLL_MS="${PROXY_H3VIDEO_POLL_MS:-2000}"
+export PROXY_H3VIDEO_MAX_TRIES="${PROXY_H3VIDEO_MAX_TRIES:-600}"
 
 port_up() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
 precheck() {
   echo "== 预检：下游是否在线 =="
   local warn=0
-  for spec in "11434:Ollama(qwen本地,免费)" "18790:codex-proxy(付费外网)" "8731:h3web(本地视频)"; do
+  for spec in "11434:Ollama(qwen本地,免费)" "18790:codex-proxy(付费外网)" "8731:h3-video(本地视频)"; do
     local p="${spec%%:*}" label="${spec#*:}"
     if port_up "$p"; then echo "  ✅ :$p $label"; else
       echo "  ⚠️  :$p $label 未监听 —— 路由到它的子任务会硬失败（显式报错，不静默降级）"

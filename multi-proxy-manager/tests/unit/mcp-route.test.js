@@ -61,7 +61,7 @@ describe('L2 P3 MCP route (/api/mcp)', () => {
       expect(r.body.gate).toBe('open');
       expect(Array.isArray(r.body.tools)).toBe(true);
       expect(r.body.tools.some(t => t.name === 'routeTask')).toBe(true);
-      expect(r.body.tools.some(t => t.name === 'h3web')).toBe(true);
+      expect(r.body.tools.some(t => t.name === 'h3-video')).toBe(true);
     });
     test('GET /api/mcp/health → 200 + status ok', async () => {
       const r = await request(app).get('/api/mcp/health');

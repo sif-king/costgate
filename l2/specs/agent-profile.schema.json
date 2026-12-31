@@ -20,7 +20,7 @@
        "properties": {
          "id": { "type": "string", "description": "稳定唯一 ID，跨方案保留" },
          "name": { "type": "string", "description": "人类可读名" },
-         "type": { "enum": ["codex", "hermes", "cursor", "custom"], "description": "agent 种类（custom 用于 h3web/AIGC 等开放接入）" },
+         "type": { "enum": ["codex", "hermes", "cursor", "custom"], "description": "agent 种类（custom 用于 h3-video/AIGC 等开放接入）" },
          "description": { "type": "string" },
          "systemPrompt": { "type": "string", "description": "注入用的系统提示（非侵入，不写 agent 自身配置）" },
          "toolsAllowed": { "type": "array", "items": { "type": "string" } },

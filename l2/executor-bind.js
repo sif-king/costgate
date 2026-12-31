@@ -19,7 +19,7 @@
 //   任一不开 → 零外发。回退成本为零（unset env 即可，无需改代码）。
 //
 // 绑定表（只绑有真实 adapter 类的 adapterId；绑不上的一律**显式抛错**，绝不静默降级）：
-//   h3web  → H3webAdapter.run()      POST /api/gen + GET /api/status（任务队列型，异步轮询）
+//   h3-video  → H3VideoAdapter.run()      POST /api/gen + GET /api/status（任务队列型，异步轮询）
 //   codex  → L1AgentAdapter.invoke() POST /v1/chat/completions（chat 型，x-proxy-auth 鉴权）
 //   claude → ClaudeAdapter.invoke()  POST /v1/messages（chat 型，x-api-key 鉴权）
 //   ⚠️ 未绑定：agnes / deepseek / qwen（三档 text-tier profile）——它们是 complexity 档位落点，
@@ -31,7 +31,7 @@
 //   - 不写任何 agent 文件、不改 adapter 源码、不改路由行为（路由仍是 route-engine 的活）。
 //   - 端口全部走 env 注入 + 探测候选，绝不写死（adapter-protocol.md §五 ②）。
 
-const { H3webAdapter } = require('./adapters/h3web-adapter.js');
+const { H3VideoAdapter } = require('./adapters/h3-video-adapter.js');
 const { L1AgentAdapter } = require('./adapters/l1-agent-adapter.js');
 const { ClaudeAdapter } = require('./adapters/claude-adapter.js');
 // 共享底座（质量工程 §三）：三档 text-tier 的下游绑定（tier → {ports, model, auth}）唯一事实源
@@ -92,22 +92,22 @@ function assertResolvable(adapter, adapterId, envName) {
 }
 
 // 绑定表：adapterId → { kind, build(), invoke(adapter, subtask, ctx) }
-// 端口 env 可覆盖（PROXY_H3WEB_PORTS / PROXY_CODEX_PORTS / PROXY_CLAUDE_PORTS），格式 "8731,8732"。
+// 端口 env 可覆盖（PROXY_H3VIDEO_PORTS / PROXY_CODEX_PORTS / PROXY_CLAUDE_PORTS），格式 "8731,8732"。
 const BINDING_DEFS = [
     {
-        adapterId: 'h3web',
+        adapterId: 'h3-video',
         kind: 'task-queue',
-        desc: 'H3Web 本地视频引擎（/api/gen + /api/status 异步 job）',
-        envName: 'PROXY_H3WEB_PORTS',
-        build: () => new H3webAdapter({
-            id: 'h3web',
-            portCandidates: envPorts('PROXY_H3WEB_PORTS', [8731, 8732]),
+        desc: 'H3Video 本地视频引擎（/api/gen + /api/status 异步 job）',
+        envName: 'PROXY_H3VIDEO_PORTS',
+        build: () => new H3VideoAdapter({
+            id: 'h3-video',
+            portCandidates: envPorts('PROXY_H3VIDEO_PORTS', [8731, 8732]),
             capabilities: ['video', 'text2video', 'lipsync', 'image', 'compose'],
         }),
         invoke: async (adapter, subtask) => {
             const r = await adapter.run(
                 { type: subtask.type, prompt: subtask.prompt },
-                { pollMs: Number(process.env.PROXY_H3WEB_POLL_MS || 2000), maxTries: Number(process.env.PROXY_H3WEB_MAX_TRIES || 600) },
+                { pollMs: Number(process.env.PROXY_H3VIDEO_POLL_MS || 2000), maxTries: Number(process.env.PROXY_H3VIDEO_MAX_TRIES || 600) },
             );
             return { kind: 'task-queue', taskId: r.task_id, status: r.status, output: r.output || null, raw: r };
         },

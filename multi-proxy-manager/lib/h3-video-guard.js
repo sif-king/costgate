@@ -4,37 +4,36 @@
 
 'use strict';
 
-// h3web Guard — 外部本地服务（h3web :8731）的「检测 + 提醒 + 可选一键开启」。
+// h3-video Guard — 外部本地服务（h3-video :8731）的「检测 + 提醒 + 可选一键开启」。
 //
-// 设计动机（维护者 2026-10-10）：h3web 是独立本地项目，不该由 multi-proxy 替它配
+// 设计动机（维护者 2026-10-10）：h3-video 是独立本地项目，不该由 multi-proxy 替它配
 // launchd 常驻；正确分工是 —— multi-proxy 在使用侧**发现它没起就提醒**，并留一个
 // 显式授权的「一键开启」入口。默认态零副作用。
 //
 // 不变式：
 //   1. probe() 严格只读 —— 只发 GET /，绝不 POST /api/gen（那会触发引擎冷加载）。
-//   2. start() 受 PROXY_H3WEB_AUTOSTART 门控（默认关 = 405 + 提示，绝不擅自拉起
+//   2. start() 受 PROXY_H3VIDEO_AUTOSTART 门控（默认关 = 405 + 提示，绝不擅自拉起
 //      外部进程）。与 provider-health / skill-hosts / mcp 同一门控范式。
 //   3. spawn 用 detached + unref，子进程脱离 manager 生命周期独立存活。
 //   4. 与代理路由零耦合：本模块不碰 PROVIDERS / 路由决策，失败只影响提醒。
 
 const http = require('http');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
 const DEFAULT_PORT = 8731;
 
-// 脚本候选：env 优先，其次本机已知安装位（h3web 是维护者本地独立项目，路径带中文）。
-// 不做目录递归扫描（慢且易误命中），只认显式配置 + 已知路径。
+// 脚本候选：只认 env `PROXY_H3VIDEO_SCRIPT` 显式配置。
+// 不做目录递归扫描（慢且易误命中）；也不再硬编码维护者本机安装位——那种路径是特定机器专属、
+// 对公仓用户无意义，且会泄漏项目命名。一键开启（PROXY_H3VIDEO_AUTOSTART，默认关）需配置此 env。
 function candidateScripts() {
   return [
-    process.env.PROXY_H3WEB_SCRIPT,
-    path.join(os.homedir(), 'Documents', 'AI项目', '本地部署Minimax H3', 'h3web.py'),
+    process.env.PROXY_H3VIDEO_SCRIPT,
   ].filter(Boolean);
 }
 
-// 解析出「存在且可读」的 h3web 启动脚本；全都不在则返回 null（提醒里会要求配置 env）。
+// 解析出「存在且可读」的 h3-video 启动脚本；全都不在则返回 null（提醒里会要求配置 env）。
 function resolveScript() {
   for (const p of candidateScripts()) {
     try {
@@ -45,11 +44,11 @@ function resolveScript() {
 }
 
 function targetPort() {
-  const n = parseInt(process.env.PROXY_H3WEB_PORTS || process.env.H3WEB_PORT, 10);
+  const n = parseInt(process.env.PROXY_H3VIDEO_PORTS || process.env.H3VIDEO_PORT, 10);
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_PORT;
 }
 
-// 只读探活：连得上且 2xx/3xx 视为 up（真 h3web 的 GET / 在关闭过程中曾返回 307，
+// 只读探活：连得上且 2xx/3xx 视为 up（真 h3-video 的 GET / 在关闭过程中曾返回 307，
 // 判死要严：只有 ECONNREFUSED / 超时 / 5xx 才算 down）。
 function probe(opts) {
   const port = (opts && opts.port) || targetPort();
@@ -92,7 +91,7 @@ function advice(probeResult) {
   if (probeResult && probeResult.up) {
     return {
       level: 'ok',
-      message: `h3web 已在 127.0.0.1:${port} 运行，L2 executor 可直接接。`,
+      message: `h3-video 已在 127.0.0.1:${port} 运行，L2 executor 可直接接。`,
       action: null,
     };
   }
@@ -100,43 +99,43 @@ function advice(probeResult) {
   if (!script) {
     return {
       level: 'error',
-      message: `h3web 未运行（${why}），且没找到启动脚本。请设置 PROXY_H3WEB_SCRIPT=/path/to/h3web.py。`,
+      message: `h3-video 未运行（${why}），且没找到启动脚本。请设置 PROXY_H3VIDEO_SCRIPT=/path/to/h3-video.py。`,
       action: null,
     };
   }
   return {
     level: 'warn',
-    message: `h3web 未运行（${why}）。L2 executor 的 h3web 通道当前不可用 —— 提交任务会失败。`,
+    message: `h3-video 未运行（${why}）。L2 executor 的 h3-video 通道当前不可用 —— 提交任务会失败。`,
     action: {
       kind: 'start',
       script: script,
       command: `/usr/bin/python3 "${script}"`,
-      api: `POST /api/h3web/start`,
-      gate: 'PROXY_H3WEB_AUTOSTART',
+      api: `POST /api/h3-video/start`,
+      gate: 'PROXY_H3VIDEO_AUTOSTART',
       note: '门控默认关；开启后该接口才会真拉起外部进程。',
     },
   };
 }
 
 function autostartEnabled() {
-  return process.env.PROXY_H3WEB_AUTOSTART === '1';
+  return process.env.PROXY_H3VIDEO_AUTOSTART === '1';
 }
 
 // 一键开启：仅在门控开（或调用方显式授权 force）时真 spawn。
 // force 的语义：调用方已拿到人类显式指令（如 CLI --start），不算「擅自拉起」，
-// 故跳过 env 门控；HTTP 面永远不传 force，只能靠 PROXY_H3WEB_AUTOSTART 开。
+// 故跳过 env 门控；HTTP 面永远不传 force，只能靠 PROXY_H3VIDEO_AUTOSTART 开。
 // 成功返回 pid，失败带原因（绝不抛未捕获异常）。
 function start(opts) {
   const script = (opts && opts.script) || resolveScript();
   const force = !!(opts && opts.force);
   if (!script) {
-    return Promise.resolve({ ok: false, error: 'no script: set PROXY_H3WEB_SCRIPT=/path/to/h3web.py' });
+    return Promise.resolve({ ok: false, error: 'no script: set PROXY_H3VIDEO_SCRIPT=/path/to/h3-video.py' });
   }
   if (!force && !autostartEnabled()) {
     return Promise.resolve({
       ok: false,
       gated: true,
-      error: 'PROXY_H3WEB_AUTOSTART≠1 → 拒绝拉起外部进程（默认零副作用）。启动时加该 env 后重试。',
+      error: 'PROXY_H3VIDEO_AUTOSTART≠1 → 拒绝拉起外部进程（默认零副作用）。启动时加该 env 后重试。',
     });
   }
   return new Promise(function (resolve) {

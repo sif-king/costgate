@@ -52,7 +52,7 @@ function server() {
     }
     // executor 接线（2026-10-01，runbook §4.4）：PROXY_EXECUTOR_BIND=1（默认 0）才绑真实 adapter。
     // 不开 → executor=undefined → 真执行走「仅路由」退化分支（与改造前逐字一致，零行为变更）。
-    // ⚠️ 开了 = 真触下游（真 HTTP 到 codex-proxy / h3web / claude），会真花钱、真外发数据。
+    // ⚠️ 开了 = 真触下游（真 HTTP 到 codex-proxy / h3-video / claude），会真花钱、真外发数据。
     let executor = undefined;
     let executorBind = null;
     const { isExecutorBindOpen, createBoundExecutor } = require('../../l2/executor-bind.js');
