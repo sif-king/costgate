@@ -103,22 +103,38 @@ EOF
 
 # ── 3. 已挂载但前端零引用的 API 路由，必须带 BACKEND-ONLY 标注 ──────
 # 用进程替换而不是管道：管道会开子 shell，fail 累加的 FAILS 会丢
+# 2026-12-31（评审 S4）加固：
+#   ① 枚举放宽：挂载认 '/api/x'、"/api/x"、`/api/x` 三种引号（原来只认单引号，
+#     双引号/模板串挂载整条路由漏出守卫视野）。
+#   ② 模板串挂载（app.use(`/api/${var}`)）路由名是变量、无法静态枚举——不静默漏检，
+#     明示 fail 提示人工核对（防未来假盲区）。
+#   ③ 面板动态拼接（'/api/' + var）：refs=0 时「没引用→该标 BACKEND-ONLY」的推断
+#     不可靠（动态调用命中不了字面量 grep）——fail 消息显式提示人工核对，防假标注制度化。
+dyn_refs=$(grep -rIlE "/api/['\"\`] ?\+|/api/\\\$\{" "$PANEL_DIR" 2>/dev/null | wc -l | tr -d ' ')
 while IFS= read -r route; do
   [ -n "$route" ] || continue
   refs=$(grep -rIlF -- "/api/$route" "$PANEL_DIR" 2>/dev/null | wc -l | tr -d ' ')
-  line=$(grep -nE "^app\.use\('/api/$route'" "$SERVER_JS" | head -1)
+  line=$(grep -nE "^app\.use\((['\"\`])/api/$route(['\"\`])" "$SERVER_JS" | head -1)
   if [ "$refs" -eq 0 ]; then
     case "$line" in
       *"$MARKER"*) ;;
-      *) fail "/api/${route} 面板零引用且没标注（该行末尾加 // ${MARKER}: 无面板入口，走 API/CLI）" ;;
+      *) if [ "${dyn_refs:-0}" -gt 0 ]; then
+           fail "/api/${route} 面板零字面量引用且没标注。注意：面板有 ${dyn_refs} 个文件在动态拼接 /api/ 调 API——先人工核对本路由是否被动态调用（真调用：补一个字面量锚点或改判定；死链：删挂载），再决定是否标注 // ${MARKER}"
+         else
+           fail "/api/${route} 面板零引用且没标注（该行末尾加 // ${MARKER}: 无面板入口，走 API/CLI）"
+         fi ;;
     esac
   else
     case "$line" in
       *"$MARKER"*) fail "/api/${route} 标了 ${MARKER}，但面板有 ${refs} 个文件在引用（标注过期，删标注）" ;;
     esac
   fi
-done < <(grep -E "^app\.use\('/api/[a-zA-Z0-9_-]+'" "$SERVER_JS" \
-           | sed -E "s#^app\.use\('/api/([a-zA-Z0-9_-]+)'.*#\1#" | sort -u)
+done < <(grep -E "^app\.use\((['\"\`])/api/[a-zA-Z0-9_-]+(['\"\`])" "$SERVER_JS" \
+           | sed -E "s#^app\.use\((['\"\`])/api/([a-zA-Z0-9_-]+)(['\"\`]).*#\2#" | sort -u)
+tmpl_mounts=$(grep -cE '^app\.use\(`/api/\$\{' "$SERVER_JS" 2>/dev/null) || tmpl_mounts=0
+if [ "${tmpl_mounts:-0}" -gt 0 ]; then
+  fail "server.js 有 ${tmpl_mounts} 条模板串挂载 app.use(\`/api/\${...}\`)——守卫无法静态枚举路由名（不静默漏检），请人工核对面板引用，或改为字面量挂载"
+fi
 
 # ── 4. 引了 mp-kernel.js 的页面，script 标签必须早于页面自己的内联脚本 ──
 # 2026-11-14 新增。触发案例：8 个页面改成 `var esc = MPKernel.esc` 别名后，

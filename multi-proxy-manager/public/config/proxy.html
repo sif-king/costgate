@@ -1152,7 +1152,11 @@
       // 端口/配置文件路径接服务端活值（buildProxyConfigs 真源）。fetch 回值后 fetchProxyConfigs
       // 内部再调一次 updateProxyHeader 把「—」占位刷成真值；读失败保持「—」（不 fallback 假值）。
       fetchProxyConfigs();
-      highlightActiveNav();
+      // highlightActiveNav 已删（2026-12-31 B 类修复）：它是拆分遗留的重复高亮实现——
+      // nav.js 统一渲染已按 current 挂主菜单 active、代理子项 active 在 nav.js 内部判定；
+      // 本函数异步执行时先「全站摘 active」再按 ?proxy= 加子项，恰好把 nav.js 挂的
+      // /proxy-config 主菜单高亮摘掉（e2e nav-walk 抓出：探针实测渲染即有 active、
+      // 1.2s 后为空，MutationObserver 定位到本函数逐项 remove('active')）。
       setupDynamicTabs();
       // 2026-12-29 域重构：setupRoutingModeVisibility 已移除（路由模式拆出到 behavior/routing.html）
 
@@ -1208,17 +1212,7 @@
     }
 
     // 2026-12-29 域重构：setupRoutingModeVisibility 已移除（路由模式拆出到 behavior/routing.html）
-
-    function highlightActiveNav() {
-      var items = document.querySelectorAll('.nav-item');
-      for (var i = 0; i < items.length; i++) {
-        var href = items[i].getAttribute('href') || '';
-        items[i].classList.remove('active');
-        if (href.indexOf('proxy=' + currentProxyName) !== -1) {
-          items[i].classList.add('active');
-        }
-      }
-    }
+    // highlightActiveNav 已删（2026-12-31）：与 nav.js 统一渲染重复且互相破坏，见 init 处注释。
 
     // 端口 / 配置文件路径的活值缓存（2026-11-30 B 收口）：真源 = 服务端 buildProxyConfigs()，
     // 经 GET /api/proxy-configs 拉（与 dashboard.html:1981 同一端点，D7「声明态≠运行态」反地鼠）。

@@ -26,7 +26,21 @@ const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
 
-const DEFAULT_DIR = path.join(os.homedir(), '.multi-proxy-manager');
+// 数据目录解析（2026-12-31 评审 C2 修复）：与 multi-proxy-manager/lib/data-dir.js 同语义
+// （Phase 1，2026-11-14 拍板）：MP_DATA_DIR > 新目录 ~/.costgate 存在 > 仅旧目录存在则旧 >
+// 默认新目录。此前硬编码 `homedir()/.multi-proxy-manager` 有两个洞：① 隔离实例（MP_DATA_DIR
+// 指 /tmp）的观测账仍写真实 HOME（守卫 panel-no-home-pollution 覆盖不到这一路）；
+// ② 新装用户也被写进旧目录名。🔴 不跨层 require manager/lib（l2 要能独立跑 demo）；
+// 与 data-dir.js 的语义漂移由 tests/unit/fs-observer.test.js 的对拍用例钉住。
+function resolveDefaultDir() {
+  if (process.env.MP_DATA_DIR) return process.env.MP_DATA_DIR;
+  const home = os.homedir();
+  const freshDir = path.join(home, '.costgate');
+  const legacyDir = path.join(home, '.multi-proxy-manager');
+  if (fs.existsSync(freshDir)) return freshDir;
+  if (fs.existsSync(legacyDir)) return legacyDir;
+  return freshDir;
+}
 const LEDGER_NAME = 'fs-ledger.jsonl';
 const COST_LEDGER_NAME = 'cost-ledger.jsonl';
 const REQ_WINDOW_MS = 3 * 60 * 1000;
@@ -361,7 +375,7 @@ function mergeProcEvidence(procs, sessions) {
 }
 
 function createObserver(opts = {}) {
-  const dir = opts.dir || DEFAULT_DIR;
+  const dir = opts.dir || resolveDefaultDir();
   const ledger = path.join(dir, LEDGER_NAME);
   const costLedger = path.join(dir, COST_LEDGER_NAME);
   const roots = opts.roots && opts.roots.length ? opts.roots : discoverRoots();
@@ -506,8 +520,9 @@ function createObserver(opts = {}) {
 }
 
 /** 读账本，按天或按时间窗过滤 */
-function readLedger({ dir = DEFAULT_DIR, day, sinceMs, path: onlyPath } = {}) {
-  const ledger = path.join(dir, LEDGER_NAME);
+function readLedger({ dir, day, sinceMs, path: onlyPath } = {}) {
+  const baseDir = dir || resolveDefaultDir();
+  const ledger = path.join(baseDir, LEDGER_NAME);
   let raw;
   try {
     raw = fs.readFileSync(ledger, 'utf8');
@@ -532,7 +547,7 @@ function readLedger({ dir = DEFAULT_DIR, day, sinceMs, path: onlyPath } = {}) {
 }
 
 module.exports = {
-  DEFAULT_DIR,
+  resolveDefaultDir,
   LEDGER_NAME,
   COST_LEDGER_NAME,
   IGNORE_RE,

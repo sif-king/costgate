@@ -266,9 +266,15 @@ describe('Port Detection Logic', () => {
    * In test environment, we verify the function structure without relying on real ports.
    */
   it('lsof path is absolute', () => {
-    // The server.js uses '/usr/sbin/lsof' — verify this constant
-    expect('/usr/sbin/lsof').toContain('/usr/sbin/');
-    expect('/usr/sbin/lsof').toBe('/usr/sbin/lsof');
+    // 评审 C3（2026-12-31）：原断言 expect('/usr/sbin/lsof').toBe('/usr/sbin/lsof')
+    // 是字面量自比——从不读源码，process-manager.js 改成裸 `lsof` 也照样绿（教科书假绿）。
+    // 改为读真源文件断言：lib/process-manager.js 的 LSOF 常量必须是绝对路径。
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'process-manager.js'), 'utf8');
+    const m = src.match(/const LSOF\s*=\s*['"]([^'"]+)['"]/);
+    expect(m).toBeTruthy();
+    // 裸 `lsof`（无目录前缀）在 Node 子进程 PATH 里不存在 → isProcessRunning 静默误判
+    // 「代理未运行」（AGENTS.md §1 红线），所以这里钉死绝对路径。
+    expect(m[1]).toMatch(/^\/.*\/lsof$/);
   });
 
   it('waitForPortFree resolves when port is free', (done) => {

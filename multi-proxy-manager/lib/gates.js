@@ -91,6 +91,52 @@ const GATES = [
     impact: '引擎路由建议是否接管真实路由。默认 0 = 只建议不动流量（非侵入铁律）。',
   },
   {
+    // 2026-12-31 补登记（评审 C1）：这个门控从落 l2/route-sticky.js 起就在 manager 进程内判，
+    // 但一直没进本表 ⇒ 面板门控条看不见它。判定期读（gateOpen() 每次 resolveTierDecision
+    // 都读 process.env），manager env 即生效态，热同步（POST /api/gates/env）即时生效。
+    id: 'route-sticky',
+    env: 'PROXY_ROUTE_STICKY',
+    label: '路由会话保持',
+    group: '编排',
+    nature: '骨架',
+    why: '同一会话的连续请求锁同一档位，避免乒乓切模型。',
+    kind: 'opt-in',
+    scope: 'manager(l2)',
+    observable: true,
+    source: 'l2/route-sticky.js:50',
+    impact: '默认关：resolveTierDecision 直接返回 null，judgeComplexity 逐字节不变。开启且 task 带 sessionKey 时按档位保持（含短确认消息续档白名单）。',
+  },
+  {
+    // 2026-12-31 补登记（评审 C1）。构造期读取（RouteEngine constructor 里 envOn()），
+    // 且 routes/orchestration.js 缓存单例 —— 热同步改 env 后旧实例不重建 ⇒ manager env
+    // 不等于生效态，标 observable:false（诚实：读不到就说读不到，别拿 env 冒充）。
+    id: 'route-hard-rules',
+    env: 'PROXY_ROUTE_HARD_RULES',
+    label: '路由硬规则',
+    group: '编排',
+    nature: '骨架',
+    why: 'force_provider / exclude_providers 压过引擎建议——人的决定优先于模型判断。',
+    kind: 'opt-in',
+    scope: 'manager(l2)',
+    observable: false,
+    source: 'l2/route-engine.js:106',
+    impact: '默认关：候选池就是原候选，排序/选中逐字节不变。开启后 force_provider / exclude_providers 硬规则覆盖引擎建议。生效需重建 RouteEngine 实例（重启或无缓存的调用点）。',
+  },
+  {
+    // 2026-12-31 补登记（评审 C1）。同 route-hard-rules：构造期读 + 单例缓存 ⇒ observable:false。
+    id: 'route-shadow-cost',
+    env: 'PROXY_ROUTE_SHADOW_COST',
+    label: '影子省钱估算',
+    group: '编排',
+    nature: '骨架',
+    why: '影子日志算「可省 ¥X」——没价目表就记 null，不编数。',
+    kind: 'opt-in',
+    scope: 'manager(l2)',
+    observable: false,
+    source: 'l2/route-engine.js:108',
+    impact: '默认关：shadow 日志只记建议不算钱（现状不变）。开启后按注入的 pricing 算可省金额进影子日志。生效需重建 RouteEngine 实例。',
+  },
+  {
     // 2026-11-13 补登记：这个门控从 10-12 P6 起就在 codex-proxy 主路径上判，
     // 但一直没进本表 ⇒ 面板门控条看不见它，用户只能靠读源码才知道「模型级白名单」存在。
     // 与 sandbox-egress 漏登记同一条教训：状态条漏一层，和它说谎等价。

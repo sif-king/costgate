@@ -183,3 +183,23 @@ describe('fs-observer · 真观测（临时目录端到端）', () => {
         expect(recs.some((r) => r.path === f && r.event === 'delete')).toBe(true);
     });
 });
+
+describe('fs-observer · 数据目录解析（评审 C2：隔离破口修复）', () => {
+    const savedEnv = process.env.MP_DATA_DIR;
+
+    afterEach(() => {
+        if (savedEnv === undefined) delete process.env.MP_DATA_DIR;
+        else process.env.MP_DATA_DIR = savedEnv;
+    });
+
+    test('MP_DATA_DIR 优先：隔离实例不写真实 HOME', () => {
+        process.env.MP_DATA_DIR = '/tmp/fs-obs-iso-test';
+        expect(obs.resolveDefaultDir()).toBe('/tmp/fs-obs-iso-test');
+    });
+
+    test('无 MP_DATA_DIR：与 data-dir.js 真源同语义（不硬写目录名，元守卫 data-dir.test.js 盯着）', () => {
+        delete process.env.MP_DATA_DIR;
+        const dataDir = require('../../lib/data-dir');
+        expect(obs.resolveDefaultDir()).toBe(dataDir.resolveDataDir());
+    });
+});

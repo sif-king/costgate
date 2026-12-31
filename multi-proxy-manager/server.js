@@ -278,7 +278,12 @@ app.use((req, res, next) => {
     // 判定逻辑（含 defer 放行）完整保留在 consentBypass()，拍板要「都拦」时：
     //   ① 放开下面这行注释；② 让 *.html 也走本中间件（否则直连 .html 仍能绕过门）。
     //   if (req.path !== '/login' && !consentBypass(req)) return res.redirect('/consent');
-  const page = routeMap[req.path] || 'ledger/today.html';
+  // 未知路径 404（评审 S2）：原 `|| 'ledger/today.html'` 把任何坏链静默吞成主页 200——
+  // 存在性≠连通性，坏链永远修不掉，nav-walk 类守卫也抓不到。routeMap 与 PAGE_REGISTRY
+  // 同源维护（check-panel-coherence 钉双向一致），合法路由全在表内；
+  // 带扩展名的静态资源走 express.static 直出，不进本分支。
+  const page = routeMap[req.path];
+  if (!page) return res.status(404).send('404: unknown panel route ' + req.path);
   return res.sendFile(path.join(__dirname, 'public', page));
   }
   next();

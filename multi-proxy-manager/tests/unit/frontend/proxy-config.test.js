@@ -220,8 +220,19 @@ describe('Proxy Config Page', () => {
       expect(html).not.toContain('var keyVisible');
     });
 
-    it('should mask API keys by default', () => {
-      expect(html).toContain('maskKey');
+    it('should mask API keys by default（评审 C4：真执行打码函数，不再只查函数名字符串）', () => {
+      // 原断言 expect(html).toContain('maskKey') 只证明四个字符出现在 HTML，
+      // 不证明打码行为——把实现改成不打码它照样绿（名实分离）。改为从真源
+      // HTML 提取 maskKey 函数定义并真执行。
+      const m = html.match(/function maskKey\(key\) \{[\s\S]*?\n    \}/);
+      expect(m).toBeTruthy();
+      const maskKey = new Function('return ' + m[0])();
+      const key = 'sk-1234567890abcdefXYZ';
+      const masked = maskKey(key);
+      expect(masked).not.toContain('1234567890'); // 中段明文绝不出现
+      expect(masked.startsWith('sk-1')).toBe(true); // 前 4 位保留
+      expect(masked.endsWith('fXYZ')).toBe(true); // 后 4 位保留
+      expect(maskKey('short')).toBe('***'); // 短 key 全遮
     });
 
     it('should NOT put plaintext api_key into DOM data attributes (B8)', () => {

@@ -72,10 +72,13 @@
     ]);
     var alertResult = results[0] || {};
     var configResult = results[1] || {};
-    var alertData = alertResult.__readError ? { events: [], count: 0 } : alertResult;
+    // 读失败不伪造空数据（评审 C6）：{events:[],count:0} 会让三张 KPI 卡渲染成 0，
+    // 「API 挂了」≠「没有告警」——unknown 归零正是本页注释自己点名的假绿方向。
+    // alertData=null 时 KPI 显示「—」，列表分支（下方 __readError 处理）照实报错。
+    var alertData = alertResult.__readError ? null : alertResult;
     var configData = configResult.__readError ? { gateOpen: false } : configResult;
 
-    alertEvents = alertData.events || [];
+    alertEvents = alertData ? (alertData.events || []) : [];
 
     // 门控状态。两类「没读到」必须分开说：
     //   403 alert-gate-closed = **已知**的门控关闭（默认 off），显示「告警功能未开启」；
@@ -95,14 +98,21 @@
       }
     }
 
-    // 概览统计卡
-    var critical = alertEvents.filter(function (a) { return a.severity === 'critical'; }).length;
-    var warning = alertEvents.filter(function (a) { return a.severity === 'warning'; }).length;
-    var info = alertEvents.filter(function (a) { return a.severity === 'info'; }).length;
-    setText('alertCriticalCount', critical);
-    setText('alertWarningCount', warning);
-    setText('alertInfoCount', info);
-    setText('alertCountSubtitle', '共 ' + alertEvents.length + ' 条告警');
+    // 概览统计卡。读失败显示「—」（0 是「确认没有」，「—」是「没读到」——两回事）。
+    if (alertData) {
+      var critical = alertEvents.filter(function (a) { return a.severity === 'critical'; }).length;
+      var warning = alertEvents.filter(function (a) { return a.severity === 'warning'; }).length;
+      var info = alertEvents.filter(function (a) { return a.severity === 'info'; }).length;
+      setText('alertCriticalCount', critical);
+      setText('alertWarningCount', warning);
+      setText('alertInfoCount', info);
+      setText('alertCountSubtitle', '共 ' + alertEvents.length + ' 条告警');
+    } else {
+      setText('alertCriticalCount', '—');
+      setText('alertWarningCount', '—');
+      setText('alertInfoCount', '—');
+      setText('alertCountSubtitle', '告警数据读取失败');
+    }
 
     // 列表。「暂无告警事件」只有在真读到空列表时才配说。
     if (alertResult.__readError) {

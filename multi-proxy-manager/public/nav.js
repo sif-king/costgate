@@ -43,9 +43,13 @@
   // 东西分开：**页面**按用途分组留在侧栏，**页内子视图**回到页面里做 tab，**代理列表**折叠
   // 成一行（要用时展开）。功能一个没删，只是不再同时出现在第一屏。
   // 2026-12-29 域重构：按业务域分组（ledger/behavior/config/ops）
+  // 2026-12-31（评审 S3）对齐已拍板的四组草案（UI域划分草案 §2.3：看账/改行为/配置/运维）：
+  // 原实现漂移成「无标题+改行为+运行+可选能力」，proxy 混在运维、services 混在可选能力。
+  // 门控默认关的页面（knowledge/skills/services）归回各自业务域——门控条与页内三态
+  // 已如实显示「未开启」，不需要靠分组隐藏。
   var GROUPS = [
     {
-      label: '',            // 首组不额外加标题，紧跟在品牌区下面
+      label: '看账',        // ledger 域（旅程①）
       items: [
         { id: 'today',      label: '今天',     href: '/today',      icon: ICON.today },
         { id: 'overview',   label: '概览',     href: '/overview',   icon: ICON.overview },
@@ -55,7 +59,7 @@
       ]
     },
     {
-      label: '改行为',      // 2026-12-29 新增：旅程②「改行为」的入口
+      label: '改行为',      // behavior 域（旅程②）
       items: [
         { id: 'routing',        label: '路由模式', href: '/routing',        icon: ICON.proxy },
         { id: 'circuit',        label: '熔断',     href: '/circuit',        icon: ICON.circuit },
@@ -65,21 +69,21 @@
       ]
     },
     {
-      label: '运行',
+      label: '配置',        // config 域（旅程③）；consent/login/legal 不入导航（前置页/入口在设置）
       items: [
         { id: 'proxy',      label: '代理配置', href: '/proxy-config', icon: ICON.proxy },
-        { id: 'sessions',   label: '任务管理', href: '/sessions',     icon: ICON.sessions },
-        { id: 'logs',       label: '日志',     href: '/logs',         icon: ICON.logs },
-        { id: 'health',     label: '健康状态', href: '/health-status', icon: ICON.health },
-        { id: 'registry',   label: 'Agent 清单', href: '/registry',   icon: ICON.registry }
+        { id: 'services',   label: '服务',     href: '/services',     icon: ICON.services }
       ]
     },
     {
-      label: '可选能力',    // 默认关闭的 L2 能力归到这里，不跟日常用的页面混排
+      label: '运维',        // ops 域
       items: [
+        { id: 'sessions',   label: '任务管理', href: '/sessions',     icon: ICON.sessions },
+        { id: 'logs',       label: '日志',     href: '/logs',         icon: ICON.logs },
+        { id: 'health',     label: '健康状态', href: '/health-status', icon: ICON.health },
+        { id: 'registry',   label: 'Agent 清单', href: '/registry',   icon: ICON.registry },
         { id: 'knowledge', label: '知识库', href: '/knowledge', icon: ICON.knowledge },
-        { id: 'skills',    label: '技能',   href: '/skills',    icon: ICON.skills },
-        { id: 'services',  label: '服务',   href: '/services',  icon: ICON.services }
+        { id: 'skills',    label: '技能',   href: '/skills',    icon: ICON.skills }
       ]
     }
   ];

@@ -49,15 +49,15 @@ test('导航走查：侧栏每个 href 都可达，且当前页高亮正确', { 
   }
 });
 
-test('导航分组：四域结构在（看账/改行为/运行/可选能力）', { tag: ['@tier1'] }, async ({ page }) => {
+test('导航分组：四域结构在（看账/改行为/配置/运维）', { tag: ['@tier1'] }, async ({ page }) => {
   await seedAuth(page);
   await page.goto('/today', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#sidebarNav .nav-item').first(), '侧栏应渲染').toBeVisible({ timeout: 10000 });
   const labels = await page.$$eval('#sidebarNav .nav-group-label, #sidebarNav .nav-label', (els) =>
     els.map((e) => (e.textContent || '').trim()).filter(Boolean)
   );
-  // 四域里「改行为/运行/可选能力」是有标题的三组（首组无标题）
-  for (const expectLabel of ['改行为', '运行', '可选能力']) {
+  // 2026-12-31（评审 S3）对齐已拍板草案四组：看账/改行为/配置/运维（UI域划分草案 §2.3）
+  for (const expectLabel of ['看账', '改行为', '配置', '运维']) {
     expect(labels.some((l) => l.includes(expectLabel)), `分组「${expectLabel}」应在侧栏`).toBe(true);
   }
 });

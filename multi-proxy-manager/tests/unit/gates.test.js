@@ -165,6 +165,34 @@ describe('lib/gates.js — 门控真源', () => {
             }
         });
 
+        // 2026-12-31（评审 C1）：route-sticky 此前也是「隐形门控」——l2/route-sticky.js
+        // 判定期读 PROXY_ROUTE_STICKY 但没进 GATES 表。登记后用模块导出的 gateOpen()
+        // 对拍，防止它再漂回视野外。
+        it('route-sticky.gateOpen() 与本表 route-sticky 一致', () => {
+            const g = fresh();
+            const sticky = require(path.join(__dirname, '..', '..', '..', 'l2', 'route-sticky.js'));
+            for (const v of [undefined, '', '1', 'on', 'ON', '0', 'false', 'off', 'true']) {
+                if (v === undefined) delete process.env.PROXY_ROUTE_STICKY;
+                else process.env.PROXY_ROUTE_STICKY = v;
+                const row = g.list().find((r) => r.id === 'route-sticky');
+                expect(row.on).toBe(sticky.gateOpen());
+            }
+        });
+
+        // 2026-12-31（评审 C1）：route-hard-rules / route-shadow-cost 是构造期读
+        // （RouteEngine constructor envOn()）+ orchestration 单例缓存 ⇒ observable:false，
+        // 表里标 null（纪律 3：读不到就说读不到，不拿默认值冒充当前值）。
+        // 生效态对拍须重建实例才能做，属 e2e 范畴。
+        it('route-hard-rules / route-shadow-cost 已登记且诚实标 observable:false（on=null）', () => {
+            const g = fresh();
+            for (const id of ['route-hard-rules', 'route-shadow-cost']) {
+                const row = g.list().find((r) => r.id === id);
+                expect(row).toBeTruthy();
+                expect(row.on).toBeNull();
+                expect(row.observable).toBe(false);
+            }
+        });
+
         // 2026-11-14：context-track 此前是「隐形门控」——l2/context-report.js 与
         // generic-openai-proxy 都读 PROXY_CONTEXT_TRACK，但没进 GATES 表，
         // 于是面板门控条看不见它。登记后必须对拍，防止它再漂回视野外。
