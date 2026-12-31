@@ -4,7 +4,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 This file is part of the costgate project.
 -->
 
-> ⚠️ **过期待重写（2026-12-31 评审标记）**：本文写作于项目改名 costgate 之前，品牌名（multi-proxy / Portico）、能力清单、命令口径均为旧态。对外使用前必须按当前 README 与 docs/02-product/PRD.md 重写，并过对外红线扫描（内部项目真名清零、承诺可兑现）。
+> ⚠️ **过期待重写（2026-12-31 评审标记）**：本文写作于项目改名 costgate 之前，品牌名（旧品牌名）、能力清单、命令口径均为旧态。对外使用前必须按当前 README 与 docs/02-product/PRD.md 重写，并过对外红线扫描（内部项目真名清零、承诺可兑现）。
 # multi-proxy —— 本地多编码代理的调度层
 
 > 一句话：Codex / Claude Code / Cursor / OpenCode 照原来怎么用还怎么用，multi-proxy 站在中间，管住它们天天出事的几件小事。它不是又一个 Agent 框架，也不绑定任何 agent 厂商。

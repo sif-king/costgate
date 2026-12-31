@@ -4,7 +4,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 This file is part of the costgate project.
 -->
 
-> ⚠️ **过期待重写（2026-12-31 评审标记）**：本文写作于项目改名 costgate 之前，品牌名（multi-proxy / Portico）、能力清单、命令口径均为旧态。对外使用前必须按当前 README 与 docs/02-product/PRD.md 重写，并过对外红线扫描（内部项目真名清零、承诺可兑现）。
+> ⚠️ **过期待重写（2026-12-31 评审标记）**：本文写作于项目改名 costgate 之前，品牌名（旧品牌名）、能力清单、命令口径均为旧态。对外使用前必须按当前 README 与 docs/02-product/PRD.md 重写，并过对外红线扫描（内部项目真名清零、承诺可兑现）。
 # 你的 Codex 和 Cursor 正在抢同一个 base_url
 
 > 状态：卡位推广 teaser（非深度分析稿）。机检 check_ai_tone.py v1.2.2 **17/17 PASS** + 合规三红线自查通过；teaser 级＝README 版直进仓库 README，公众号版作卡位 teaser 发前过一遍最终校对即可（不跑全量四视角，深度论证由 #81 成稿承载）。
