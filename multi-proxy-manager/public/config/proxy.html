@@ -142,6 +142,15 @@
 }
 
 .section-tab {
+  /* 2027-01-01 button 化：tab 从 <div> 改 <button>（disabled 属性只对表单元素生效，
+     下方 :disabled 本就为 button 写）。此处 reset UA 默认样式，保持原 div 外观。 */
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: none;
+  font-family: inherit;
+  line-height: inherit;
+  margin: 0;
   padding: 12px 20px;
   font-size: 13px;
   font-weight: 500;
@@ -551,10 +560,10 @@
     <!-- Tabs Container -->
     <div class="tabs-container">
       <div class="section-tabs">
-        <div class="section-tab active" data-tab="config" onclick="switchTab(this, 'config')">配置</div>
-        <div class="section-tab" data-tab="providers" onclick="switchTab(this, 'providers')" id="tab-providers-btn" disabled title="该代理暂不支持供应商管理">供应商</div>
-        <div class="section-tab" data-tab="models" onclick="switchTab(this, 'models')">模型</div>
-        <div class="section-tab" data-tab="balances" onclick="switchTab(this, 'balances')" id="tab-balances-btn" disabled title="该代理暂不支持余额查询">余额</div>
+        <button class="section-tab active" data-tab="config" onclick="switchTab(this, 'config')">配置</button>
+        <button class="section-tab" data-tab="providers" onclick="switchTab(this, 'providers')" id="tab-providers-btn" disabled title="该代理暂不支持供应商管理">供应商</button>
+        <button class="section-tab" data-tab="models" onclick="switchTab(this, 'models')">模型</button>
+        <button class="section-tab" data-tab="balances" onclick="switchTab(this, 'balances')" id="tab-balances-btn" disabled title="该代理暂不支持余额查询">余额</button>
       </div>
 
       <!-- Config Tab -->
