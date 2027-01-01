@@ -84,7 +84,6 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 | 任务级 session（abort/resume） | `ops/sessions.html` | `/api/sessions/*`、`lib/session-keepalive.js` | ✅ |
 | 日志 + 错误模式 | `ops/logs.html` | `/api/logs`、`/api/errors/patterns` | ✅ |
 | 设置 / 撤销授权 / 配置导出 | `ops/settings.html` | `/api/consent/revoke`、`/api/config-export` | ⚠️ 关注点混杂 |
-| 免费模型插件 | `ops/settings.html` 内 | `/api/free-llm-plugin/*` | ⚠️ 与设置混在一页 |
 | 知识库 | `ops/knowledge.html` | `/api/knowledge/*` | 默认关（`PROXY_KNOWLEDGE_BASE`） |
 | 技能宿主 | `ops/skills.html` | `/api/skill-hosts/*` | 默认关（`PROXY_L2_SKILLHOSTS`） |
 | 桌面客户端 | `client/` | 直连 18792 | ⚠️ 壳完整，UI 全是 Web（§三） |
@@ -126,7 +125,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 |---|---|---|---|
 | 1 | ~~单体页~~ **已还清（2026-12 阶段 B）** | `dashboard.html`（2110 行）拆成 `ledger/today` + `ledger/overview` + `behavior/alerts`；`proxy-config.html`（2529 行）拆成 `config/proxy` + `behavior/routing` | —（原债销账） |
 | 2 | ~~零子目录~~ **已还清（2026-12 阶段 A）** | `public/` 现为四域子目录（`ledger/` `behavior/` `config/` `ops/`）+ `views/` 业务视图层 | —（原债销账） |
-| 3 | 设置页关注点混杂 | `ops/settings.html` 把「撤销授权」「配置导出」「免费模型插件」「法务」塞一页（2026-12-29 UI 域划分草案遗留项） | 改一处要读整页 |
+| 3 | 设置页关注点混杂 | `ops/settings.html` 把「撤销授权」「配置导出」「法务」塞一页（2026-12-29 UI 域划分草案遗留项；「免费模型插件」段已于 2026-11-30 移除，转 BACKEND-ONLY 走 CLI） | 改一处要读整页 |
 | 4 | 孤儿后端 | 7 条 `/api/*` 面板零引用（已标 `BACKEND-ONLY`） | 以为没做（实际是 API/CLI 用） |
 | 5 | 文档滞后（本轮补全中） | SSOT 曾停在 11-14，未反映 22 页四域 / 预算门 / 控制面；`docs/01-feature-matrix.md` 数字停在 10-23 | 误导后续 agent 在错的目录/范围里找功能 |
 | 6 | 客户端原生缺口 | 见 §三「未实现」表 | 用户感知不到原生 |
@@ -149,7 +148,9 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 
 **孤儿后端（有挂载、可用、面板无入口，已在 `server.js` 标 `BACKEND-ONLY`）**
 
-`/api/orchestration`、`/api/guard`、`/api/skill-service`、`/api/memory-merge`、`/api/mcp`、`/api/h3-video`、`/api/im-inbound`
+`/api/guard`、`/api/skill-service`、`/api/memory-merge`、`/api/mcp`、`/api/h3-video`、`/api/im-inbound`、`/api/free-llm-plugin`（CLI/安装脚本路径 `free-llm/`；面板段 2026-11-30 `76b950e` 有意移除，后端标注 `e5b73df`）
+
+> 注：`/api/orchestration` 有面板控制面（`behavior/orchestration.html`），**不是孤儿**，勿再误列入本清单。2027-01-01 对拍 `server.js` 的 BACKEND-ONLY 标注（7 条）逐条核实。
 
 **半接线（有页面但后端默认关，进去只看到"门控关"）**
 
