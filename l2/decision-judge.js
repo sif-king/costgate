@@ -13,9 +13,9 @@
 //   - 服务由权重自带 clef_mlx.py serve 提供（`python clef_mlx.py serve --port 18793`），
 //     与 Jev/SystemOne 同协议，无需自己写 server。
 //
-// 纪律（Portico/02-架构设计.md 条款 5）：complexity 定价权归 Portico，
-// agent 侧只能**观测**不能改档。所以本模块只产结果，是否采纳由 Portico 决定。
-// 低置信落 medium 的兜底函数单独导出，供 Portico 在它的定价点上调用。
+// 纪律（主 Agent 入口项目架构设计文档条款 5）：complexity 定价权归主 Agent 入口项目，
+// agent 侧只能**观测**不能改档。所以本模块只产结果，是否采纳由主 Agent 入口项目决定。
+// 低置信落 medium 的兜底函数单独导出，供主 Agent 入口项目在其定价点上调用。
 
 const DEFAULT_JUDGE_URL = 'http://127.0.0.1:18793/v1/systemone';
 // 热路径旁路：judge 超时不阻塞，只观测。

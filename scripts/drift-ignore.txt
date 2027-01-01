@@ -38,8 +38,8 @@ curator-switch-state.json
 alignment/*
 cordis.patch.yml
 
-# —— Portico（兄弟项目 ~/Documents/AI项目/Portico，multi-proxy 顶层无此目录）——
-Portico/*
+# —— 主 Agent 入口项目（兄弟仓，multi-proxy 顶层无此目录）——
+# 2027-01-01：仓内文档已全部去名（不再出现该仓路径引用），对应 glob 成死条目，删除。
 
 # —— 文章体系（兄弟项目 ~/Documents/AI项目/文章体系）——
 文章体系/*
@@ -68,7 +68,7 @@ HANDOVER-2026-08-24/25/26/09-10.md
 providers.json
 # changelog #90 部署侧 live 文件（~/.multi-proxy-manager/，非本仓）：
 takeover-generic-openai-proxy.json
-# Portico 口径纠正（10-06 历史 changelog，03/04 方案文件已并入文档体系）：
+# 主 Agent 入口项目口径纠正（10-06 历史 changelog，03/04 方案文件已并入文档体系）：
 04-待拍板.md
 03-路线图.md
 # RELEASE-CHECKLIST §③-2 WIP 10-16 快照（dsh/generic-guard + codex-config 当时 WIP，现已删，落点留 owner 补）：
@@ -81,7 +81,7 @@ desktop/
 # INDEX #99 / #101 历史 changelog 行里的四处引用，指的都是当时存在、后来已退场的东西：
 #   dist-app/                      = Electron 时代构建产物目录（#99 已 git rm 构建残留）
 #   profiles/desktop/              = DSH profile 分类名（字符串，非本仓路径）
-#   37-DSH与DSBot外部对照-2026-10-11.md = Portico 侧母本，本来就不在本仓
+#   37-DSH与DSBot外部对照-2026-10-11.md = 主 Agent 入口项目侧母本，本来就不在本仓
 #   l2/L2-QUALITY-ENGINEERING.md   = 已并入 l2/README.md 的旧文件
 # 这些是「历史记录如实叙述当时情况」，不改写历史；进 ignore 而非删句。
 dist-app/

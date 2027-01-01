@@ -79,7 +79,7 @@ class RouteEngine {
         this.noCandidateStrategy = noCandidateStrategy;
         // LLM judge 复判（二期口子）：默认关，零行为变更。
         // 开启后只把复判结果写进 decision.judge 供观测，**不改档位**——
-        // complexity 定价权归 Portico（Portico/02-架构设计.md 条款 5）。
+        // complexity 定价权归主 Agent 入口项目（主 Agent 入口项目架构设计文档条款 5）。
         this.llmJudge = llmJudge;
         // 风险打标旁路（l2/decision-judge.js 的 judgeRisk）：一次前向同时出
         // 「拦不拦」和「哪一类」，与复杂度 judge 是两个独立开关——
@@ -93,7 +93,7 @@ class RouteEngine {
         // 用不用由 resolveTierDecision 的门控决定——这里不做门控判断，
         // 免得「构造器开、运行门控关」两处状态不一致。
         this._stickyStore = new StickyStore();
-        // 风险旁路单独一份：二次确认（Portico 侧动作）只关心「哪一类、要不要复核」，
+        // 风险旁路单独一份：二次确认（主 Agent 入口项目侧动作）只关心「哪一类、要不要复核」，
         // 不该被 complexity judge 拖着一起等——两条旁路的收口粒度不同，分开存。
         this._riskCalls = new Set();
         // §4/§5 交接触发器契约 + 循环熔断（agent-infra/handoff-contract.md）。
@@ -146,7 +146,7 @@ class RouteEngine {
 
         // LLM judge 异步旁路复判（默认关，l2/decision-judge.js）。
         // 结果只写进 decision.judge 供观测/统计，**不改档位**：
-        // complexity 定价权归 Portico（Portico/02-架构设计.md 条款 5），这里不越权。
+        // complexity 定价权归主 Agent 入口项目（主 Agent 入口项目架构设计文档条款 5），这里不越权。
         // 不 await —— 旁路不能阻塞热路径；judge 不可用时返回 null，零影响。
         //
         // 2026-10-18（外部对照 #71 PilotDeck）：走 _judgeWithSticky 决策链——
@@ -169,7 +169,7 @@ class RouteEngine {
             this._judgeCalls.add(p);
         }
 
-        // 风险打标旁路（同样只观测、不改档位；打标结论归审核侧，不进 Portico 定价）
+        // 风险打标旁路（同样只观测、不改档位；打标结论归审核侧，不进主 Agent 入口项目定价）
         // 无条件回填（失败为 null）：与 judge 一样，好让消费者分清「没跑」和「跑了没结果」。
         if (this.riskGate && typeof task.prompt === 'string' && task.prompt.length > 0) {
             decision.riskPending = true;
@@ -592,7 +592,7 @@ class RouteEngine {
         ]);
     }
 
-    /// 只收口风险旁路（decision.risk）。Portico 的二次确认动作要拿 needsConfirm，
+    /// 只收口风险旁路（decision.risk）。主 Agent 入口项目的二次确认动作要拿 needsConfirm，
     /// 但那与「这条请求该走哪个档位」无关——不该等 complexity judge。
     /// 没有开 riskGate 时立即返回（零等待），与 awaitJudges 的空集行为一致。
     /// @param {number} [timeoutMs=DEFAULT_JUDGE_TIMEOUT] 收口超时，超时后按「跑了没结果」放行

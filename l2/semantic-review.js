@@ -109,7 +109,7 @@ function reviewRouteDecision(decision, task) {
     return { ok: issues.every((i) => i.level !== 'error'), issues };
 }
 
-// 2.2c 交活后产物验证（2026-11-13，Portico N1「交活后评估」折入 costgate）。
+// 2.2c 交活后产物验证（2026-11-13，主 Agent 入口项目 N1「交活后评估」折入 costgate）。
 //   与 2.1/2.2 同构：只产出 issues、不抛错；调用方显式开 throw 才硬拒。
 //   守 D7「声明态 ≠ 运行态」：子 agent 自报 done ≠ 真交了货。
 //   判据（全确定性，绝不引 LLM 兜底 = 05-判据清单）：

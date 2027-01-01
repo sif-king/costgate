@@ -50,7 +50,7 @@ class Orchestrator {
         this.semanticThrow = semanticThrow;   // 默认关：打开则 error 级语义问题在派发前硬拒
         this.fidelityCheck = fidelityCheck;   // 质量工程 2.3：下发 executor 前后比对透传字段（默认关）
         this.fidelityThrow = fidelityThrow;   // 默认关：打开则透传字段被改样即硬拒
-        // 交活后闸门（2026-11-13，Portico N1 折入）：子 agent 自报 done ≠ 真交了货。
+        // 交活后闸门（2026-11-13，主 Agent 入口项目 N1 折入）：子 agent 自报 done ≠ 真交了货。
         //   三者皆默认关/null → 首行守卫直接返回，逐字零行为变更（与 2.2/2.3 同纪律）。
         //   postTaskValidator 契约：返回 issues 数组，或 { ok, issues }（兼容 reviewDelivery）；
         //   项目级更深判据由调用方注入，本层只做确定性验证、绝不引 LLM 兜底。
@@ -264,7 +264,7 @@ class Orchestrator {
         executionOrder.push(st.id);
     }
 
-    // 交活后闸门（2026-11-13，Portico N1「交活后评估」折入 costgate）：
+    // 交活后闸门（2026-11-13，主 Agent 入口项目 N1「交活后评估」折入 costgate）：
     //   子 agent 返回的 value 自报完成 ≠ 真交了货（守 D7「声明态 ≠ 运行态」）。
     //   默认 postTaskGate=false / validator=null → 首行守卫直接返回，逐字零行为变更。
     //   validator 兼容两种返回：issues 数组，或 { ok, issues }（reviewDelivery 的形态）。

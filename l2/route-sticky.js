@@ -39,7 +39,7 @@
 //
 // 架构纪律（与 route-engine 的 judge 旁路同构）：
 //   - 本模块零决策权：只产出「建议档位 + 来源标注」，采不采纳由调用方定
-//     （N3 纯决策铁律；complexity 定价权归 Portico，Portico/02-架构设计.md 条款 5）。
+//     （N3 纯决策铁律；complexity 定价权归主 Agent 入口项目，其架构设计文档条款 5）。
 //   - 门控 PROXY_ROUTE_STICKY 默认关：关时 resolveTierDecision 直接返回 null，
 //     调用方走原逻辑逐字节不变；开时才走决策链。
 //   - 存储纯内存（Map）：进程级，不落盘。落盘是 manager 账本侧的事，

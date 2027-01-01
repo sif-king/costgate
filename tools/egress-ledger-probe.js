@@ -149,7 +149,7 @@ function run(corpusFiles) {
     lines.push('');
     lines.push('本账本只对**真正过 multi-proxy 这一跳**的流量有效。ZCode 当年是客户端自己');
     lines.push('直连 OSS，压根不经过任何代理 ⇒ 真实的 ZCode 行为，这一层照样看不见。');
-    lines.push('它是**观测件**，不是防线。防线在网络层/进程层（见 Portico `27` §2.1）。');
+    lines.push('它是**观测件**，不是防线。防线在网络层/进程层（见兄弟项目出网设计文档）。');
     lines.push('');
 
     return lines.join('\n');

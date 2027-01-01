@@ -184,7 +184,7 @@ function _snapshotCurrent() {
 
 // 未知 complexity 计数器（仅内存）：{ [complexity 原值]: 次数 }。
 // 为什么要有它：见下方 mapTier——未知值静默降级 medium 会让「档位偏移率表」永远拿不到数据，
-// 而 #8（Portico 拍 C：定价归 Portico、执行侧仅可上调）的验收依赖那张表。
+// 而 #8（主 Agent 入口项目拍 C：定价归主 Agent 入口项目、执行侧仅可上调）的验收依赖那张表。
 const _unknownTier = Object.create(null);
 
 // 复杂度 → 档位（消费方：route-engine._mapTier 委托到此；未知 complexity 归 medium）

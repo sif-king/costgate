@@ -117,7 +117,7 @@ describe('fs-observer · WorkBuddy 会话目录', () => {
     });
 
     test('workbuddyCwdFor：命中文件自己的祖先目录，而不只是观测根', () => {
-        // 这条修的是真亏损：文章体系 / Portico 是各自独立的 git 仓库，
+        // 这条修的是真亏损：文章体系 / 兄弟仓是各自独立的 git 仓库，
         // 不在观测根那一层，于是它们下面的改动一天里有八成落成 unknown。
         const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-wb3-'));
         fs.mkdirSync(path.join(home, '.workbuddy', 'projects', 'Users-x-Documents-art'), { recursive: true });

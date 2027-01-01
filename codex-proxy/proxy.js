@@ -1515,7 +1515,7 @@ function detectAgent(req) {
 // ===== 质量层观测 capture（flag-gated，默认关）=====
 // 服务于「模型漂移 / session 切换衔接 / 多 agent 轨迹质量」的量化：只在出口抓
 // 边界证据（usage + logprobs + 输出摘要 + 模型版本），**不碰训练**（铁律：不自训
-// 模型），也**不落完整 prompt/response body**（与 Portico 审计「只落指针不落全文」对齐）。
+// 模型），也**不落完整 prompt/response body**（与主 Agent 入口项目的审计「只落指针不落全文」对齐）。
 // 启用：设 PROXY_TRACE_DIR 指向已存在目录；再设 PROXY_TRACE_FULL=1 才落完整 body
 // （仅本机 eval 用，含敏感内容）。**不设 PROXY_TRACE_DIR ⇒ 整函数为 no-op，零行为变化。**
 // 参照：HF《multi-harness RL》的 capture proxy 范式——这里只取它的「观测半边」。

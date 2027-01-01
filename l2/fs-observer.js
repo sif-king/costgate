@@ -317,7 +317,7 @@ function recentSessionCwds({ home = os.homedir(), days = 7, maxFiles = 40 } = {}
  * 某个文件**自己的祖先目录**里，有没有哪一个正好是 WorkBuddy 的会话 cwd。
  *
  * 为什么不复用 workbuddyCwds(roots)：那个只对着「观测根」正向比一次，
- * 于是根之外的仓库（文章体系、Portico 这类同属一个项目族但各自是 git 仓库的目录）
+ * 于是根之外的仓库（文章体系、兄弟仓这类同属一个项目族但各自是 git 仓库的目录）
  * 全都归不到——实测一天里有 80% 的改动落成 unknown，账就没什么用了。
  *
  * 这里不做路径反解（`a-b` 到底是 `a/b` 还是 `a-b` 本身有歧义），

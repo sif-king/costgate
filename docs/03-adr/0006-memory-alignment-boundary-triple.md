@@ -132,7 +132,7 @@ G1/G2 默认零行为变更、可 shadow 观测、可回滚；G3 明确 deferred
 - [x] **G1 协议对齐（2026-11-18 已同步）**：`memory-alignment-protocol.md §三「过期处理」`补「内核字段（ADR-0006 G1 已支持·门控默认关）」+「已知边界」段 DEFERRED→「部分到位」（G1 已把过期从约定升级为内核可选字段，自动互认/机械推进的 registry/bootstrap 接线仍 DEFERRED）。
 - [x] **G2 已合入（2026-11-17）**：`assessUsage` 只读 scaffold，judge 默认 noop；不 gate 行为。
 - [x] **G2 shadow 已跑一轮（2026-11-18，deterministic mock judge·非 LLM）**：`node -e` 内联跑 `assessUsage`——A 投递未用 `gap=1`/score 0.52、B 已用 `gap=0`/score 0.86、C noop 全 0；gap 逻辑 + noop 全 0 双校验 PASS。证明 scaffold 接线正确、默认 noop 不跑 LLM；「delivered not used」盲点被显式化。⚠️ 这是确定性 mock 演示，**非真实用后分布**。
-- 🔧 **前提纠偏（2026-11-19）**：此前写「无真实 episode 数据可评」**半错**——Portico 有 **224 条真轨迹**（`docs/10-initiatives/trajectories/`，L1-009 批量判过 100 pass/122 violate），但**语义不对口**：那是执行轨迹（steps/calls/ideal），**不是记忆投递事件、无用后标签**（grep `delivered|used|用后|投递` = 0）。⇒ 接 LLM judge 前须先补「记忆投递事件流」采集（谁把哪条记忆投给了谁、用没用上），现有 224 条轨迹**不能直接喂 `assessUsage`**。接 LLM judge 仍须维护者显式开（破零 LLM 铁律）。
+- 🔧 **前提纠偏（2026-11-19）**：此前写「无真实 episode 数据可评」**半错**——兄弟项目有 **224 条真轨迹**（`docs/10-initiatives/trajectories/`，L1-009 批量判过 100 pass/122 violate），但**语义不对口**：那是执行轨迹（steps/calls/ideal），**不是记忆投递事件、无用后标签**（grep `delivered|used|用后|投递` = 0）。⇒ 接 LLM judge 前须先补「记忆投递事件流」采集（谁把哪条记忆投给了谁、用没用上），现有 224 条轨迹**不能直接喂 `assessUsage`**。接 LLM judge 仍须维护者显式开（破零 LLM 铁律）。
 - [ ] **G3 在 multi-proxy 转开放协议时重新评估**，本 ADR 不实现。
 - [x] 6 篇 arXiv 已独立回源（2026-11-17，见上节）：8 编号全真、3 关键篇标题＋作者＋headline 数字相符；余「机构归属＋正文细节数字」待读全文。
 - [x] **shadow 基线已建 + 已落码后复验（2026-11-17）**：落码前 `memory-align.demo.js` 8/8；落码后 11/11 + `memory-merge.demo.js` 12/12，全量 34 个 l2 demo 全绿 exit 0。
@@ -144,12 +144,12 @@ G1/G2 默认零行为变更、可 shadow 观测、可回滚；G3 明确 deferred
 **维护者拍板状态**：老板「能做都做」授权下，G1+G2 已落码（2026-11-17，门控默认关·34 demo 全绿）；G1 协议同步、G2 shadow 跑轮已做（2026-11-18）；G3 仍 deferred。
 
 ### 待老板拍（2026-11-19 回源重评·两处前提已纠偏）
-- **G2 是否接真实 LLM judge → 仍不接，数据前提已补明**。🔧 纠偏：Portico 有 224 条真轨迹但**语义不对口**（执行轨迹非记忆投递事件、无用后标签），不能直接喂 `assessUsage`。前置条件三者须齐备：① 补「记忆投递事件流」采集（见下方数据契约草案）② 老板显式拍破「零 LLM」铁律 ③ 有可评的真实投递数据。缺一不接（投机性防御先报价）。
+- **G2 是否接真实 LLM judge → 仍不接，数据前提已补明**。🔧 纠偏：兄弟项目有 224 条真轨迹但**语义不对口**（执行轨迹非记忆投递事件、无用后标签），不能直接喂 `assessUsage`。前置条件三者须齐备：① 补「记忆投递事件流」采集（见下方数据契约草案）② 老板显式拍破「零 LLM」铁律 ③ 有可评的真实投递数据。缺一不接（投机性防御先报价）。
 - **G3 是否实现吸收端输入过滤 → 建议 deferred 不动**。本地单用户爆炸半径小；仅当 multi-proxy 转开放协议时重评。MemHarmBench 是外部威胁佐证，本地单用户不值得现在加过滤。
 - **#137 Hindsight 本地试跑 → 可跑，试跑须老板点头（OOM/服务纪律）**。🔧 纠偏见上「后续工作」条：硬件与网关具备，~~唯一真风险＝27B MLX 的 JSON schema 稳定性~~ → **该判断已于 2026-11-20 深夜实跑证伪**（4B 上 3/3 过 Pydantic 校验），真坑是输出语言漂移＋中文漏抽（设 `HINDSIGHT_API_LLM_OUTPUT_LANGUAGE=Chinese` 可治），见文末「schema 实测结论」。**不接码**；真起服务须老板点头，不擅自动。
 
 ### G2 前置准备（2026-11-19 落·纯草案·不接码不接 LLM）
-**「记忆投递事件流」数据契约草案**（喂 `assessUsage` 的真实数据长这样；当前 Portico 224 条执行轨迹缺这些字段）：
+**「记忆投递事件流」数据契约草案**（喂 `assessUsage` 的真实数据长这样；当前兄弟项目 224 条执行轨迹缺这些字段）：
 ```jsonc
 {
   "episodeId": "稳定 id",

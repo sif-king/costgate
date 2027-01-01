@@ -328,7 +328,7 @@ export function loadEnabledProviderConfigs(): ProviderConfig[] {
  * 质量层 capture（与 codex-proxy 同款 flag-gated 范式；参照 HF《multi-harness RL》的 capture proxy「观测半边」）。
  * 默认关：不设 PROXY_TRACE_DIR ⇒ 整函数为 no-op，零行为变化。设了才把每次非流响应的
  * requestedModel / resolvedModel / responseModel(上游实际返回) / usage / finish_reason / logprobs / 输出摘要
- * 落到 TRACE_DIR 的 jsonl。不碰训练（守「不自训模型」铁律），纯观测；不落完整 body（与 Portico
+ * 落到 TRACE_DIR 的 jsonl。不碰训练（守「不自训模型」铁律），纯观测；不落完整 body（与主 Agent 入口项目
  * 审计「只落指针不落全文」对齐）。drift 信号：responseModel ≠ requestedModel 即上游静默换后端。
  */
 const TRACE_DIR = process.env['PROXY_TRACE_DIR'] || '';
