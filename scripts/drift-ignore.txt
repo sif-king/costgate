@@ -94,3 +94,17 @@ l2/L2-QUALITY-ENGINEERING.md
 #   于是在干净 checkout 上必然被判「引用文件已删除」。属「入库文档 ↔ 本地私有件」，
 #   超出本守卫「本仓文档 ↔ 本仓代码」的视野。保留该句（历史如实叙述），进 ignore。
 docs/02-product/dsh-integration.md
+
+# —— 2027-01-01 drift-clear · DECISIONS.md 历史决策引用的已合并测试（e5b73df 阶段 B 重构删除）——
+# DECISIONS.md 是决策日志，记录的是「当时基于这些测试做的决策」（如 :219 载 spa-views.spec.js
+# 假绿数月）；这些测试在阶段 B 重构中合并/删除。改 DECISIONS.md 会篡改历史记录，故进 ignore
+# 而非删句（同 10-31 段语义：历史记录如实叙述当时情况）。
+# basename glob 覆盖「带 tests/node|e2e 前缀 + 裸名」两种引用形态；须以精确文件名收尾，不误伤他文件。
+*spa-views.spec.js
+*panel-inline-handlers.test.js
+*panel-overview-ownership.test.js
+*panel-onboarding-ownership.test.js
+*panel-sessions-ownership.test.js
+*panel-shell-banners.test.js
+*panel-auth-layer.test.js
+*panel-route-table.test.js
