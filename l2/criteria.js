@@ -18,8 +18,9 @@
  *   C-003 引用可达    文档里的 `path:line` 必须指得到真实文件和行。
  *                     来历：搬文档后行号整体漂移，读者按图索骥全落空。
  *
- * 输出形状固定：{id, title, verdict: pass|fail|skip, evidence[]}。
+ * 输出形状固定：{id, title, verdict: pass|fail|skip|error, evidence[]}。
  * 不许只吐一个分——「8 分不通过」没法让 agent 改。
+ * skip＝不适用（没找到输入）；error＝判据自己崩了。两者不许混（2027-01-02 评估 A1）。
  */
 
 const fs = require('fs');
@@ -285,10 +286,12 @@ function runAll({ root = process.cwd() } = {}) {
     try {
       results.push(fn({ root: abs }));
     } catch (e) {
+      // 判据自己崩了 ≠ 「不适用」。记 skip 会让崩溃洗绿（退出码 0），
+      // 与「没找到 README 跳过」混在一处＝把读不到渲染成没有。单列 error。
       results.push({
         id: 'C-???',
         title: fn.name,
-        verdict: 'skip',
+        verdict: 'error',
         evidence: [`执行出错：${e.message}`],
       });
     }
@@ -299,6 +302,9 @@ function runAll({ root = process.cwd() } = {}) {
     pass: results.filter((r) => r.verdict === 'pass').length,
     fail: results.filter((r) => r.verdict === 'fail').length,
     skip: results.filter((r) => r.verdict === 'skip').length,
+    error: results.filter((r) => r.verdict === 'error').length,
+    // 实际评估过的条数：0 = 未检。未检 ≠ 通过，调用方（bin/costgate）据此退非 0。
+    evaluated: results.filter((r) => r.verdict !== 'skip').length,
   };
 }
 

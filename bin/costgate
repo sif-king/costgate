@@ -227,12 +227,21 @@ function cmdCheck() {
   const res = criteria.runAll({ root: target });
   head(`costgate check · ${target}`);
   for (const r of res.results) {
-    const tag = r.verdict === 'pass' ? green('pass') : r.verdict === 'fail' ? red('FAIL') : dim('skip');
+    const tag = r.verdict === 'pass' ? green('pass')
+      : r.verdict === 'fail' ? red('FAIL')
+      : r.verdict === 'error' ? red('ERROR')
+      : dim('skip');
     line(`  ${r.id.padEnd(9)}${tag.padEnd(TTY ? 14 : 6)}${r.title}`);
     for (const e of r.evidence || []) line(`    ${dim(e)}`);
   }
-  head(`结果：${res.pass} 过 / ${res.fail} 不过 / ${res.skip} 跳过`);
-  process.exit(res.fail > 0 ? 1 : 0);
+  head(`结果：${res.pass} 过 / ${res.fail} 不过 / ${res.skip} 跳过 / ${res.error || 0} 异常`);
+  // 未检 ≠ 通过：0 条实际评估（全 skip）时退非 0 并明说，不许静默绿。
+  // 判据自己崩了（error）同样退非 0——崩溃不是「不适用」。
+  if ((res.pass || 0) + (res.fail || 0) + (res.error || 0) === 0) {
+    line(yellow(`未检：0 条实际评估（${res.skip} 条跳过）。未检 ≠ 通过，本次不构成通过证明。`));
+    process.exit(1);
+  }
+  process.exit((res.fail || 0) + (res.error || 0) > 0 ? 1 : 0);
 }
 
 // manager 端口接仓内既有约定 MANAGER_URL（codex/claude proxy、两个 budget-check、

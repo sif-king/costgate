@@ -12,6 +12,13 @@ This file is part of the costgate project.
 
 ## [未发布]
 
+### 判据 CLI：崩溃与未检不再洗绿（2027-01-02）
+
+- `costgate check`：判据内部抛错从记 `skip` 改为记 `error`，退出码 1——崩溃不是「不适用」。
+- `costgate check`：0 条实际评估（全 skip）时明示「未检 ≠ 通过」并退出码 1，不再静默绿。
+- 来源：2027-01-02 外部开源工具（agent-inspect）深度评估落点 A1/A5（评估正本在内部库，路径不写公开仓）；单测 `multi-proxy-manager/tests/unit/criteria.test.js` 12/12 过。
+- `lib/action-audit.js`：补注「幂等键只证明意图、不证明 exactly-once；写操作 unknown/超时先对账再重试」（A5，注释级）。
+
 ### 面板 UI 重构（2026-12，阶段 A–D 全部落地）
 
 - **12 页平铺 → 22 页四域**：`public/` 按 `ledger/`（看账）/ `behavior/`（改行为）/ `config/`（接入配置）/ `ops/`（运维）四域分组；`dashboard.html`（2110 行）拆成 `ledger/today` + `ledger/overview` + `behavior/alerts`，`proxy-config.html`（2529 行）拆成 `config/proxy` + `behavior/routing`；导航按四域分组。见 `docs/02-product/UI域划分草案-2026-12-29.md`。

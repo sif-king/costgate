@@ -129,10 +129,35 @@ describe('criteria · runAll 形状', () => {
         for (const r of res.results) {
             expect(r.id).toMatch(/^C-00\d$/);
             expect(typeof r.title).toBe('string');
-            expect(['pass', 'fail', 'skip']).toContain(r.verdict);
+            expect(['pass', 'fail', 'skip', 'error']).toContain(r.verdict);
             expect(Array.isArray(r.evidence)).toBe(true);
         }
-        expect(res.pass + res.fail + res.skip).toBe(3);
+        expect(res.pass + res.fail + res.skip + res.error).toBe(3);
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+});
+
+describe('criteria · error 态与未检语义（2027-01-02 评估 A1）', () => {
+    test('判据内部崩了记 error，不记 skip', () => {
+        // gates.js 存在但 GATES 不是数组 → gateDefaults 里 .map 抛错 → 落到 runAll 的 catch
+        const root = mkRepo({
+            'multi-proxy-manager/lib/gates.js': 'module.exports = { GATES: "not-an-array" };\n',
+        });
+        const res = criteria.runAll({ root });
+        const errs = res.results.filter((r) => r.verdict === 'error');
+        expect(errs.length).toBe(1);
+        expect(errs[0].evidence.join(' ')).toContain('执行出错');
+        expect(res.error).toBe(1);
+        expect(res.evaluated).toBe(1);
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    test('全 skip＝未检：evaluated 为 0（调用方据此退非 0）', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-crit-empty-'));
+        const res = criteria.runAll({ root });
+        expect(res.evaluated).toBe(0);
+        expect(res.skip).toBe(3);
+        expect(res.error).toBe(0);
         fs.rmSync(root, { recursive: true, force: true });
     });
 });

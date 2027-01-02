@@ -99,6 +99,8 @@ class ActionAudit {
 
     /**
      * 对账查询：按 idempotencyKey 查该动作的历史记录（B 类故障「先查原动作」的落点）。
+     * 🔴 幂等键只证明「意图」，不证明 exactly-once：查到同键记录也不等于上次写成功，
+     * 写操作遇 unknown / 超时一律先对账再决定是否重试（2027-01-02 agent-inspect 评估 A5 口径）。
      * @returns {Array} 命中条目（按时间正序）
      */
     queryByIdempotencyKey(idempotencyKey) {
