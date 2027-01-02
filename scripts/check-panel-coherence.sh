@@ -96,7 +96,7 @@ while IFS=: read -r page route need_nav; do
   [ -n "${page:-}" ] || continue
   [ "$need_nav" = "yes" ] || continue
   grep -qE "href:[[:space:]]*'/$route'" "$NAV_JS" || \
-    fail "$page.html（/$route）登记为「要有导航入口」，但 nav.js 没有 href: '/$route'（用户只能手敲 URL）"
+    fail "$page.html（/${route}）登记为「要有导航入口」，但 nav.js 没有 href: '/$route'（用户只能手敲 URL）"
 done <<EOF
 $PAGE_REGISTRY
 EOF
@@ -169,7 +169,7 @@ done < <(find "$PANEL_DIR" -name '*.html' | sort)
 # 2026-12-29 域重构：递归扫描（原只扫顶层）。
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
-  fail "版本号写死：$hit（改为占位 '—' + 从 /api/version 填）"
+  fail "版本号写死：${hit}（改为占位 '—' + 从 /api/version 填）"
 done < <(find "$PANEL_DIR" -name '*.html' -exec grep -HnE 'id="(sidebarVersion|aboutVersion)">[0-9vV]' {} + 2>/dev/null)
 if grep -qE 'id="sidebarVersion">[0-9vV]' "$NAV_JS"; then
   fail "nav.js 的 buildFooter() 里写死了版本号（改成 '—'，由 fillSidebarVersion() 从 /api/version 填）"

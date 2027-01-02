@@ -34,7 +34,7 @@ bash scripts/check-legacy-refs.sh || fail=1
   if [ "$localsha" = "$zero" ]; then continue; fi   # tag deletion 等
   case "$_localref" in
     refs/heads/backup*|refs/heads/local/no-push*|refs/heads/memory-records|refs/heads/e2e-stability*)
-      echo "[push-gate] 拒绝推送本地专用备份分支: $_localref（旧历史含内部资产，永不推）"
+      echo "[push-gate] 拒绝推送本地专用备份分支: ${_localref}（旧历史含内部资产，永不推）"
       fail=1
       continue ;;
   esac

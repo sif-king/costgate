@@ -164,7 +164,7 @@ case "${1:---check}" in
     log "更新完成。回滚： bash $0 --revert"
     ;;
   --revert)
-    [ -f "$STATE" ] || fail "没有 $STATE，无从回滚"
+    [ -f "$STATE" ] || fail "没有 ${STATE}，无从回滚"
     PREV="$(awk '{print $1}' "$STATE")"
     log "=== 回滚到 ${PREV:0:8} ==="
     git -C "$REPO" reset --hard "$PREV" >/dev/null 2>&1 || fail "reset 失败，工作区保持原样没动"

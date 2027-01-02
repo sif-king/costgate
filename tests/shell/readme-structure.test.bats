@@ -120,7 +120,7 @@ section_body() {
       *) continue ;;
     esac
     grep -qF -- "$url" "$METHOD" || {
-      echo "README 对比了 $url，但 DOCS-METHODOLOGY.md §5 没有它的出处行" >&2
+      echo "README 对比了 ${url}，但 DOCS-METHODOLOGY.md §5 没有它的出处行" >&2
       bad=1
     }
   done < <(printf '%s\n' "$body" | grep -oE 'https://[^) ]+' | sort -u)
@@ -187,7 +187,7 @@ section_body() {
       return 1
     }
     grep -qF "$f" "$README" || {
-      echo "README 没有链接到 $f（拆出去的内容找不到了）" >&2
+      echo "README 没有链接到 ${f}（拆出去的内容找不到了）" >&2
       return 1
     }
   done

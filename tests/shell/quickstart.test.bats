@@ -190,7 +190,7 @@ setup() {
   # 锚点用 '# reportUsage' 而不是具体日志名：日志名现在随 MP_QS_CLIENT 变（codex/claude）
   log_line="$(grep -n '# reportUsage' "$QS" | cut -d: -f1 | head -1)"
   [ -n "$reuse_line" ] && [ -n "$log_line" ] || { echo "锚点找不到" >&2; return 1; }
-  [ "$reuse_line" -lt "$log_line" ] || { echo "复用这条没排在排查第一条（$reuse_line vs $log_line）" >&2; return 1; }
+  [ "$reuse_line" -lt "$log_line" ] || { echo "复用这条没排在排查第一条（$reuse_line vs ${log_line}）" >&2; return 1; }
 }
 
 @test "claude client mode exists and is wired end to end (not just a label)" {
@@ -283,7 +283,7 @@ setup() {
   rm_line="$(grep -nF 'rm -rf "$dir/$partial"' "$QS" | cut -d: -f1 | head -1)"
   [ -n "$ok_line" ] && [ -n "$rm_line" ] || { echo "锚点找不到：ok=$ok_line rm=$rm_line" >&2; return 1; }
   # 清理必须在「补装后复核通过」之后；写在前头等于删了再装，自废
-  [ "$rm_line" -gt "$ok_line" ] || { echo "清理写在补装复核之前（$rm_line vs $ok_line）" >&2; return 1; }
+  [ "$rm_line" -gt "$ok_line" ] || { echo "清理写在补装复核之前（$rm_line vs ${ok_line}）" >&2; return 1; }
   # 不许直接对 node_modules 本体下手
   run grep -qF 'rm -rf "$dir/node_modules"' "$QS"
   [ "$status" -ne 0 ]
@@ -396,5 +396,5 @@ setup() {
   rm_line="$(grep -nF 'rm -rf "$dir/$partial"' "$QS" | cut -d: -f1 | head -1)"
   node_line="$(grep -nF 'rmSync(process.argv[1]' "$QS" | cut -d: -f1 | head -1)"
   [ -n "$rm_line" ] && [ -n "$node_line" ] || { echo "锚点找不到 rm=$rm_line node=$node_line" >&2; return 1; }
-  [ "$node_line" -gt "$rm_line" ] || { echo "node 兜底写在 rm -rf 之前（$node_line vs $rm_line），顺序反了" >&2; return 1; }
+  [ "$node_line" -gt "$rm_line" ] || { echo "node 兜底写在 rm -rf 之前（$node_line vs ${rm_line}），顺序反了" >&2; return 1; }
 }

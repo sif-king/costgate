@@ -22,19 +22,19 @@ setup() {
 @test "app bundle identity is costgate, not the old names" {
   run /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PLIST"
   [ "$output" = "costgate" ] || {
-    echo "CFBundleName 是「$output」：Dock 与 Finder 会显示这个名字" >&2
+    echo "CFBundleName 是「${output}」：Dock 与 Finder 会显示这个名字" >&2
     return 1
   }
   run /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST"
   [ "$output" = "costgate" ] || {
-    echo "CFBundleExecutable 是「$output」：和 build.sh 里的二进制名必须一致" >&2
+    echo "CFBundleExecutable 是「${output}」：和 build.sh 里的二进制名必须一致" >&2
     return 1
   }
   run /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST"
   case "$output" in
     com.sifking.costgate.*) ;;
     *)
-      echo "CFBundleIdentifier 是「$output」：旧的 com.multi-proxy.* 会让系统认成另一个应用" >&2
+      echo "CFBundleIdentifier 是「${output}」：旧的 com.multi-proxy.* 会让系统认成另一个应用" >&2
       return 1
       ;;
   esac

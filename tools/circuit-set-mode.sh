@@ -39,7 +39,7 @@ echo "plist    : $PLIST"
 echo
 
 if [ "$CUR" = "$MODE" ]; then
-  echo "→ 已经是 $MODE，无需改动。"
+  echo "→ 已经是 ${MODE}，无需改动。"
   exit 0
 fi
 
@@ -75,7 +75,7 @@ except Exception: print("")' 2>/dev/null)"
 done
 
 if [ "$OK" -eq 1 ]; then
-  echo "✓ 已生效：circuit.mode = $MODE（/health 已确认）"
+  echo "✓ 已生效：circuit.mode = ${MODE}（/health 已确认）"
   exit 0
 fi
 

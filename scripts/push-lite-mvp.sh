@@ -41,7 +41,7 @@ if [ "$MODE" = "push" ]; then
    docker tag "multi-proxy-lite:$TAG" "$OWNERREPO:$TAG"
    echo "→ 推送中（约 577MB，可能数分钟）..."
    docker push "$OWNERREPO:$TAG"
-   echo "[OK] 已推 $OWNERREPO:$TAG；验证 docker pull $OWNERREPO:$TAG；国内拉取慢可另建 ACR/腾讯云源双推"
+   echo "[OK] 已推 $OWNERREPO:${TAG}；验证 docker pull $OWNERREPO:${TAG}；国内拉取慢可另建 ACR/腾讯云源双推"
 else
    echo "[dry-run] 未真推。确认无误后执行真推：bash scripts/push-lite-mvp.sh $OWNERREPO --push"
 fi

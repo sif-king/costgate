@@ -34,7 +34,7 @@ run() {
   if [ "$DRY" = 1 ]; then printf '  [dry-run] %s\n' "$*"; else eval "$@"; fi
 }
 
-[ -d "$APP" ] || { say "没有 $APP，无需回滚"; exit 0; }
+[ -d "$APP" ] || { say "没有 ${APP}，无需回滚"; exit 0; }
 
 say "回滚 $APP"
 say "  备份目录：$BACKUP"

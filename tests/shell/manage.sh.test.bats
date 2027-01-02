@@ -96,7 +96,7 @@ setup() {
 
   run bash -c "source '$MANAGE_SH' >/dev/null 2>&1; is_port_in_use(){ return 1; }; rc=0; show_status >/dev/null 2>&1 || rc=\$?; echo \$rc"
   [ "$status" -eq 0 ]
-  [ "$output" = "$n" ] || { echo "期望返回 $n，实际返回 $output" >&2; return 1; }
+  [ "$output" = "$n" ] || { echo "期望返回 ${n}，实际返回 $output" >&2; return 1; }
 }
 
 @test "show_status returns 0 when every service is up" {

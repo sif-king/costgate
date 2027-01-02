@@ -116,7 +116,7 @@ do_stop() {
     if kill "$pid" 2>/dev/null; then echo "已停止 manager pid=$pid"; else echo "pid=$pid 已不存在"; fi
     rm -f "$PIDFILE"
   else
-    echo "无 pidfile（$PIDFILE），未启动或已停止"
+    echo "无 pidfile（${PIDFILE}），未启动或已停止"
   fi
   exit 0
 }

@@ -87,11 +87,11 @@ check_node_runtime() {
   major="${major%%.*}"
   case "$major" in
     ''|*[!0-9]*)
-      print_err "无法解析 Node 版本：$raw。请确认 'node -v' 输出正常后重试。"
+      print_err "无法解析 Node 版本：${raw}。请确认 'node -v' 输出正常后重试。"
       exit 1 ;;
   esac
   if [ "$major" -lt 20 ]; then
-    print_err "Node 版本过低：$raw（multi-proxy 需要 >= 20）。请升级后重试。"
+    print_err "Node 版本过低：${raw}（multi-proxy 需要 >= 20）。请升级后重试。"
     exit 1
   fi
   print_ok "Node 运行时：$raw"
@@ -616,7 +616,7 @@ uninstall_checklist() {
   # --- D. 保留项（明确不删）---
   echo "  [保留·不删]"
   echo "    [?] 各模块 .env（含 API 密钥，永不删）"
-  echo "    [?] 项目源码目录 $ROOT_DIR（需手动删除）"
+  echo "    [?] 项目源码目录 ${ROOT_DIR}（需手动删除）"
   [ -e "$HOME/.dsh" ] && echo "    [!] ~/.dsh（第三方主目录，仅警告不删）"
   echo ""
   print_info "$(fmt "清单统计：当前存在 %d 项将被触碰 / %d 项不存在（仅预览，未做任何改动）" "$n_present" "$n_absent")"

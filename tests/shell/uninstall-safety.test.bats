@@ -188,7 +188,7 @@ setup() {
     return 1
   }
   [ "$guard_line" -lt "$ok_line" ] || {
-    echo "「卸载完成」写在 dry-run 判据之前（$ok_line vs $guard_line）——预览会报成功" >&2
+    echo "「卸载完成」写在 dry-run 判据之前（$ok_line vs ${guard_line}）——预览会报成功" >&2
     return 1
   }
   # 预览分支必须明确说「什么都没删」，不能只说「预览模式」
@@ -202,7 +202,7 @@ setup() {
   # A-4a 是静态判断（可能被改写成等价形式骗过），这条真跑一次预览。
   # preview 路径设计上只读；跑完断言「说了没删」且「没自称完成」。
   run bash -c "cd '$PROJECT_ROOT' && timeout 90 bash ./install.sh --uninstall --dry-run"
-  [ "$status" -eq 0 ] || { echo "预览退出码 $status（应为 0）" >&2; return 1; }
+  [ "$status" -eq 0 ] || { echo "预览退出码 ${status}（应为 0）" >&2; return 1; }
   [[ "$output" == *"什么都没有删除"* ]] || {
     echo "预览没说「什么都没有删除」" >&2
     return 1

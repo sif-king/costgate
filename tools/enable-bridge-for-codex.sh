@@ -84,7 +84,7 @@ echo "=== 3/4 切换 Codex base_url ==="
 echo "   ✅ 备份 → $BACKUP"
 
 if grep -q "base_url = \"$TO_URL\"" "$CODEX"; then
-  echo "   ✅ 已经是 $TO_URL，无需改动"
+  echo "   ✅ 已经是 ${TO_URL}，无需改动"
 else
   sed -i '' "s|base_url = \"$FROM_URL\"|base_url = \"$TO_URL\"|g" "$CODEX"
   grep -q "base_url = \"$TO_URL\"" "$CODEX" \
