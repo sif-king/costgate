@@ -30,10 +30,21 @@ const ROOT = path.resolve(__dirname, '..');
 function readFileSafe(p) { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } }
 function exists(p) { try { fs.accessSync(p); return true; } catch { return false; } }
 function nonEmptyHtml(dir) {
+  // 递归：页面在 2026-12-29 域重构后进了 public/{ledger,config,ops,behavior}/ 子目录，
+  // 只读顶层会得到 0 页（web-pages 误报 fail）。
   if (!exists(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => f.endsWith('.html') && f !== 'index.html'
-    || (f.endsWith('.html') && f === 'index.html'))
-    .filter((f) => { try { return fs.statSync(path.join(dir, f)).size > 0; } catch { return false; } });
+  const out = [];
+  const walk = (d, rel) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      const r = rel ? `${rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) { walk(p, r); continue; }
+      if (!ent.name.endsWith('.html')) continue;
+      try { if (fs.statSync(p).size > 0) out.push(r); } catch {}
+    }
+  };
+  walk(dir, '');
+  return out;
 }
 function grepFile(p, re) { const t = readFileSafe(p); return t ? re.test(t) : false; }
 

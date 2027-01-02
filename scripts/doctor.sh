@@ -74,7 +74,7 @@ probe_bin() {
   local path out err rc
   path="$(command -v "$name" 2>/dev/null)"
   if [ -z "$path" ]; then
-    nota "$name 未安装 —— 需要时再装（$hint）"
+    nota "$name 未安装 —— 需要时再装（${hint}）"
     return 0
   fi
   # 解析软链到真实文件，报出来才能回答「我到底跑的是哪一份」
@@ -256,7 +256,7 @@ if port_busy "$CODEX_PORT"; then
          fix "重启 codex-proxy：launchctl kickstart -k gui/\$(id -u)/<label>" ;;
     000) hard "codex-proxy 端口探活成功但 HTTP 请求连不上 —— 服务半死"
          fix "重启 codex-proxy" ;;
-    *)   warn "codex-proxy /v1/models 返回 $HTTP（不一定是故障，看它是否要求鉴权）" ;;
+    *)   warn "codex-proxy /v1/models 返回 ${HTTP}（不一定是故障，看它是否要求鉴权）" ;;
   esac
 fi
 

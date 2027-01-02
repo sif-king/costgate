@@ -123,7 +123,7 @@ Licensed under AGPL-3.0 (source) + Commercial license (see LICENSE-COMMERCIAL.md
 
 | # | 债 | 证据 | 影响 |
 |---|---|---|---|
-| 1 | ~~单体页~~ **已还清（2026-12 阶段 B）** | `dashboard.html`（2110 行）拆成 `ledger/today` + `ledger/overview` + `behavior/alerts`；`proxy-config.html`（2529 行）拆成 `config/proxy` + `behavior/routing` | —（原债销账） |
+| 1 | ~~单体页~~ **已还清（2026-12 阶段 B）** | `dashboard.html`（2110 行）拆成 `ledger/today` + `ledger/overview` + `behavior/alerts`；原 proxy-config 页（2529 行，已删）拆成 `config/proxy` + `behavior/routing` | —（原债销账） |
 | 2 | ~~零子目录~~ **已还清（2026-12 阶段 A）** | `public/` 现为四域子目录（`ledger/` `behavior/` `config/` `ops/`）+ `views/` 业务视图层 | —（原债销账） |
 | 3 | 设置页关注点混杂 | `ops/settings.html` 把「撤销授权」「配置导出」「法务」塞一页（2026-12-29 UI 域划分草案遗留项；「免费模型插件」段已于 2026-11-30 移除，转 BACKEND-ONLY 走 CLI） | 改一处要读整页 |
 | 4 | 孤儿后端 | 7 条 `/api/*` 面板零引用（已标 `BACKEND-ONLY`） | 以为没做（实际是 API/CLI 用） |

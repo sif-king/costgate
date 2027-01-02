@@ -68,3 +68,29 @@ setup() {
   run grep -c 'worktree remove' "$PRE"
   [ "$output" -ge 1 ]
 }
+
+@test "tests/node gate runs the full glob same as CI (not a hand-picked subset)" {
+  # CI 早就是 node --test tests/node/*.test.js（全量通配）；preflight 若退回手写四条，
+  # 其余文件就只在 CI 跑 —— 又回到「本地全绿、CI 红」（2027-01-02 实测 11 文件里 7 个没跑）。
+  run grep -qF 'node --test tests/node/*.test.js' "$PRE"
+  [ "$status" -eq 0 ]
+}
+
+@test "every scripts/ guard entrypoint CI runs is also run by preflight" {
+  # 从 workflow 里抽 CI 会跑的 scripts/ 入口（preflight 自身除外），逐个确认 preflight 也跑。
+  # 注入：删掉 preflight 里任意一条（如 meta-guard）-> 本测试红。
+  local f ci_entry b missing=""
+  for f in "$PROJECT_ROOT"/.github/workflows/*.yml; do
+    while IFS= read -r ci_entry; do
+      b="$(basename "$ci_entry")"
+      [ "$b" = "preflight.sh" ] && continue
+      grep -qF "$b" "$PRE" || missing="$missing $b"
+    done < <(grep -oE 'scripts/[A-Za-z0-9_.-]+\.(js|sh|py)' "$f" | sort -u)
+  done
+  [ -z "$missing" ] || { echo "CI 跑的 scripts 守卫，preflight 没跑：$missing" >&2; return 1; }
+}
+
+@test "gap-guard step says not-run instead of pretending green when run.js is absent" {
+  run grep -qF '未找到 gap-guard run.js' "$PRE"
+  [ "$status" -eq 0 ]
+}

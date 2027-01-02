@@ -170,7 +170,7 @@ costgate 是**本地 AI 编码工具的网关 + 中台**：把 Codex / Claude / 
 
 **UI 重构（2026-12，阶段 A–D 已全部落地）**：
 - 阶段 A `b6de62d`：建四域目录，迁移页面（不改内容）。
-- 阶段 B `97f297a`+`e5b73df`+`3aaa977`：拆 `dashboard.html`（2110 行）→ `ledger/today`+`ledger/overview`+`behavior/alerts`；拆 `proxy-config.html`（2529 行）→ `config/proxy`+`behavior/routing`。
+- 阶段 B `97f297a`+`e5b73df`+`3aaa977`：拆 `dashboard.html`（2110 行）→ `ledger/today`+`ledger/overview`+`behavior/alerts`；拆原 proxy-config 页（2529 行，已删）→ `config/proxy`+`behavior/routing`。
 - 阶段 C `4d765b2`+`6c79e42`：新增 `behavior/orchestration.html`+`behavior/circuit.html` 控制面。
 - 阶段 D `4c97ef9`：导航按四域分组 + 走查守卫 `nav-walk.spec.js`。
 - 详见 `docs/02-product/UI域划分草案-2026-12-29.md`。

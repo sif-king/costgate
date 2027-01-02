@@ -181,17 +181,17 @@ run_step "shell 脚本门禁（tests/shell/check.sh）" bash tests/shell/check.s
 run_step "面板清单/导航可达/孤儿后端标注（scripts/check-panel-coherence.sh）" bash scripts/check-panel-coherence.sh
 
 # ── 3c. 面板行为（CI: manager job「panel behavior tests」）──
-# 四条纯 node 断言：内联脚本语法 / 读失败不许假绿 / 写失败不许乐观更新 / toast 结构契约。
-# 它们长期没进任何闸门 —— 结果页面重构后脚手架脱节，红了也没人知道
-# （实测 5 + 6 条假红：MPStates 未 stub、只取到外链 <script src>、缺 addEventListener）。
-# 不并入 jest：它们不需要 npm ci，跑一次不到 2 秒，放在最前面最快暴露。
-run_step "面板行为测试（tests/node 四条）" bash -c '
+# 与 CI 同一条命令：node --test tests/node/*.test.js（全量通配）。
+# 2027-01-02 治理：此前这里只手写四条、CI 早就是全量通配 —— 结果是另 7 条只在 CI 跑，
+# 「本地全绿、CI 红」照样能发生（preflight 存在的理由就是消除这种不对称）。
+run_step "面板行为测试（tests/node 全量，同 CI）" bash -c '
   cd multi-proxy-manager &&
-  node tests/node/panel-syntax-guard.test.js &&
-  node tests/node/panel-read-failure.test.js &&
-  node tests/node/proxy-config-write-safety.test.js &&
-  node tests/node/mp-kernel-toast.test.js
+  node --test tests/node/*.test.js
 '
+
+# ── 3d. 元守卫 · MCP 边界门自证（CI: meta-guard 步）──
+# 门开必绿、门关必红；本机 ~1 秒。此前只在 CI 跑，本地 preflight 看不到。
+run_step "MCP 边界门自证（scripts/meta-guard-mcp-gate.js）" node scripts/meta-guard-mcp-gate.js
 
 # ── 4. 版权头（CI: license-header job）──
 # CI 判据是「候选文件数 == 0」，调的是同一个脚本。
@@ -240,12 +240,28 @@ run_step "生产依赖有没有主（scripts/check-prod-deps.js）" node scripts
 # ── 6b. 镜像构建上下文（同样只对外部用户失败：dist 在本地、不在干净 clone）──
 run_step "镜像 COPY 源在不在构建上下文里（scripts/check-docker-context.js）" node scripts/check-docker-context.js
 
+# ── 6b2. 镜像运行时闭包（CI: docker runtime closure 步；漏 COPY 时构建绿、运行崩）──
+run_step "镜像运行时闭包（scripts/check-docker-runtime-closure.js）" node scripts/check-docker-runtime-closure.js
+
 # ── 6c. 旧历史 ref 卫生（防 git push --tags / --all 把内部资产送回公开仓）──
 run_step "旧历史 ref 有没有混进发布通道（scripts/check-legacy-refs.sh）" bash scripts/check-legacy-refs.sh
 
 # ── 6d. 对外文档的句子层（结构守卫抓不到的那一半：破折号/反问/元话语/套话）──
 # 判据与阈值真源：docs/12-docs/DOCS-METHODOLOGY.md §7；词表在脚本里，不抄进文档。
 run_step "对外文档读起来像不像 AI 写的（scripts/check-doc-tone.js）" node scripts/check-doc-tone.js
+
+# ── 6e. 质量落差静态层（CI: gap-guard job；跨仓工具不在就明说未跑）──
+# 与 CI 同一个脚本。CI 没有工具时会警告并跳过；本地同样不许把「没跑」说成「过了」。
+if [ -n "${GAP_GUARD_RUN:-}" ] || [ -f "../agent-infra/gap-guard/run.js" ] || [ -n "${GAP_GUARD_HOME:-}" ]; then
+  run_step "质量落差静态层（scripts/gap-guard-ci.sh）" bash scripts/gap-guard-ci.sh --gate p0
+else
+  skip "质量落差静态层（未找到 gap-guard run.js：设 GAP_GUARD_RUN 或在同级 ../agent-infra）"
+  SKIPPED=$((SKIPPED + 1))
+fi
+
+# ── 6f. 内部资产 push 闸门（CI: push-gate check）──
+# CI 对 HEAD 跑的同一脚本；本机 0.2 秒。它查的是「已提交的 commit 里有没有内部资产」。
+run_step "内部资产不进公开树（scripts/push-gate-check.sh HEAD）" bash scripts/push-gate-check.sh HEAD
 
 # ── 7. 依赖审计（CI: dep-audit job）──
 if [ -n "${CI:-}" ] || python3 -c 'import pip_audit' 2>/dev/null || command -v pip-audit >/dev/null 2>&1; then

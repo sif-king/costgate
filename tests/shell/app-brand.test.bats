@@ -138,12 +138,16 @@ setup() {
   }
 
   local pages bad
-  pages="$(grep -l 'class="sidebar"' "$pub"/*.html | wc -l | tr -d ' ')"
+  # 2026-12-29 域重构：页面迁进 public/{ledger,config,ops,behavior}/ 子目录，
+  # 原来的 public/*.html 扁平 glob 只剩 0 页（守卫误红）。改成递归找。
+  local sidebars
+  sidebars="$(find "$pub" -name '*.html' -exec grep -l 'class="sidebar"' {} +)"
+  pages="$(printf '%s\n' "$sidebars" | grep -c . | tr -d ' ')"
   [ "$pages" -ge 8 ] || {
     echo "只有 $pages 个页面带侧栏骨架（固定侧栏改造前是 9 页）" >&2
     return 1
   }
-  bad="$(for f in $(grep -l 'class="sidebar"' "$pub"/*.html); do
+  bad="$(for f in $sidebars; do
            grep -qF 'nav.js' "$f" || echo "$f"
          done)"
   [ -z "$bad" ] || {
@@ -153,8 +157,9 @@ setup() {
   }
 
   # 登录页没有侧栏，标记仍须自带，否则「标签页 / 登录页 / 面板」三处会读成三个产品
-  grep -qF 'class="cg-glyph"' "$pub/login.html" || {
-    echo "login.html 没有 cg-glyph 标记（它没有侧栏，拿不到 nav.js 注入）" >&2
+  # 2026-12-29 域重构后登录页在 config/ 子目录
+  grep -qF 'class="cg-glyph"' "$pub/config/login.html" || {
+    echo "config/login.html 没有 cg-glyph 标记（它没有侧栏，拿不到 nav.js 注入）" >&2
     return 1
   }
 }

@@ -21,12 +21,12 @@ This file is part of the costgate project.
 ### 预算门（N-1，越限真拦）
 
 - **预算闸门接进转发路径**（此前只算判定给面板看）：codex / claude / opencode / generic 四代理走 `budget-check.js`（转发前按最坏情况成本对当期剩额判定，越限 429 `BUDGET_EXCEEDED` / `PROVIDER_BUDGET_EXCEEDED`）；cursor 走布尔拦截（判断逻辑全在 manager，proxy 只读"这家还能不能用"）。`PROXY_BUDGET_GUARD` 默认关；manager 不可达按本地快照降级（exact/degraded/open 三态），无快照 fail-open 放行。
-- **blocked 审计可查**（P3-2）：谁在何时被拦记录落账本，`GET /api/budget/blocked` + 成本页「预算拦截记录」卡。
+- **blocked 审计可查**（P3-2）：谁在何时被拦记录落账本，`GET /api/budget/blocked` + 成本页“预算拦截记录”卡。
 - **canonical provider 标识统一**（P3-3）：三本账（请求账/blocked/服务账）按名 join 一致。
 
 ### 上游限额信号（N-2）
 
-- codex 3 端点 fire-and-forget 上报 + cursor 线同构覆盖；今天页「上游余量」卡（三态：有余量/无信号/读失败）。`PROXY_LIMIT_SIGNAL` 默认关。
+- codex 3 端点 fire-and-forget 上报 + cursor 线同构覆盖；今天页“上游余量”卡（三态：有余量/无信号/读失败）。`PROXY_LIMIT_SIGNAL` 默认关。
 
 ### DeepSeek 独立服务调用
 

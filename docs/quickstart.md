@@ -38,8 +38,8 @@ bash manage.sh status
 管理面板：http://127.0.0.1:18792（22 个页面，按 看账/改行为/配置/运维 四域分组）。
 
 > 不需要 `.env`：装完即可零 key 跑通（上游默认探测 Kilo 匿名池与 `127.0.0.1:11434` Ollama）。
-> 要用自己的 key：面板「配置 → 代理管理」里加供应商，或直接编辑 `~/.costgate/providers.json`（旧安装是 `~/.multi-proxy-manager/providers.json`，见下方数据目录说明）。
-> 想要「一条命令看到第一笔真实账单」的零 key 冷启演示：`bash scripts/quickstart.sh`。
+> 要用自己的 key：面板“配置 → 代理管理”里加供应商，或直接编辑 `~/.costgate/providers.json`（旧安装是 `~/.multi-proxy-manager/providers.json`，见下方数据目录说明）。
+> 想要“一条命令看到第一笔真实账单”的零 key 冷启演示：`bash scripts/quickstart.sh`。
 
 ---
 

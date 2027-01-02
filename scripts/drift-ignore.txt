@@ -108,3 +108,10 @@ docs/02-product/dsh-integration.md
 *panel-shell-banners.test.js
 *panel-auth-layer.test.js
 *panel-route-table.test.js
+
+# —— 2027-01-02 drift-clear · DECISIONS.md 历史决策引用的已拆页面 ——
+# dashboard.html 在阶段 B 拆成 7 个独立页（today/overview/cost/alerts/shadow/health/registry）后删除；
+# DECISIONS.md 多行历史决策记录的是「当时这个文件还在」的情况（如 2256→2075 行），改历史=篡改，故进 ignore。
+# 注意：本机工作区有未跟踪的旧副本（UI-AUDIT 备份 / docs/design-system 设计稿）按 basename 照样命中，
+# 所以本地 drift-check 一直是绿的、只有干净 checkout 才红 —— 正是 preflight 0 号步骤要抓的那类不对称。
+dashboard.html

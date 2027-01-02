@@ -231,3 +231,13 @@ RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_project.py .` exit=
 - 口子①（codex 切回）：评估后**不切**——核实为主动切道（config.toml magpie 注释＋magpie usage 近两日 275 条真实流量），落 D-032：切回是老板的一行动作，判据与推翻条件写清；agent 不代改用户配置（越界红线），且会话可能正跑在该通道上。doctor 的 warn＋账本新鲜度检测已能持续盯着，切回后账本恢复新增即自证。
 - 口子②（跨仓回写）：已回写 agent-infra——K25/K26 入坑库（01 §九）、05 坑表四→五坑、§四数字标注观测值、INDEX.md 同步；check_mechanism 0/0、selftest 15/15。
 - 本地 commit（不 push）：multi-proxy D-032＋INDEX #139＋日志；agent-infra K25/K26＋05＋INDEX（commit 见两仓 git log，message 带「Codex 2026-12-11，本地锚定·不 push」）。
+
+## 验收记录（2027-01-02 · WorkBuddy · 自进化机制治理）
+
+- 范围＝机制治理（对标文章体系成熟度）：① preflight 与 CI 对齐——`tests/node` 改全量同 CI 命令，补 `meta-guard-mcp-gate.js` / `docker-runtime-closure` / `gap-guard-ci.sh`（工具不在时明说未跑）/ `push-gate-check.sh`；② 新建 `docs/GUARD-MAP.md`（规则→守卫覆盖图＋静默缺口登记）＋自带守卫 `tests/shell/guard-coverage.test.bats`；③ 修 2026-12-29 域重构后失效的守卫与文档——`verify-delivery.js` 的 `web-pages` 改递归、`app-brand.test.bats` 改递归 glob＋登录页新路径、`drift-ignore.txt` 补历史删页引用、`ARCHITECTURE.md`/`FEATURES.md` 已删页措辞、`CHANGELOG.md`/`quickstart.md` 两处直角引号；④ `doctor.sh` 两处变量名后紧跟中文（`$hint）`/`$HTTP（` → 加花括号，bash 3.2 `set -u` 下未绑变量直接崩）；⑤ `AGENTS.md` §8 删过期「现状违规」状态句（该门控 2026-11-14 已登记，留规则不留现状）。
+- 未改：热路径（`multi-proxy-manager/lib/forward.js`、`codex-proxy/proxy.js`）0 改动；门控/状态 0 改动；未 push。
+- 唯一未过项：`scripts/dep-audit.py`（本机 pip-audit 内部 ensurepip 子进程 SIGABRT，属环境；同一步在 CI 独立环境跑）。
+
+RUN-DATA: cmd=`bats tests/shell/preflight.test.bats tests/shell/guard-coverage.test.bats tests/shell/change-map.test.bats tests/shell/app-brand.test.bats tests/shell/doctor.test.bats` exit=0 at=2027-01-02T15:10（36 条全绿；负向注入：删 preflight 的 meta-guard 调用行 → preflight 第 9 条红、删覆盖图守卫名 → guard-coverage 第 5 条红，均还原）
+- 实跑 `bash scripts/preflight.sh`：**exit=1 —— 唯一未过项 `scripts/dep-audit.py`**（本机 pip-audit 内部 ensurepip 子进程 SIGABRT，环境问题；同一步在 CI 独立环境跑）。其余全过：bats 全量 213 条、干净 checkout 漂移 0、tests/node 全量、meta-guard、gap-guard P0=0、push-gate。（按台账口径非零退出码不写 RUN-DATA，如实记于此，不伪装成 0）
+RUN-DATA: cmd=`python3 agent-infra/dev-evolution/tools/check_project.py .` exit=0 at=2027-01-02T15:00（0 FAIL / 0 WARN / 1 SKIP；READ-DATA 落不入仓伴生文件 PROJECT-STATE/READ-DATA.md，公开仓不写方法论摘抄）
