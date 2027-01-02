@@ -12,6 +12,7 @@ This file is part of the costgate project.
 > ⚠️ **口径撞车提醒**：`l2/` 的「52 个**模块**」（根非 demo）与 `01-feature-matrix.md` 的「L2 **51 demo**」（含子目录 demo 数）**数值相近、含义不同**，改动前务必看本文件 L45 上方那行的口径注。
 > ⚠️ **2026-10-23 局部复核（非全量）**：`scripts/stale-map-check.js` 报地图落后 44 个提交后重跑数量声明——`l2/` 模块 51→**52**、含子目录非 demo 80→**81**、`lib/` 27→**28**（口径：`.js` 不含 `*.demo.js`），HEAD `fd109c5`。**manager 测试同步真跑：106 suites / 1615 pass / 0 fail**。`routes/` 22、`l2/` 子目录 10、`l2/` demo 51 三项复核无误未改。**端口状态、各代理运行态、cursor/codex/hermes 测试数等其余内容本轮仍未复核**，以各自文档日期为准。
 > ✅ **2026-12-03 覆盖度补全（只补覆盖，未复核数字）**：此前 36 个顶层目录有 **14 个从未被本文件提及**，含 `unified-ingress/`（统一入口）与 `workbuddy-shim/`。本次补齐 12 个活目录、显式登记 7 个「**不进地图**」目录及理由，并补上漏登的 3 个端口。**各模块数量声明、测试数、运行态本轮一律未复核**，仍以各自标注日期为准。缺口来源与逐目录判断见 `MAP-GAPS-2026-12-03.md`。基线 HEAD `b5a2896`（覆盖度补全时点；**此 hash 只表示"从哪一版开始补覆盖"，不代表内容已复核**——模块数/测试数仍以 10-23 那行为准，落后 130 个提交）。
+> 🔴 **2027-01-02 局部复核（非全量）**：`stale-map-check.js` 报地图落后 59 提交，本轮重跑数量声明＋补覆盖缺口——`l2/` 根非 demo 52→**56**、含子目录非 demo 81→**86**、`lib/` 28→**38**、`routes/` 22→**27**（口径不变：`l2/` 根 `.js` 不含 `*.demo.js`）；`spikes/`（跨 agent 上下文交接 spike，issues #111）补进「明确不进地图」表。**端口实探（2027-01-02）：仅 18792 manager 与 18880 unified-ingress 在跑、余皆停——端口表本就「探测为准、别信本表」，故状态列不动**。**测试总数、各代理运行态等其余内容本轮未复核**，测试数以 `docs/01-feature-matrix.md`（12-31 全真跑）为准。基线 HEAD `b0d8769`。
 > 覆盖度可用零成本方式复核：`python3 ~/Documents/AI项目/agent-infra/dev-evolution/tools/inventory.py . --map docs/00-codebase-map.md`（只读目录与文件名，不解析代码，不耗模型）。
 
 ---
@@ -43,7 +44,7 @@ This file is part of the costgate project.
 | 路径 | 用途 | 关键文件 |
 |------|------|----------|
 | 根目录/ | 项目入口 + 文档 + 安装/管理脚本 | `README.md`, `AGENTS.md`, **`MEMORY.md`（跨 agent 的长期判据，非流水）**, `install.sh`, `install.ps1`, `manage.sh`, `manage.ps1`, `deploy-local.sh`, `docker-compose.yml`, `llms.txt` |
-| multi-proxy-manager/ | 管理后端 + Web 面板（L2 挂载点）。**桌面壳不在这一层**：Electron 壳 2026-10-31 已退场，原生壳改在 `client/` | `server.js`, `lib/`（28 模块，10-23 口径未复核）, `routes/`（22 路由，10-23 口径未复核）, `public/` |
+| multi-proxy-manager/ | 管理后端 + Web 面板（L2 挂载点）。**桌面壳不在这一层**：Electron 壳 2026-10-31 已退场，原生壳改在 `client/` | `server.js`, `lib/`（38 模块，2027-01-02 复核）, `routes/`（27 路由，2027-01-02 复核）, `public/` |
 | codex-proxy/ | Codex CLI 代理（Responses↔ChatCompletions 转换） | `proxy.js`, `routing-policy.js`, `budget-check.js`, `model-sync.js`, `tests/` |
 | claude-proxy/ | Claude Code 代理（Anthropic Messages 协议 + 模型别名映射） | `proxy.js`, `routing-policy.js`, `tests/` |
 | opencode-proxy/ | opencode 代理（OpenAI 兼容透传 + 成本台账 + 熔断） | `proxy.js`, `routing-policy.js`, `tests/` |
@@ -57,7 +58,7 @@ This file is part of the costgate project.
 | **opencode-free/** | **provider 插件（18800）**：转发 `opencode.ai/inference/v1` 全部模型到本地，给每条模型打 `is_free` 标记供 hermes/dsh 识别。带 `node_modules`（**唯一提交依赖的插件目录**） | `README.md`, `STATE.md`, `manifest.json`, `launchd.sh` |
 | **claude-code-bridge/** | **订阅型 provider 的第二个候选实例——是脚手架不是成品**：只为验证「订阅型 provider」抽象可复用；`workbuddy-shim` 才是参考实现。**别当可运行服务对待** | `README.md`, `template-bridge.js` |
 | **alignment/** | agent 间配置对齐映射（hermes ↔ workbuddy 双向 JSON）+ 历史 `.bak`。改任一侧配置前先查这里有没有对应项 | `hermes-to-workbuddy.json`, `workbuddy-to-hermes.json` |
-| l2/ | L2 编排内核：52 个模块文件 + 10 个子目录（模块口径：**仅 `l2/` 根目录的 `.js`、不含 `*.demo.js`**；若含子目录全量非 demo 则为 81。⚠️ 勿与 `docs/01-feature-matrix.md` 的「L2 **51 demo**」混淆——那是 demo 数，含子目录） | 见下方「l2 内核分组」 |
+| l2/ | L2 编排内核：56 个模块文件 + 10 个子目录（模块口径：**仅 `l2/` 根目录的 `.js`、不含 `*.demo.js`**；若含子目录全量非 demo 则为 86。⚠️ 勿与 `docs/01-feature-matrix.md` 的「L2 **51 demo**」混淆——那是 demo 数，含子目录） | 见下方「l2 内核分组」 |
 | l2/adapters/ | 5 个非侵入适配器 | `l1-agent-adapter.js`, `claude-adapter.js`, `h3-video-adapter.js`, `aigc-adapter.js`, `memory-align-adapter.js` |
 | packs/ | agent 能力包（curator / dev-workflow 等） | `packs/curator/`, `packs/dev-workflow/` |
 | tools/verify/ | 跨平台真机验证包（Linux/macOS/Windows） | `verify.sh`, `verify.ps1`, `README.md` |
@@ -88,6 +89,7 @@ This file is part of the costgate project.
 | `outputs/` | 一次性产物快照（如 `egress-ledger-probe-2026-10-17.txt`） | 证据留档，不是活代码；需要时按日期找 |
 | `e2e-matrix-results-2026-10-19/` | 一次 E2E 矩阵跑批的原始 JSON | 同上，历史快照。**新跑批新建目录，别往里加** |
 | `client/build/`、各 `dist/`、`node_modules/` | 构建与依赖产物 | 生成物 |
+| `spikes/` | 探索性 spike：`agent-context-handoff/`（跨 agent 上下文无损交接验证，issues #111，2026-12-11 首轮跑通） | **独立产品线 spike、非 costgate 功能**；改它不影响产品行为、接手者不必懂它。见 `spikes/agent-context-handoff/README.md` 与 `docs/10-initiatives/111-跨agent上下文无损交接-spike验证-2026-12-11.md` |
 
 > 反过来，以下目录**曾经是盲区、现已进表**，别再把它们当"可忽略"：`unified-ingress/`（统一入口）、`workbuddy-shim/`、`free-llm/`、`opencode-free/`、`claude-code-bridge/`、`alignment/`、`eval/`、`UI-AUDIT/`、`.github/`、`.beads/`、`PROJECT-STATE/`、`graphify-out/`。
 
@@ -101,7 +103,7 @@ This file is part of the costgate project.
 multi-proxy-manager/
 ├── server.js              # Express 入口 + CSP + 路由挂载
 ├── main.js                # Electron 桌面壳
-├── lib/                   # 25 个模块
+├── lib/                   # 38 个模块（2027-01-02 复核）
 │   ├── agent-owner.js     # 单一保护（防双开 + 占用检测）
 │   ├── auth.js            # JWT + bcrypt 认证
 │   ├── process-manager.js # 代理启停
@@ -117,7 +119,7 @@ multi-proxy-manager/
 │   ├── im-channels.js     # IM 出站通道（feishu/telegram）
 │   ├── redact.js          # 日志脱敏
 │   └── ...
-├── routes/                # 19 个路由
+├── routes/                # 27 个路由（2027-01-02 复核）
 │   ├── proxy-control.js   # 启停/状态/logs（热路径）
 │   ├── proxy-api.js       # 供应商 CRUD
 │   ├── orchestration.js   # L2 编排调用

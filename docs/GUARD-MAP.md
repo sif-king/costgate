@@ -89,8 +89,8 @@ This file is part of the costgate project.
 | `docs/CHANGE-MAP.md` | `tests/shell/change-map.test.bats`（路径存在＋bats 全登记） | ✅ |
 | `docs/CAPABILITIES.yaml` | 交付机检（条目 `code_ref` 真实可达）＋面板一致性 | ✅ 外部机检 |
 | `runtime-probes.json` / `outward-mutations.json` | `tests/shell/doctor.test.bats`＋gap-guard G8/G9 | ✅ |
-| `docs/00-codebase-map.md` | `scripts/stale-map-check.js` **只是手动工具**（未进 preflight / CI） | 🔴 见 §四 现存缺口 1 |
-| `PROJECT-STATE/GATES.md` 台账 | 无机器守卫（靠收尾纪律） | 🟡 见 §四 现存缺口 2 |
+| `docs/00-codebase-map.md` | `scripts/stale-map-check.js` 已接进 preflight 步 2b（温度计·非阻断）；地图 2027-01-02 已复核 | ✅ 见 §四 已堵缺口 |
+| `PROJECT-STATE/GATES.md` 台账 | 无机器守卫（靠收尾纪律） | 🟡 见 §四 现存缺口 1 |
 
 ---
 
@@ -100,7 +100,7 @@ This file is part of the costgate project.
 
 - **shell 守卫（`tests/shell/*.bats`）**：`app-brand.test.bats`、`assertion-enforcement.test.bats`、`change-map.test.bats`、`costgate-client-close-dsh.test.bats`、`doc-tone.test.bats`、`docker-context.test.bats`、`docker-runtime-closure.test.bats`、`doctor.test.bats`、`gap-guard-ci.test.bats`、`guard-coverage.test.bats`、`hermes-proxy-switch.test.bats`、`install-flags.test.bats`、`manage.sh.test.bats`、`preflight.test.bats`、`prod-deps.test.bats`、`quickstart.test.bats`、`readme-structure.test.bats`、`readme.test.bats`、`responses-accounting.test.bats`、`stop-service.test.bats`、`uninstall-safety.test.bats`、`verify-lanes.test.bats`、`verify.test.bats`。
 - **node 守卫（`multi-proxy-manager/tests/node/*.test.js`）**：`mp-kernel-toast.test.js`、`panel-copy-feedback.test.js`、`panel-gate-closed.test.js`、`panel-guard-registry.test.js`、`panel-no-home-pollution.test.js`、`panel-read-failure.test.js`、`panel-refresh-schedule.test.js`、`panel-sidebar-single-source.test.js`、`panel-syntax-guard.test.js`、`panel-view-isolation.test.js`、`proxy-config-write-safety.test.js`。
-- **脚本守卫（`scripts/`）**：drift-check、verify-delivery、check-panel-coherence、meta-guard-mcp-gate、gap-guard-ci、push-gate-check、secret-scan、check-doc-tone、check-prod-deps、check-docker-context、check-docker-runtime-closure、dep-audit、check-legacy-refs、add-copyright-header、doctor、verify、verify-lanes、preflight；`stale-map-check`（仅手动）。
+- **脚本守卫（`scripts/`）**：drift-check、verify-delivery、check-panel-coherence、meta-guard-mcp-gate、gap-guard-ci、push-gate-check、secret-scan、check-doc-tone、check-prod-deps、check-docker-context、check-docker-runtime-closure、dep-audit、check-legacy-refs、add-copyright-header、doctor、verify、verify-lanes、preflight；`stale-map-check`（preflight 步 2b · 温度计非阻断）。
 - **不进 preflight 的重型套件**：`multi-proxy-manager` / `cursor-proxy` / `codex-proxy` 的 jest 全量、Playwright E2E —— 由 CI 各自 job 跑；本地用 `bash scripts/verify.sh` / `npx jest` 按需跑。
 
 ---
@@ -117,18 +117,18 @@ This file is part of the costgate project.
 | 宪法里写「现状」 | `AGENTS.md` §8 留「现状违规：PROXY_CONTEXT_TRACK」——该项 2026-11-14 已修（`gates.js` 已登记，D-008 状态「已修」），状态句留在铁律里只会腐烂 | ✅ 2027-01-02 删掉状态句，只留规则＋D-008 指针 |
 | 缺「规则→守卫覆盖图」 | 规矩散在 `AGENTS.md` / ADR / CHANGE-MAP；「规则在、落实缺」无处登记（本次审计前 grep 覆盖图＝0） | ✅ 2027-01-02 新建本图＋自带守卫 `tests/shell/guard-coverage.test.bats` |
 | 页面目录迁移打断守卫 | 2026-12-29 域重构把页面迁进子目录后：`verify-delivery.js` 的 `web-pages` 只读顶层 → 0 页误报 fail；`app-brand.test.bats` 的 `public/*.html` glob 匹配 0 页；登录页搬到 `multi-proxy-manager/public/config/login.html` 后断言失效；`drift-check` 干净 checkout 报 2 条（已删页仍被 Live 文档点名）＋10 条 DECISIONS 历史引用；`CHANGELOG.md` / `quickstart.md` 各 2 处直角引号超标 | ✅ 2027-01-02 全部修：递归读页、递归 glob＋新登录页路径、文档改措辞/历史引用进 `drift-ignore.txt`、直角引号改中文引号；preflight 全绿（除环境项） |
-| 变量名后紧跟中文 | `scripts/doctor.sh` 两处 `$hint）` / `$HTTP（`：bash 3.2 把中文字节吃进变量名，`set -u` 下报 `hint?: unbound variable` → doctor 在「某外部命令没装」时整脚本崩，`doctor.test.bats` 红 | ✅ 2027-01-02 改 `${hint}` / `${HTTP}`；doctor 测试 9/9 绿 |
+| 变量名后紧跟中文 | bash 3.2 把中文字节吃进变量名：不带 `set -u` 时 `$x。` 值丢失＋乱码，带 `set -u` 直接 `unbound variable` 崩（本机实测 rc=127）。`scripts/doctor.sh` 两处 `$hint）` / `$HTTP（` 已致 doctor 崩、`doctor.test.bats` 红；全仓扫描另有 23 处同类潜伏（install.sh / check-panel-coherence / push-gate / push-lite-mvp / rollback / start-l2-bind / update-local / circuit-set-mode / enable-bridge + 5 份 bats 的失败提示串） | ✅ 2027-01-02 全仓根治 25 处（加 `${var}` 花括号，语义零变化）；复扫残留 0、`bash -n` 全过、受影响 bats 88+9 条全绿 |
+| 自动化双写同一份台账 | 两个 active 定时任务（cf441279 竞品双周巡检／11a6f612 竞品双周跟踪）同为双周周一 9:00、同往 `PROJECT-STATE/竞品追踪台账.md` 追加，格式约定不同——同一期可能被写两遍、或互相以为对方写过了 | ✅ 2027-01-02 评估后根治：11a6f612（全量版）是 cf441279（简版）的超集（轻扫池已覆盖 HiRoute/Octop、主盯 weave-os/router、每期写全量结果台账历史更完整），故**暂停 cf441279 并入 11a6f612**，并在其 prompt 顶部加「请勿重新启用」自解释注记（可逆、不删） |
+| 代码地图陈旧＋`stale-map-check` 孤儿 | `docs/00-codebase-map.md` 最后全量验证停在 2026-10-15（此后仅局部复核），`stale-map-check.js` 报落后 59 提交，且该脚本不在任何闸门——陈旧是静默的（K17 过时 spec 投毒） | ✅ 2027-01-02 根治：地图复核（`l2/` 根 56／含子目录 86、`multi-proxy-manager/lib/` 38、`multi-proxy-manager/routes/` 27，`spikes/` 补进「不进地图」表，覆盖缺口 0）；`stale-map-check.js` 接进 preflight 步 2b（**温度计·非阻断**——地图永远会略落后，硬门会恒红＝负优化，目标是让漂移每次可见） |
 
 ### 现存缺口 · 须留意
 
 | # | 缺口 | 风险 | 建议 |
 |---|---|---|---|
-| 1 | **代码地图陈旧**：`docs/00-codebase-map.md` 头部最后全量验证 2026-10-15（10-19/10-23/12-03 只做局部复核），`stale-map-check.js` 报落后 59 个提交；该脚本**不在任何闸门**里 | 下一个 agent 读到的模块数/端口状态/测试数可能是旧值（K17 过时 spec 投毒） | 单开一轮刷新地图（覆盖度＋数字真跑）；刷新后把 `stale-map-check.js` 接进闸门（超阈值即红），否则改了白改 |
-| 2 | **门禁台账停更**：`PROJECT-STATE/GATES.md` 最后一次全量刷新 2026-12-29，此后 48 个提交只写日志没追加验收记录 | 「声明态≠运行态」：台账上的 GATE-DATA 只代表 12-29 那刻 | 收尾纪律：每轮收尾在 `GATES.md` 追加验收记录（本轮已补）；季度体检对账 |
-| 3 | **自动化重复写同一份台账**：两个 active 定时任务（竞品双周巡检／竞品双周跟踪）都往 `PROJECT-STATE/竞品追踪台账.md` 追加，格式约定不同 | 同一期可能被写两遍、格式打架；或互相以为对方写过了 | 待老板拍板：留一个或合并 prompt（动 automation 需老板点头） |
-| 4 | **表格里的数字无法机检**：`docs/01-feature-matrix.md` 的测试数靠「真跑」纪律，无独立校验 | 上游改完后数字过期（K05） | 在 `docs/01-feature-matrix.md` 每次改动时重跑并标注日期/命令（现有做法），暂无更优机器判据 |
-| 5 | **热路径/工作日志/`git add` 纪律**无机器守卫 | 靠人工容易松 | 机器化代价大于收益时保持人工，但须在评审 checklist 里点明（本图 🟡 行） |
-| 6 | **CI 只跑 4 份 shell 守卫**（manage.sh / prod-deps / readme / docker-runtime-closure；受 Linux 可移植性限制），其余 19 份只在 macOS 本机 preflight 跑 | 本机不跑 preflight 的改动，CI 不会报这些红灯（如本次 `doctor.sh` 崩溃、`app-brand` glob 失效都在本机才暴露） | 可做但未做：把 macOS-only 断言显式 `skip` 后让 CI 也跑全量 bats（待评估耗时与可移植性） |
+| 1 | **门禁台账停更**：`PROJECT-STATE/GATES.md` 最后一次全量刷新 2026-12-29，此后 48 个提交只写日志没追加验收记录 | 「声明态≠运行态」：台账上的 GATE-DATA 只代表 12-29 那刻 | 收尾纪律：每轮收尾在 `GATES.md` 追加验收记录（本轮已补）；季度体检对账 |
+| 2 | **表格里的数字无法机检**：`docs/01-feature-matrix.md` 的测试数靠「真跑」纪律，无独立校验 | 上游改完后数字过期（K05） | 在 `docs/01-feature-matrix.md` 每次改动时重跑并标注日期/命令（现有做法），暂无更优机器判据 |
+| 3 | **热路径/工作日志/`git add` 纪律**无机器守卫 | 靠人工容易松 | 机器化代价大于收益时保持人工，但须在评审 checklist 里点明（本图 🟡 行） |
+| 4 | **CI 只跑 4 份 shell 守卫**（manage.sh / prod-deps / readme / docker-runtime-closure；受 Linux 可移植性限制），其余 19 份只在 macOS 本机 preflight 跑 | 本机不跑 preflight 的改动，CI 不会报这些红灯（如本次 `doctor.sh` 崩溃、`app-brand` glob 失效都在本机才暴露） | **2027-01-02 已评估，暂不扩**：23 份 bats 里 **20 份可移植、3 份 macOS 专属**（`app-brand` 用 PlistBuddy、`costgate-client-close-dsh` 用 `open`、`doctor` 用 launchctl/say——这 3 份在 Linux 须显式 skip）。扩 CI 可行但**须先在 Linux 实跑验证**——本机 Docker daemon 未运行、无法当场验，未验证就扩＝可能把 CI 搞红＝负优化。安全路径：先在一个 Linux 容器/试验 CI 跑通这 20 份（从纯静态断言类 `assertion-enforcement`/`change-map`/`doc-tone`/`guard-coverage`/`readme-structure` 起步），确认全绿再纳入 |
 
 ---
 

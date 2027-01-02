@@ -173,6 +173,17 @@ run_step "文档引用的路径都还在（scripts/drift-check.js）" node scrip
 # ── 2. 交付体系 6 项 live 校验（CI: verify-delivery job 第二步）──
 run_step "交付体系 live 校验（scripts/verify-delivery.js）" node scripts/verify-delivery.js
 
+# ── 2b. 代码地图新鲜度（温度计 · 非阻断）──
+# 为什么非阻断：地图永远会略微落后（刷新地图本身就是一次提交），硬门会恒红＝负优化。
+# 目标是「可见」——每次 preflight 都报地图声明 HEAD 落后多少；落后就提醒，不拦你。
+# stale-map-check 除「地图文件缺失」外恒 exit 0，本步只转述它的结论，不让它冒充通过。
+MAPCHK="$(node scripts/stale-map-check.js docs/00-codebase-map.md 2>&1 || true)"
+MAP_BEHIND="$(printf '%s' "$MAPCHK" | grep -oE '落后 [0-9]+ 个提交' | head -1)"
+if [ -n "$MAP_BEHIND" ]; then
+  dim "      代码地图${MAP_BEHIND}，状态/数字声明未经复核——刷新它，或明细看 node scripts/stale-map-check.js docs/00-codebase-map.md"
+fi
+ok "代码地图新鲜度检查（stale-map-check · 温度计非阻断）"
+
 # ── 3. shell 脚本门禁（CI: shell job）──
 run_step "shell 脚本门禁（tests/shell/check.sh）" bash tests/shell/check.sh
 
